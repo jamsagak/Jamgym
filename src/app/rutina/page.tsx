@@ -2,6 +2,7 @@ import { CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, Coffee, M
 import type { Metadata } from "next";
 import Link from "next/link";
 import { RecommendationSummary } from "@/components/training/RecommendationCard";
+import { StartTrainingButton, TrainThisDayButton } from "@/components/training/TrainingEntry";
 import { addDays } from "@/domain/dates";
 import type { WeekDayStatus } from "@/domain/routineWeek";
 import { today } from "@/server/clock";
@@ -126,7 +127,7 @@ export default async function RoutinePage({ searchParams }: { searchParams: Prom
 
       <div className="flex flex-col gap-3">
         {week.days.map((d) => (
-          <DayCard key={d.dayOfWeek} day={d} />
+          <DayCard key={d.dayOfWeek} day={d} today={date} />
         ))}
       </div>
 
@@ -137,7 +138,7 @@ export default async function RoutinePage({ searchParams }: { searchParams: Prom
   );
 }
 
-function DayCard({ day }: { day: WeekPlanDay }) {
+function DayCard({ day, today }: { day: WeekPlanDay; today: string }) {
   const status = STATUS[day.status];
 
   if (day.status === "rest") {
@@ -198,6 +199,13 @@ function DayCard({ day }: { day: WeekPlanDay }) {
           </li>
         ))}
       </ul>
+      {day.isToday ? (
+        <div className="mt-2">
+          <StartTrainingButton date={today} dayOfWeek={day.dayOfWeek} compact />
+        </div>
+      ) : (
+        <TrainThisDayButton date={today} dayOfWeek={day.dayOfWeek} />
+      )}
     </section>
   );
 }

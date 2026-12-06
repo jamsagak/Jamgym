@@ -129,6 +129,29 @@ export const logWorkoutSchema = z
   });
 export type LogWorkoutInput = z.input<typeof logWorkoutSchema>;
 
+/**
+ * Guided training mode: one finished exercise. The first call (no workoutId) creates
+ * the session's workout (dated today); later calls append to that same workout.
+ */
+export const sessionExerciseSchema = z
+  .object({
+    workoutId: z.uuid().nullable().optional().describe("Workout of the session; omit on the first exercise"),
+    title: z.string().trim().max(80).optional().describe("Workout title, used when the workout is created"),
+    strength: strengthEntrySchema.optional(),
+    cardio: cardioEntrySchema.optional(),
+  })
+  .refine((v) => (v.strength ? 1 : 0) + (v.cardio ? 1 : 0) === 1, {
+    message: "Registra un ejercicio de fuerza o uno de cardio",
+    path: ["strength"],
+  });
+export type SessionExerciseInput = z.input<typeof sessionExerciseSchema>;
+
+export const finishSessionSchema = z.object({
+  workoutId: z.uuid(),
+  notes: z.string().trim().max(1000).optional().describe("¿Cómo te sentiste? (optional)"),
+});
+export type FinishSessionInput = z.input<typeof finishSessionSchema>;
+
 // Body / onboarding fields shared by the profile update and the onboarding questionnaire.
 const birthYear = z
   .number()

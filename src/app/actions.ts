@@ -11,8 +11,16 @@ import { toUserMessage } from "@/server/errors";
 import { createExercise } from "@/server/exercises/service";
 import type { UnlockedAchievement } from "@/server/gamification/service";
 import { completeOnboarding } from "@/server/onboarding/service";
-import type { CreateExerciseInput, LogWorkoutInput, OnboardingInput, UpdateProfileInput } from "@/server/schemas";
-import { deleteLastWorkout, logWorkout } from "@/server/workouts/service";
+import type {
+  CreateExerciseInput,
+  FinishSessionInput,
+  LogWorkoutInput,
+  OnboardingInput,
+  SessionExerciseInput,
+  UpdateProfileInput,
+} from "@/server/schemas";
+import { finishWorkoutSession, getSessionSummary, type SessionSummary } from "@/server/training/service";
+import { deleteLastWorkout, logSessionExercise, logWorkout } from "@/server/workouts/service";
 
 export type ActionResult<T = undefined> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -32,11 +40,47 @@ export async function logWorkoutAction(
   }
 }
 
-export async function deleteLastWorkoutAction(): Promise<ActionResult<{ title: string } | null>> {
+export async function deleteLastWorkoutAction(): Promise<
+  ActionResult<{ title: string; partial: boolean; exercises: string[] } | null>
+> {
   try {
     const deleted = await deleteLastWorkout();
     refresh();
-    return { ok: true, data: deleted ? { title: deleted.title } : null };
+    return {
+      ok: true,
+      data: deleted ? { title: deleted.title, partial: deleted.partial, exercises: deleted.exercises } : null,
+    };
+  } catch (error) {
+    return { ok: false, error: toUserMessage(error) };
+  }
+}
+
+/** Guided training: persists one finished exercise (creates the session workout on the first one). */
+export async function logSessionExerciseAction(
+  input: SessionExerciseInput,
+): Promise<ActionResult<{ workoutId: string; unlocked: UnlockedAchievement[]; xpGained: number }>> {
+  try {
+    const result = await logSessionExercise(input);
+    refresh();
+    return { ok: true, data: { workoutId: result.workoutId, unlocked: result.unlocked, xpGained: result.xpGained } };
+  } catch (error) {
+    return { ok: false, error: toUserMessage(error) };
+  }
+}
+
+export async function getSessionSummaryAction(workoutId: string): Promise<ActionResult<SessionSummary>> {
+  try {
+    return { ok: true, data: await getSessionSummary(workoutId) };
+  } catch (error) {
+    return { ok: false, error: toUserMessage(error) };
+  }
+}
+
+export async function finishWorkoutSessionAction(input: FinishSessionInput): Promise<ActionResult<SessionSummary>> {
+  try {
+    const summary = await finishWorkoutSession(input);
+    refresh();
+    return { ok: true, data: summary };
   } catch (error) {
     return { ok: false, error: toUserMessage(error) };
   }

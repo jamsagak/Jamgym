@@ -123,6 +123,8 @@ export const strengthSets = pgTable(
     weightKg: num("weight_kg", 6, 2).notNull(),
     reps: integer("reps").notNull(),
     rpe: num("rpe", 3, 1),
+    /** Transaction time of the log that wrote it: one guided session appends several logs to one workout. */
+    loggedAt: timestamp("logged_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("strength_sets_exercise_idx").on(t.exerciseId), index("strength_sets_workout_idx").on(t.workoutId)],
 );
@@ -142,6 +144,8 @@ export const cardioLogs = pgTable(
     inclinePct: num("incline_pct", 4, 1).notNull().default(0),
     distanceKm: num("distance_km", 6, 2),
     rpe: num("rpe", 3, 1),
+    /** See strength_sets.logged_at. */
+    loggedAt: timestamp("logged_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("cardio_logs_exercise_idx").on(t.exerciseId), index("cardio_logs_workout_idx").on(t.workoutId)],
 );

@@ -29,6 +29,13 @@
       "when": 1796547815273,
       "tag": "0003_onboarding_redesign",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796550110571,
+      "tag": "0004_training_sessions",
+      "breakpoints": true
     }
   ]
 }

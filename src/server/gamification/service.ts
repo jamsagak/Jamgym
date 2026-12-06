@@ -4,6 +4,7 @@ import { achievements, workouts, type AchievementRow } from "@/db/schema";
 import type { AchievementCandidate } from "@/domain/achievements";
 import { isoWeekKey, isoWeekRange, isoDayOfWeek } from "@/domain/dates";
 import { computeWeeklyMissions, type Mission } from "@/domain/missions";
+import { trainingStreak } from "@/domain/streak";
 import { MUSCLE_GROUP_LABELS, MUSCLE_GROUPS, type MuscleGroup } from "@/domain/types";
 import { accumulateSkillXp, levelProgress, totalXp, type LevelProgress, type SkillXp } from "@/domain/xp";
 import { today } from "../clock";
@@ -116,4 +117,21 @@ export async function getWeeklyMissions(date: string = today(), db: DbExecutor =
       todayLoggedExerciseIds: loggedToday,
     }),
   };
+}
+
+/**
+ * Current streak of scheduled training days completed (active routine's weekdays,
+ * counted since the routine was created). 0 without an active routine.
+ */
+export async function getTrainingStreak(date: string = today(), db: DbExecutor = getDb()): Promise<number> {
+  const routine = await getActiveRoutineRow(db);
+  if (!routine) return 0;
+  const routineStartedOn = today(routine.createdAt);
+  if (routineStartedOn > date) return 0;
+  return trainingStreak({
+    scheduledDays: routine.days.map((d) => d.dayOfWeek),
+    trainedDates: await getTrainedDatesBetween(db, routineStartedOn, date),
+    today: date,
+    routineStartedOn,
+  });
 }

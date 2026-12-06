@@ -11,11 +11,14 @@ export function UndoLastButton() {
   const [pending, startTransition] = useTransition();
 
   function undo() {
-    if (!window.confirm("¿Borrar el último entrenamiento registrado? Esta acción no se puede deshacer.")) return;
+    if (!window.confirm("¿Borrar el último registro? Si es un entrenamiento guiado, solo se borra el último ejercicio. Esta acción no se puede deshacer.")) return;
     startTransition(async () => {
       const result = await deleteLastWorkoutAction();
       if (!result.ok) show({ variant: "error", title: "No se pudo borrar", description: result.error });
-      else show({ variant: "info", title: result.data ? `Borrado: ${result.data.title}` : "No hay nada que borrar" });
+      else if (!result.data) show({ variant: "info", title: "No hay nada que borrar" });
+      else if (result.data.partial)
+        show({ variant: "info", title: `Borrado: ${result.data.exercises.join(", ")}`, description: `Del entrenamiento "${result.data.title}"` });
+      else show({ variant: "info", title: `Borrado: ${result.data.title}` });
     });
   }
 

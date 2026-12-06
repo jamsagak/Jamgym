@@ -8,9 +8,10 @@ import type { EquipmentAccess, EquipmentItem, FocusArea, Motivation } from "@/do
 import type { Mission } from "@/domain/missions";
 import { today } from "../clock";
 import { UserFacingError } from "../errors";
-import { getPlayerLevel, getSkills, getWeeklyMissions, listRecentRecords } from "../gamification/service";
+import { getPlayerLevel, getSkills, getTrainingStreak, getWeeklyMissions, listRecentRecords } from "../gamification/service";
 import { getActiveRoutine, type RoutineView } from "../routines/service";
 import { updateProfileSchema, type UpdateProfileInput } from "../schemas";
+import { getLastSessionDigest, type WorkoutDigest } from "../training/service";
 import { countWorkouts, getLastWorkoutDate } from "../workouts/repository";
 import { ensureProfileRow } from "./repository";
 
@@ -159,6 +160,10 @@ export interface AthleteSummary {
   skills: { muscleGroup: string; level: number; xp: number }[];
   totalWorkouts: number;
   lastWorkoutDate: string | null;
+  /** Consecutive scheduled training days completed (rest days and days before the routine don't break it). */
+  streak: number;
+  /** The most recent workout: exercises, sets, volume, XP, achievements and the athlete's note. */
+  lastSession: WorkoutDigest | null;
   recentRecords: { title: string; unlockedAt: string }[];
   weeklyMissions: { weekKey: string; missions: Mission[] };
   activeRoutine: RoutineView | null;
@@ -168,7 +173,7 @@ export interface AthleteSummary {
 export async function getAthleteSummary(): Promise<AthleteSummary> {
   const db = getDb();
   const date = today();
-  const [profile, player, skills, totalWorkouts, lastWorkoutDate, records, weeklyMissions, activeRoutine] =
+  const [profile, player, skills, totalWorkouts, lastWorkoutDate, records, weeklyMissions, activeRoutine, streak, lastSession] =
     await Promise.all([
       ensureProfileRow(db),
       getPlayerLevel(db),
@@ -178,6 +183,8 @@ export async function getAthleteSummary(): Promise<AthleteSummary> {
       listRecentRecords(8, db),
       getWeeklyMissions(date, db),
       getActiveRoutine(),
+      getTrainingStreak(date, db),
+      getLastSessionDigest(db),
     ]);
   return {
     today: date,
@@ -210,6 +217,8 @@ export async function getAthleteSummary(): Promise<AthleteSummary> {
     skills: skills.filter((s) => s.xp > 0).map((s) => ({ muscleGroup: s.muscleGroup, level: s.level, xp: s.xp })),
     totalWorkouts,
     lastWorkoutDate,
+    streak,
+    lastSession,
     recentRecords: records.map((r) => ({ title: r.title, unlockedAt: r.unlockedAt.toISOString().slice(0, 10) })),
     weeklyMissions,
     activeRoutine,
