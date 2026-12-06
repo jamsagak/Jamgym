@@ -1,4 +1,4 @@
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { exercises, routines, type RoutineDay } from "@/db/schema";
 import { addDays, DAY_NAMES_ES, isoDayOfWeek, isoWeekRange } from "@/domain/dates";
@@ -36,6 +36,7 @@ import {
   type EditRoutineInput,
   type SaveRoutineDayInput,
 } from "../schemas";
+import { exerciseVisibleTo } from "../exercises/visibility";
 import { getExerciseIdsLoggedOn } from "../workouts/repository";
 import { getActiveRoutineRow } from "./repository";
 
@@ -52,26 +53,35 @@ export interface RoutineView {
   })[];
 }
 
-async function assertExercisesExist(ids: string[]): Promise<void> {
+/** Every id must be an exercise the user can use (global or their own). */
+async function assertExercisesExist(userId: string, ids: string[]): Promise<void> {
   const unique = [...new Set(ids)];
   if (!unique.length) return;
-  const found = await getDb().select({ id: exercises.id }).from(exercises).where(inArray(exercises.id, unique));
+  const found = await getDb()
+    .select({ id: exercises.id })
+    .from(exercises)
+    .where(and(inArray(exercises.id, unique), exerciseVisibleTo(userId)));
   if (found.length !== unique.length) {
     const missing = unique.filter((id) => !found.some((f) => f.id === id));
     throw new UserFacingError(`Algunos ejercicios no existen: ${missing.join(", ")}`);
   }
 }
 
-/** Creates a routine. When `activate` is true (default) it becomes the only active routine. */
-export async function createRoutine(raw: CreateRoutineInput): Promise<RoutineView> {
+/** Creates a routine. When `activate` is true (default) it becomes the user's only active routine. */
+export async function createRoutine(userId: string, raw: CreateRoutineInput): Promise<RoutineView> {
   const input = createRoutineSchema.parse(raw);
   const db = getDb();
-  await assertExercisesExist(input.days.flatMap((d) => d.exercises.map((e) => e.exerciseId)));
+  await assertExercisesExist(userId, input.days.flatMap((d) => d.exercises.map((e) => e.exerciseId)));
 
   const days = [...input.days].sort((a, b) => a.dayOfWeek - b.dayOfWeek);
   const routine = await db.transaction(async (tx) => {
-    if (input.activate) await tx.update(routines).set({ active: false }).where(eq(routines.active, true));
-    const [row] = await tx.insert(routines).values({ name: input.name, active: input.activate, days }).returning();
+    if (input.activate) {
+      await tx
+        .update(routines)
+        .set({ active: false })
+        .where(and(eq(routines.userId, userId), eq(routines.active, true)));
+    }
+    const [row] = await tx.insert(routines).values({ userId, name: input.name, active: input.activate, days }).returning();
     if (!row) throw new Error("Routine insert returned no row");
     return row;
   });
@@ -110,8 +120,8 @@ async function toView({
   };
 }
 
-export async function getActiveRoutine(): Promise<RoutineView | null> {
-  const row = await getActiveRoutineRow(getDb());
+export async function getActiveRoutine(userId: string): Promise<RoutineView | null> {
+  const row = await getActiveRoutineRow(getDb(), userId);
   return row ? toView(row) : null;
 }
 
@@ -126,11 +136,11 @@ export type RoutineDayView = RoutineView["days"][number];
  * change: the routine row (id, name, created_at, cycle_start_date) stays, so the
  * mesocycle keeps its anchor and history keeps its context.
  */
-export async function saveRoutineDay(raw: SaveRoutineDayInput): Promise<RoutineView> {
+export async function saveRoutineDay(userId: string, raw: SaveRoutineDayInput): Promise<RoutineView> {
   const input = saveRoutineDaySchema.parse(raw);
-  await assertExercisesExist(input.exercises.map((e) => e.exerciseId));
+  await assertExercisesExist(userId, input.exercises.map((e) => e.exerciseId));
   const row = await getDb().transaction(async (tx) => {
-    const routine = await getActiveRoutineRow(tx);
+    const routine = await getActiveRoutineRow(tx, userId);
     if (!routine) throw new UserFacingError("No hay una rutina activa: crea una antes de editarla.");
     if (input.routineId && input.routineId !== routine.id) {
       throw new UserFacingError("Tu rutina cambió mientras la editabas. Vuelve a abrirla y repite los cambios.");
@@ -141,7 +151,11 @@ export async function saveRoutineDay(raw: SaveRoutineDayInput): Promise<RoutineV
     const days = routine.days.map((d) =>
       d.dayOfWeek === input.dayOfWeek ? { dayOfWeek: d.dayOfWeek, title: input.title, exercises: input.exercises } : d,
     );
-    const [updated] = await tx.update(routines).set({ days }).where(eq(routines.id, routine.id)).returning();
+    const [updated] = await tx
+      .update(routines)
+      .set({ days })
+      .where(and(eq(routines.id, routine.id), eq(routines.userId, userId)))
+      .returning();
     if (!updated) throw new Error("Routine update returned no row");
     return updated;
   });
@@ -154,10 +168,10 @@ export interface RoutineEditResult {
 }
 
 /** One coach edit (replace / remove / add / move / update / rename) on a day of the active routine. */
-export async function editRoutineDay(raw: EditRoutineInput): Promise<RoutineEditResult> {
+export async function editRoutineDay(userId: string, raw: EditRoutineInput): Promise<RoutineEditResult> {
   const input = editRoutineSchema.parse(raw);
   const db = getDb();
-  const routine = await getActiveRoutineRow(db);
+  const routine = await getActiveRoutineRow(db, userId);
   if (!routine) throw new UserFacingError("No hay una rutina activa: crea una antes de editarla.");
   const stored = routine.days.find((d) => d.dayOfWeek === input.dayOfWeek);
   if (!stored) throw new UserFacingError(`El ${DAY_NAMES_ES[input.dayOfWeek]?.toLowerCase() ?? "día"} no tiene entrenamiento en tu rutina.`);
@@ -174,7 +188,7 @@ export async function editRoutineDay(raw: EditRoutineInput): Promise<RoutineEdit
           archived: exercises.archived,
         })
         .from(exercises)
-        .where(inArray(exercises.id, ids))
+        .where(and(inArray(exercises.id, ids), exerciseVisibleTo(userId)))
     : [];
   const typeOf = (id: string): ExerciseType => rows.find((r) => r.id === id)?.type ?? "strength";
   const incoming = (): ExerciseDefaults => {
@@ -214,7 +228,7 @@ export async function editRoutineDay(raw: EditRoutineInput): Promise<RoutineEdit
       break;
   }
 
-  const view = await saveRoutineDay({ routineId: routine.id, dayOfWeek: day.dayOfWeek, title: day.title, exercises: day.exercises });
+  const view = await saveRoutineDay(userId, { routineId: routine.id, dayOfWeek: day.dayOfWeek, title: day.title, exercises: day.exercises });
   return { routineId: view.id, day: view.days.find((d) => d.dayOfWeek === day.dayOfWeek)! };
 }
 
@@ -234,27 +248,30 @@ function cycleStatus(anchorDate: string, experience: CycleContext["experience"],
 }
 
 /** Current mesocycle phase of the active routine, or null without one. */
-export async function getCycleStatus(date: string = today()): Promise<CycleStatus | null> {
+export async function getCycleStatus(userId: string, date: string = today()): Promise<CycleStatus | null> {
   const db = getDb();
-  const [routine, profile] = await Promise.all([getActiveRoutineRow(db), ensureProfileRow(db)]);
+  const [routine, profile] = await Promise.all([getActiveRoutineRow(db, userId), ensureProfileRow(db, userId)]);
   if (!routine) return null;
   const anchor = mesocycleAnchor({ cycleStartDate: routine.cycleStartDate, routineStartedOn: today(routine.createdAt) });
   return cycleStatus(anchor, profile.experience, date);
 }
 
 /** Restarts the 4-week cycle of the active routine: this week (Monday) becomes week 1 "Inicio". */
-export async function restartCycle(date: string = today()): Promise<CycleStatus> {
+export async function restartCycle(userId: string, date: string = today()): Promise<CycleStatus> {
   const db = getDb();
-  const routine = await getActiveRoutineRow(db);
+  const routine = await getActiveRoutineRow(db, userId);
   if (!routine) throw new UserFacingError("No hay una rutina activa: crea una antes de reiniciar el ciclo.");
   const anchor = restartedCycleAnchor(date);
-  await db.update(routines).set({ cycleStartDate: anchor }).where(eq(routines.id, routine.id));
-  const profile = await ensureProfileRow(db);
+  await db
+    .update(routines)
+    .set({ cycleStartDate: anchor })
+    .where(and(eq(routines.id, routine.id), eq(routines.userId, userId)));
+  const profile = await ensureProfileRow(db, userId);
   return cycleStatus(anchor, profile.experience, date);
 }
 
-async function cycleContextFor(routine: RoutineView): Promise<CycleContext> {
-  const profile = await ensureProfileRow(getDb());
+async function cycleContextFor(userId: string, routine: RoutineView): Promise<CycleContext> {
+  const profile = await ensureProfileRow(getDb(), userId);
   return { anchorDate: routine.cycleAnchor, experience: profile.experience };
 }
 
@@ -296,15 +313,15 @@ async function thumbnailsFor(ids: string[]): Promise<Map<string, string>> {
 }
 
 /** Today's routine day with a recommendation per exercise, or null on rest days / no routine. */
-export async function getTodayPlan(date: string = today()): Promise<TodayPlan | null> {
-  const routine = await getActiveRoutine();
+export async function getTodayPlan(userId: string, date: string = today()): Promise<TodayPlan | null> {
+  const routine = await getActiveRoutine(userId);
   if (!routine) return null;
   const day = routine.days.find((d) => d.dayOfWeek === isoDayOfWeek(date));
   if (!day) return null;
   const [loggedIds, thumbnails, cycle] = await Promise.all([
-    getExerciseIdsLoggedOn(getDb(), date),
+    getExerciseIdsLoggedOn(getDb(), userId, date),
     thumbnailsFor(day.exercises.map((e) => e.exerciseId)),
-    cycleContextFor(routine),
+    cycleContextFor(userId, routine),
   ]);
   const logged = new Set(loggedIds);
   const items = await Promise.all(
@@ -316,7 +333,7 @@ export async function getTodayPlan(date: string = today()): Promise<TodayPlan | 
       repMin: e.repMin,
       repMax: e.repMax,
       doneToday: logged.has(e.exerciseId),
-      recommendation: await getRecommendation(e.exerciseId, { sets: e.sets, repMin: e.repMin, repMax: e.repMax }, { date, cycle }),
+      recommendation: await getRecommendation(userId, e.exerciseId, { sets: e.sets, repMin: e.repMin, repMax: e.repMax }, { date, cycle }),
     })),
   );
   const phase = mesocyclePhase({ anchorDate: routine.cycleAnchor, date, experience: cycle.experience });
@@ -348,14 +365,14 @@ export interface WeekPlan {
  * `weekOf`, with the engine's recommendation for every exercise and what was
  * already logged each day. `date` is the real today, used for the day statuses.
  */
-export async function getWeekPlan(date: string = today(), weekOf: string = date): Promise<WeekPlan | null> {
-  const routine = await getActiveRoutine();
+export async function getWeekPlan(userId: string, date: string = today(), weekOf: string = date): Promise<WeekPlan | null> {
+  const routine = await getActiveRoutine(userId);
   if (!routine) return null;
   const db = getDb();
   const { start, end } = isoWeekRange(weekOf);
   const [thumbnails, cycle] = await Promise.all([
     thumbnailsFor(routine.days.flatMap((d) => d.exercises.map((e) => e.exerciseId))),
-    cycleContextFor(routine),
+    cycleContextFor(userId, routine),
   ]);
   // The displayed week's phase drives the prescriptions (e.g. next week's deload).
   const phaseDate = start <= date && date <= end ? date : start;
@@ -366,7 +383,7 @@ export async function getWeekPlan(date: string = today(), weekOf: string = date)
     const key = `${e.exerciseId}:${e.sets}:${e.repMin}:${e.repMax}`;
     let rec = recommendations.get(key);
     if (!rec) {
-      rec = getRecommendation(e.exerciseId, { sets: e.sets, repMin: e.repMin, repMax: e.repMax }, { date: phaseDate, cycle });
+      rec = getRecommendation(userId, e.exerciseId, { sets: e.sets, repMin: e.repMin, repMax: e.repMax }, { date: phaseDate, cycle });
       recommendations.set(key, rec);
     }
     return rec;
@@ -376,7 +393,7 @@ export async function getWeekPlan(date: string = today(), weekOf: string = date)
     [1, 2, 3, 4, 5, 6, 7].map(async (dayOfWeek): Promise<WeekPlanDay> => {
       const dayDate = addDays(start, dayOfWeek - 1);
       const day = routine.days.find((d) => d.dayOfWeek === dayOfWeek);
-      const logged = day && dayDate <= date ? new Set(await getExerciseIdsLoggedOn(db, dayDate)) : new Set<string>();
+      const logged = day && dayDate <= date ? new Set(await getExerciseIdsLoggedOn(db, userId, dayDate)) : new Set<string>();
       const items = day
         ? await Promise.all(
             day.exercises.map(async (e) => ({

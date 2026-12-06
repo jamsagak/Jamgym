@@ -11,6 +11,7 @@ import { accumulateSkillXp, emptySkillXp, totalXp } from "@/domain/xp";
 import { today } from "../clock";
 import { UserFacingError } from "../errors";
 import { requireExercise } from "../exercises/service";
+import { exerciseVisibleTo } from "../exercises/visibility";
 import {
   awardAchievements,
   getSkillXp,
@@ -80,10 +81,20 @@ interface ResolvedEntries {
   cardio: (CardioEntry & { exercise: ExerciseRow })[];
 }
 
-/** Loads the exercises of the entries and checks each one is logged with the right type. */
-async function resolveEntries(tx: DbExecutor, input: { strength: StrengthEntry[]; cardio: CardioEntry[] }): Promise<ResolvedEntries> {
+/**
+ * Loads the exercises of the entries (only ones the user can see) and checks each one
+ * is logged with the right type.
+ */
+async function resolveEntries(
+  tx: DbExecutor,
+  userId: string,
+  input: { strength: StrengthEntry[]; cardio: CardioEntry[] },
+): Promise<ResolvedEntries> {
   const ids = [...new Set([...input.strength.map((s) => s.exerciseId), ...input.cardio.map((c) => c.exerciseId)])];
-  const rows = await tx.select().from(exercises).where(inArray(exercises.id, ids));
+  const rows = await tx
+    .select()
+    .from(exercises)
+    .where(and(inArray(exercises.id, ids), exerciseVisibleTo(userId)));
   const byId = new Map<string, ExerciseRow>(rows.map((r) => [r.id, r]));
   const get = (id: string, type: "strength" | "cardio") => {
     const exercise = byId.get(id);
@@ -112,6 +123,7 @@ async function resolveEntries(tx: DbExecutor, input: { strength: StrengthEntry[]
  */
 async function writeEntries(
   tx: DbExecutor,
+  userId: string,
   workout: WorkoutRow,
   entries: ResolvedEntries,
   snapshot: { previousBests: Awaited<ReturnType<typeof getPreviousBests>>; skillXpBefore: Awaited<ReturnType<typeof getSkillXp>> },
@@ -165,21 +177,21 @@ async function writeEntries(
     strength: strength.map(({ exercise, sets }) => ({ exercise, sets: sets.map((s) => ({ ...s })) })),
     cardio: cardio.map((c) => ({ exercise: c.exercise, durationMin: c.durationMin, speedKmh: c.speedKmh })),
     previousBests,
-    totalWorkouts: await countWorkouts(tx),
-    workoutsThisWeek: await countWorkoutsBetween(tx, week.start, week.end),
+    totalWorkouts: await countWorkouts(tx, userId),
+    workoutsThisWeek: await countWorkoutsBetween(tx, userId, week.start, week.end),
     weekKey: isoWeekKey(workout.performedOn),
     skillXpBefore,
     skillXpAfter,
   });
-  const unlocked = await awardAchievements(tx, candidates, workout.id);
+  const unlocked = await awardAchievements(tx, userId, candidates, workout.id);
 
   // Weekly missions of the current week (may now be complete).
-  const { weekKey, missions } = await getWeeklyMissions(todayStr, tx);
-  unlocked.push(...(await awardAchievements(tx, missionAchievements(weekKey, missions), workout.id)));
+  const { weekKey, missions } = await getWeeklyMissions(userId, todayStr, tx);
+  unlocked.push(...(await awardAchievements(tx, userId, missionAchievements(weekKey, missions), workout.id)));
 
   // Training streak milestones.
-  const streak = await getTrainingStreak(todayStr, tx);
-  unlocked.push(...(await awardAchievements(tx, streakAchievements(streak), workout.id)));
+  const streak = await getTrainingStreak(userId, todayStr, tx);
+  unlocked.push(...(await awardAchievements(tx, userId, streakAchievements(streak), workout.id)));
 
   const xpBySkill = Object.fromEntries(Object.entries(gained).filter(([, xp]) => xp > 0));
   return {
@@ -206,9 +218,9 @@ async function writeEntries(
   };
 }
 
-async function snapshotBefore(tx: DbExecutor, ids: string[]) {
+async function snapshotBefore(tx: DbExecutor, userId: string, ids: string[]) {
   // Snapshot BEFORE inserting, for records and level-ups.
-  return { previousBests: await getPreviousBests(tx, ids), skillXpBefore: await getSkillXp(tx) };
+  return { previousBests: await getPreviousBests(tx, userId, ids), skillXpBefore: await getSkillXp(userId, tx) };
 }
 
 function titleFor(entries: ResolvedEntries): string {
@@ -220,7 +232,7 @@ function titleFor(entries: ResolvedEntries): string {
  * both call it. Runs achievement detection, XP, weekly missions and the streak
  * inside the same transaction and returns the achievements unlocked by this workout.
  */
-export async function logWorkout(raw: LogWorkoutInput): Promise<LogWorkoutResult> {
+export async function logWorkout(userId: string, raw: LogWorkoutInput): Promise<LogWorkoutResult> {
   const input = logWorkoutSchema.parse(raw);
   const db = getDb();
   const todayStr = today();
@@ -228,14 +240,14 @@ export async function logWorkout(raw: LogWorkoutInput): Promise<LogWorkoutResult
   if (performedOn > todayStr) throw new UserFacingError("No puedes registrar entrenamientos en el futuro.");
 
   return db.transaction(async (tx) => {
-    const entries = await resolveEntries(tx, input);
-    const snapshot = await snapshotBefore(tx, entries.ids);
+    const entries = await resolveEntries(tx, userId, input);
+    const snapshot = await snapshotBefore(tx, userId, entries.ids);
     const [workout] = await tx
       .insert(workouts)
-      .values({ performedOn, title: input.title || titleFor(entries), notes: input.notes ?? "" })
+      .values({ userId, performedOn, title: input.title || titleFor(entries), notes: input.notes ?? "" })
       .returning();
     if (!workout) throw new Error("Workout insert returned no row");
-    return writeEntries(tx, workout, entries, snapshot);
+    return writeEntries(tx, userId, workout, entries, snapshot);
   });
 }
 
@@ -245,35 +257,39 @@ export async function logWorkout(raw: LogWorkoutInput): Promise<LogWorkoutResult
  * workout, so a whole session is a single workouts row (workout milestones are
  * not inflated). Returns the achievements unlocked by this exercise.
  */
-export async function logSessionExercise(raw: SessionExerciseInput): Promise<LogWorkoutResult> {
+export async function logSessionExercise(userId: string, raw: SessionExerciseInput): Promise<LogWorkoutResult> {
   const input = sessionExerciseSchema.parse(raw);
   const db = getDb();
   const todayStr = today();
 
   return db.transaction(async (tx) => {
-    const entries = await resolveEntries(tx, {
+    const entries = await resolveEntries(tx, userId, {
       strength: input.strength ? [input.strength] : [],
       cardio: input.cardio ? [input.cardio] : [],
     });
     let workout: WorkoutRow | undefined;
     if (input.workoutId) {
       // Row lock: two appends to the same session never interleave their set numbers.
-      [workout] = await tx.select().from(workouts).where(eq(workouts.id, input.workoutId)).for("update");
+      [workout] = await tx
+        .select()
+        .from(workouts)
+        .where(and(eq(workouts.id, input.workoutId), eq(workouts.userId, userId)))
+        .for("update");
       if (!workout) throw new UserFacingError("Ese entrenamiento ya no existe (¿lo deshiciste?). Empieza uno nuevo.");
       // A session may cross midnight, but never reopen old workouts.
       if (workout.performedOn < addDays(todayStr, -1)) {
         throw new UserFacingError("Ese entrenamiento es de otro día: termínalo y empieza uno nuevo.");
       }
     }
-    const snapshot = await snapshotBefore(tx, entries.ids);
+    const snapshot = await snapshotBefore(tx, userId, entries.ids);
     if (!workout) {
       [workout] = await tx
         .insert(workouts)
-        .values({ performedOn: todayStr, title: input.title || titleFor(entries), notes: "" })
+        .values({ userId, performedOn: todayStr, title: input.title || titleFor(entries), notes: "" })
         .returning();
       if (!workout) throw new Error("Workout insert returned no row");
     }
-    return writeEntries(tx, workout, entries, snapshot);
+    return writeEntries(tx, userId, workout, entries, snapshot);
   });
 }
 
@@ -295,20 +311,23 @@ export interface DeletedWorkout {
  * workout has no other log, the whole workout goes (sets, cardio and achievements
  * cascade); otherwise only that log's rows and the achievements it unlocked are removed.
  */
-export async function deleteLastWorkout(): Promise<DeletedWorkout | null> {
+export async function deleteLastWorkout(userId: string): Promise<DeletedWorkout | null> {
   const db = getDb();
   return db.transaction(async (tx) => {
     // logged_at travels as text: JS dates would drop the microseconds.
     const [last] = await tx.execute<{ workout_id: string; ts: string }>(sql`
-      select workout_id, logged_at::text as ts from (
+      select logs.workout_id, logs.logged_at::text as ts from (
         select ${strengthSets.workoutId} as workout_id, ${strengthSets.loggedAt} as logged_at from ${strengthSets}
         union all
         select ${cardioLogs.workoutId}, ${cardioLogs.loggedAt} from ${cardioLogs}
-      ) logs order by logged_at desc limit 1
+      ) logs join ${workouts} w on w.id = logs.workout_id
+      where w.user_id = ${userId}
+      order by logs.logged_at desc limit 1
     `);
+    const mine = eq(workouts.userId, userId);
     const [workout] = last
-      ? await tx.select().from(workouts).where(eq(workouts.id, last.workout_id))
-      : await tx.select().from(workouts).orderBy(desc(workouts.createdAt)).limit(1);
+      ? await tx.select().from(workouts).where(and(eq(workouts.id, last.workout_id), mine))
+      : await tx.select().from(workouts).where(mine).orderBy(desc(workouts.createdAt)).limit(1);
     if (!workout) return null;
 
     const sets = await tx
@@ -331,7 +350,7 @@ export async function deleteLastWorkout(): Promise<DeletedWorkout | null> {
       await tx.delete(cardioLogs).where(and(eq(cardioLogs.workoutId, workout.id), eq(cardioLogs.loggedAt, ts)));
       // Achievements are awarded in the same transaction as the log (same now()).
       await tx.execute(
-        sql`delete from achievements where workout_id = ${workout.id} and unlocked_at >= ${last.ts}::timestamptz`,
+        sql`delete from achievements where user_id = ${userId} and workout_id = ${workout.id} and unlocked_at >= ${last.ts}::timestamptz`,
       );
     } else {
       await tx.delete(workouts).where(eq(workouts.id, workout.id));
@@ -376,15 +395,15 @@ export type ExerciseHistory =
     };
 
 /** History for one exercise, newest first. */
-export async function getExerciseHistory(exerciseId: string, limit = 10): Promise<ExerciseHistory> {
+export async function getExerciseHistory(userId: string, exerciseId: string, limit = 10): Promise<ExerciseHistory> {
   const db = getDb();
-  const exercise = await requireExercise(exerciseId);
+  const exercise = await requireExercise(userId, exerciseId);
   const ref = { id: exercise.id, name: exercise.name };
   const capped = Math.min(Math.max(1, limit), 100);
   if (exercise.type === "cardio") {
-    return { type: "cardio", exercise: ref, sessions: await getCardioSessions(db, exercise.id, capped) };
+    return { type: "cardio", exercise: ref, sessions: await getCardioSessions(db, userId, exercise.id, capped) };
   }
-  const sessions = await getStrengthSessions(db, exercise.id, capped);
+  const sessions = await getStrengthSessions(db, userId, exercise.id, capped);
   return {
     type: "strength",
     exercise: ref,

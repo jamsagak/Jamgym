@@ -3,7 +3,7 @@
  * warm-up, rest times, duration estimate) and the summary of a session. Writes go
  * through workouts/service (logSessionExercise); this module only adds the notes.
  */
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { getDb, type DbExecutor } from "@/db/client";
 import { achievements, cardioLogs, exercises, strengthSets, workouts, type RoutineExercise, type WorkoutRow } from "@/db/schema";
 import { isPersonalRecordCode } from "@/domain/achievements";
@@ -28,6 +28,7 @@ import { getTrainingStreak } from "../gamification/service";
 import { getRecommendation, type CycleContext } from "../progression/service";
 import { getActiveRoutine } from "../routines/service";
 import { finishSessionSchema, trainingDayOverrideSchema, type FinishSessionInput } from "../schemas";
+import { exerciseVisibleTo } from "../exercises/visibility";
 import { getExerciseIdsLoggedOn } from "../workouts/repository";
 
 export interface TrainingItem {
@@ -86,13 +87,14 @@ export interface TrainingPlan {
  * skipped exercises in the preview); the routine itself is not changed.
  */
 export async function getTrainingPlan(
+  userId: string,
   dayOfWeek: number,
   date: string = today(),
   todayExercises?: RoutineExercise[],
 ): Promise<TrainingPlan | null> {
   const db = getDb();
   const override = todayExercises ? trainingDayOverrideSchema.parse(todayExercises) : null;
-  const [routine, profile] = await Promise.all([getActiveRoutine(), ensureProfileRow(db)]);
+  const [routine, profile] = await Promise.all([getActiveRoutine(userId), ensureProfileRow(db, userId)]);
   const day = routine?.days.find((d) => d.dayOfWeek === dayOfWeek);
   if (!routine || !day) return null;
   const routineExercises = day.exercises.map(({ exerciseId, sets, repMin, repMax }) => ({ exerciseId, sets, repMin, repMax }));
@@ -100,9 +102,15 @@ export async function getTrainingPlan(
 
   const ids = planned.map((e) => e.exerciseId);
   const [rows, logged, streak] = await Promise.all([
-    ids.length ? db.select().from(exercises).where(inArray(exercises.id, ids)) : Promise.resolve([]),
-    getExerciseIdsLoggedOn(db, date),
-    getTrainingStreak(date, db),
+    // Today-only exercises come from the client: only ones the user can see are used.
+    ids.length
+      ? db
+          .select()
+          .from(exercises)
+          .where(and(inArray(exercises.id, ids), exerciseVisibleTo(userId)))
+      : Promise.resolve([]),
+    getExerciseIdsLoggedOn(db, userId, date),
+    getTrainingStreak(userId, date, db),
   ]);
   const byId = new Map(rows.map((r) => [r.id, r]));
   const loggedToday = new Set(logged);
@@ -113,7 +121,7 @@ export async function getTrainingPlan(
       .filter((e) => byId.has(e.exerciseId))
       .map(async (e): Promise<TrainingItem> => {
         const row = byId.get(e.exerciseId)!;
-        const rec = await getRecommendation(e.exerciseId, { sets: e.sets, repMin: e.repMin, repMax: e.repMax }, { date, cycle });
+        const rec = await getRecommendation(userId, e.exerciseId, { sets: e.sets, repMin: e.repMin, repMax: e.repMax }, { date, cycle });
         const compound = isCompoundExercise(row);
         return {
           exerciseId: row.id,
@@ -287,8 +295,8 @@ async function digestWorkout(db: DbExecutor, workout: WorkoutRow): Promise<Worko
 }
 
 /** Next routine day strictly after `date` (within a week), for the "next session" preview. */
-export async function getNextSession(date: string = today()): Promise<SessionSummary["nextSession"]> {
-  const routine = await getActiveRoutine();
+export async function getNextSession(userId: string, date: string = today()): Promise<SessionSummary["nextSession"]> {
+  const routine = await getActiveRoutine(userId);
   if (!routine) return null;
   for (let i = 1; i <= 7; i++) {
     const d = addDays(date, i);
@@ -298,43 +306,51 @@ export async function getNextSession(date: string = today()): Promise<SessionSum
   return null;
 }
 
-async function requireWorkout(db: DbExecutor, workoutId: string): Promise<WorkoutRow> {
-  const [workout] = await db.select().from(workouts).where(eq(workouts.id, workoutId));
+async function requireWorkout(db: DbExecutor, userId: string, workoutId: string): Promise<WorkoutRow> {
+  const [workout] = await db
+    .select()
+    .from(workouts)
+    .where(and(eq(workouts.id, workoutId), eq(workouts.userId, userId)));
   if (!workout) throw new UserFacingError("Ese entrenamiento ya no existe.");
   return workout;
 }
 
 /** Final screen of the guided session: totals, XP, achievements/PRs, streak and the next session. */
-export async function getSessionSummary(workoutId: string): Promise<SessionSummary> {
+export async function getSessionSummary(userId: string, workoutId: string): Promise<SessionSummary> {
   const id = finishSessionSchema.shape.workoutId.parse(workoutId);
   const db = getDb();
   const date = today();
-  const workout = await requireWorkout(db, id);
+  const workout = await requireWorkout(db, userId, id);
   const [digest, streak, nextSession] = await Promise.all([
     digestWorkout(db, workout),
-    getTrainingStreak(date, db),
-    getNextSession(date),
+    getTrainingStreak(userId, date, db),
+    getNextSession(userId, date),
   ]);
   return { ...digest, streak, nextSession };
 }
 
 /** "Terminar": saves the optional "¿Cómo te sentiste?" note and returns the summary. */
-export async function finishWorkoutSession(raw: FinishSessionInput): Promise<SessionSummary> {
+export async function finishWorkoutSession(userId: string, raw: FinishSessionInput): Promise<SessionSummary> {
   const input = finishSessionSchema.parse(raw);
   const db = getDb();
-  const workout = await requireWorkout(db, input.workoutId);
+  const workout = await requireWorkout(db, userId, input.workoutId);
   if (input.notes) {
     const notes = workout.notes.trim() ? `${workout.notes.trim()}\n${input.notes}` : input.notes;
     await db
       .update(workouts)
       .set({ notes: notes.slice(0, 2000) })
-      .where(eq(workouts.id, workout.id));
+      .where(and(eq(workouts.id, workout.id), eq(workouts.userId, userId)));
   }
-  return getSessionSummary(workout.id);
+  return getSessionSummary(userId, workout.id);
 }
 
 /** The most recent workout, digested (for the coach). */
-export async function getLastSessionDigest(db: DbExecutor = getDb()): Promise<WorkoutDigest | null> {
-  const [last] = await db.select().from(workouts).orderBy(desc(workouts.performedOn), desc(workouts.createdAt)).limit(1);
+export async function getLastSessionDigest(userId: string, db: DbExecutor = getDb()): Promise<WorkoutDigest | null> {
+  const [last] = await db
+    .select()
+    .from(workouts)
+    .where(eq(workouts.userId, userId))
+    .orderBy(desc(workouts.performedOn), desc(workouts.createdAt))
+    .limit(1);
   return last ? digestWorkout(db, last) : null;
 }

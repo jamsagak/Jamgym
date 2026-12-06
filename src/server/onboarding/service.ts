@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { athleteProfile, type AthleteProfileRow } from "@/db/schema";
 import type { TrainingGuidelines } from "@/domain/bodyMetrics";
@@ -12,8 +12,8 @@ import { listExercises } from "../exercises/service";
 import { createRoutine, type RoutineView } from "../routines/service";
 import { onboardingSchema, type OnboardingInput } from "../schemas";
 
-export async function isOnboardingCompleted(): Promise<boolean> {
-  const profile = await ensureProfileRow(getDb());
+export async function isOnboardingCompleted(userId: string): Promise<boolean> {
+  const profile = await ensureProfileRow(getDb(), userId);
   return profile.onboardingCompletedAt !== null;
 }
 
@@ -31,12 +31,13 @@ export interface OnboardingResult {
  * always ends with a routine.
  */
 export async function completeOnboarding(
+  userId: string,
   raw: OnboardingInput,
   opts: { createStarterRoutine?: boolean } = {},
 ): Promise<OnboardingResult> {
   const input = onboardingSchema.parse(raw);
   const db = getDb();
-  const current = await ensureProfileRow(db);
+  const current = await ensureProfileRow(db, userId);
   const trainingDays = sortDays(input.trainingDays);
   const injuries = input.injuries.trim();
   const equipment = input.equipment ? normalizeEquipment(input.equipment) : null;
@@ -67,24 +68,25 @@ export async function completeOnboarding(
       onboardingCompletedAt: new Date(),
       updatedAt: new Date(),
     })
-    .where(eq(athleteProfile.id, current.id))
+    .where(and(eq(athleteProfile.id, current.id), eq(athleteProfile.userId, userId)))
     .returning();
   if (!profile) throw new Error("Profile update returned no row");
 
   const guidelines = guidelinesForProfile(profile);
-  const routine = opts.createStarterRoutine ? await createStarterRoutine(profile, guidelines) : null;
+  const routine = opts.createStarterRoutine ? await createStarterRoutine(userId, profile, guidelines) : null;
   return { profile, guidelines, routine };
 }
 
 /** Builds the deterministic starter routine from the guidelines and the exercise catalog, and activates it. */
 export async function createStarterRoutine(
+  userId: string,
   profile?: AthleteProfileRow,
   guidelines?: TrainingGuidelines,
 ): Promise<RoutineView> {
-  const p = profile ?? (await ensureProfileRow(getDb()));
+  const p = profile ?? (await ensureProfileRow(getDb(), userId));
   const g = guidelines ?? guidelinesForProfile(p);
   const trainingDays = p.trainingDays?.length ? p.trainingDays : spreadTrainingDays(p.daysPerWeek);
-  const catalog = await listExercises();
+  const catalog = await listExercises(userId);
   const built = buildStarterRoutine({
     trainingDays,
     split: g.split,
@@ -99,5 +101,5 @@ export async function createStarterRoutine(
   if (!built.days.length) {
     throw new UserFacingError("No encontré ejercicios compatibles con tu equipamiento para crear la rutina.");
   }
-  return createRoutine({ name: built.name, activate: true, days: built.days });
+  return createRoutine(userId, { name: built.name, activate: true, days: built.days });
 }

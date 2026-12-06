@@ -6,6 +6,7 @@ import { isoDayOfWeek } from "@/domain/dates";
 import { today } from "@/server/clock";
 import { getExercisePickerData } from "@/server/routines/editor";
 import { getTrainingPlan } from "@/server/training/service";
+import { requireUser } from "@/server/users/currentUser";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Entrenar · Jamgym" };
@@ -17,9 +18,10 @@ function parseDay(raw: string | undefined, fallback: number): number {
 
 /** Guided training mode. `?dia=<1-7>` picks the routine day; it is always logged as today. */
 export default async function TrainPage({ searchParams }: { searchParams: Promise<{ dia?: string }> }) {
+  const user = await requireUser();
   const date = today();
   const day = parseDay((await searchParams).dia, isoDayOfWeek(date));
-  const [plan, picker] = await Promise.all([getTrainingPlan(day, date), getExercisePickerData()]);
+  const [plan, picker] = await Promise.all([getTrainingPlan(user.id, day, date), getExercisePickerData(user.id)]);
 
   if (!plan) {
     return (

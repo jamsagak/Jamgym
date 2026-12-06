@@ -1,27 +1,76 @@
 import { describe, expect, it } from "vitest";
-import { createSessionToken, isAuthEnabled, safeEqual, verifySessionToken } from "./auth";
+import {
+  adminEmails,
+  authMode,
+  authSecret,
+  coachDailyLimit,
+  isAdminEmail,
+  isDevLoginEnabled,
+  isPublicPath,
+  isValidEmail,
+  safeEqual,
+  safeNextPath,
+} from "./auth";
 
-describe("session tokens", () => {
-  it("verifies a token signed with the same secret", async () => {
-    const token = await createSessionToken("secret");
-    expect(await verifySessionToken(token, "secret")).toBe(true);
+describe("auth modes", () => {
+  it("Google wins when fully configured; the password is only the fallback", () => {
+    expect(authMode({ AUTH_GOOGLE_ID: "id", AUTH_GOOGLE_SECRET: "s", APP_PASSWORD: "p" })).toBe("google");
+    expect(authMode({ AUTH_GOOGLE_ID: "id", APP_PASSWORD: "p" })).toBe("password");
+    expect(authMode({ AUTH_GOOGLE_ID: " ", AUTH_GOOGLE_SECRET: "s", APP_PASSWORD: "p" })).toBe("password");
+    expect(authMode({})).toBe("none");
   });
 
-  it("rejects wrong secrets, tampering, expiry and garbage", async () => {
-    const token = await createSessionToken("secret", 1_000);
-    expect(await verifySessionToken(token, "other", 1_000)).toBe(false);
-    expect(await verifySessionToken(token.replace(/^\d/, "9"), "secret", 1_000)).toBe(false);
-    expect(await verifySessionToken(token, "secret", Date.now() + 1e12)).toBe(false);
-    expect(await verifySessionToken("nope", "secret")).toBe(false);
-    expect(await verifySessionToken(undefined, "secret")).toBe(false);
-    expect(await verifySessionToken(token, "", 1_000)).toBe(false);
+  it("the dev test sign-in exists only in development without auth configured", () => {
+    expect(isDevLoginEnabled({ NODE_ENV: "development" })).toBe(true);
+    expect(isDevLoginEnabled({ NODE_ENV: "production" })).toBe(false);
+    expect(isDevLoginEnabled({ NODE_ENV: "development", APP_PASSWORD: "p" })).toBe(false);
+    expect(authSecret({ NODE_ENV: "production" })).toBeUndefined();
+    expect(authSecret({ NODE_ENV: "development" })).toBeTruthy();
+    expect(authSecret({ NODE_ENV: "production", AUTH_SECRET: "x" })).toBe("x");
   });
 
-  it("safeEqual and isAuthEnabled", () => {
+  it("ADMIN_EMAILS is comma-separated and case-insensitive", () => {
+    const env = { ADMIN_EMAILS: " Owner@Example.com, ,second@example.org" };
+    expect(adminEmails(env)).toEqual(["owner@example.com", "second@example.org"]);
+    expect(isAdminEmail("OWNER@example.com", env)).toBe(true);
+    expect(isAdminEmail("friend@example.com", env)).toBe(false);
+    expect(isAdminEmail(null, env)).toBe(false);
+  });
+
+  it("COACH_DAILY_LIMIT defaults to 40", () => {
+    expect(coachDailyLimit({})).toBe(40);
+    expect(coachDailyLimit({ COACH_DAILY_LIMIT: "5" })).toBe(5);
+    expect(coachDailyLimit({ COACH_DAILY_LIMIT: "nope" })).toBe(40);
+  });
+});
+
+describe("helpers", () => {
+  it("safeEqual", () => {
     expect(safeEqual("abc", "abc")).toBe(true);
     expect(safeEqual("abc", "abd")).toBe(false);
     expect(safeEqual("abc", "abcd")).toBe(false);
-    expect(isAuthEnabled({ APP_PASSWORD: "x" } as unknown as NodeJS.ProcessEnv)).toBe(true);
-    expect(isAuthEnabled({} as unknown as NodeJS.ProcessEnv)).toBe(false);
+  });
+
+  it("only local post-login redirects", () => {
+    expect(safeNextPath("/rutina?semana=1")).toBe("/rutina?semana=1");
+    expect(safeNextPath("//evil.example")).toBe("/");
+    expect(safeNextPath("/\\evil.example")).toBe("/");
+    expect(safeNextPath("https://evil.example")).toBe("/");
+    expect(safeNextPath(undefined)).toBe("/");
+  });
+
+  it("public paths: login, the no-invitation page and Auth.js routes only", () => {
+    expect(isPublicPath("/login")).toBe(true);
+    expect(isPublicPath("/sin-invitacion")).toBe(true);
+    expect(isPublicPath("/api/auth/callback/google")).toBe(true);
+    expect(isPublicPath("/api/chat")).toBe(false);
+    expect(isPublicPath("/api/authx")).toBe(false);
+    expect(isPublicPath("/")).toBe(false);
+  });
+
+  it("isValidEmail", () => {
+    expect(isValidEmail("friend@example.com")).toBe(true);
+    expect(isValidEmail("nope")).toBe(false);
+    expect(isValidEmail("a b@example.com")).toBe(false);
   });
 });

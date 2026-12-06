@@ -28,8 +28,14 @@ import {
 } from "@/server/schemas";
 import { deleteLastWorkout, getExerciseHistory, logWorkout } from "@/server/workouts/service";
 
-/** Collects side effects of a coach turn that the UI needs (e.g. achievement badges). */
+/**
+ * One coach turn: who is talking (from the verified session, never from the model or
+ * the client) and the side effects the UI needs (e.g. achievement badges).
+ */
 export interface CoachTurnContext {
+  userId: string;
+  /** Admins may also edit guides of the shared exercise library. */
+  isAdmin: boolean;
   unlocked: UnlockedAchievement[];
 }
 
@@ -61,28 +67,32 @@ const exerciseView = (e: {
   hasGuide: hasGuideContent(e),
 });
 
-/** Tools are created per request so they can report into the turn context. Order is fixed (prompt caching). */
+/**
+ * Tools are created per request: every one is bound to the turn's user, so the model
+ * can never read or change another user's data. Order is fixed (prompt caching).
+ */
 export function createCoachTools(ctx: CoachTurnContext) {
+  const { userId } = ctx;
   return [
     betaZodTool({
       name: "get_athlete_summary",
       description:
         "Get the athlete's profile (incl. onboarding answers: age data, sex, height, body fat, target weight, activity level, motivations, focusAreas, trainingDays, sessionMinutes, equipment list + derived equipmentAccess, injuries), coach_notes, computed training guidelines (calories, protein/fat/carb macros, water, split, sets, rep ranges, rest between sets, cardio, weightGoal timeline, weightRecommendation (healthy weight range, body-fat range, first milestone), safety flags, missing fields), skill levels, recent personal records, this week's missions, active routine, the current training streak (consecutive scheduled routine days completed), the last session (exercises, sets, volume, XP, achievements, the athlete's note), the current mesocycle week (phase Inicio/Carga/Pico/Descarga or Adaptación, cycle, weekInCycle, target rpeRange/rirRange, effort, explanation, nextPhaseDate, nextPhaseLabel) and today's date. Call this at the start of every conversation and whenever you need fresh context.",
       inputSchema: z.object({}),
-      run: () => respond(() => getAthleteSummary()),
+      run: () => respond(() => getAthleteSummary(userId)),
     }),
     betaZodTool({
       name: "list_exercises",
       description: "List all available exercises (id, name, type, muscle group). Call when you need to browse the catalog or build a routine.",
       inputSchema: z.object({}),
-      run: () => respond(async () => (await listExercises()).map(exerciseView)),
+      run: () => respond(async () => (await listExercises(userId)).map(exerciseView)),
     }),
     betaZodTool({
       name: "find_exercise",
       description:
         "Fuzzy, accent-insensitive search of exercises by name. Call this to resolve every exercise the athlete mentions before logging or recommending, and before creating any exercise (the library already covers most gym exercises with full guides). Returns up to 5 matches, best first (empty if none).",
       inputSchema: z.object({ query: z.string().min(1).describe("Exercise name as the athlete said it, e.g. 'press banca'") }),
-      run: ({ query }) => respond(async () => (await findExercises(query)).map(exerciseView)),
+      run: ({ query }) => respond(async () => (await findExercises(userId, query)).map(exerciseView)),
     }),
     betaZodTool({
       name: "create_exercise",
@@ -91,7 +101,7 @@ export function createCoachTools(ctx: CoachTurnContext) {
       inputSchema: createExerciseSchema,
       run: (input) =>
         respond(async () => {
-          const { exercise, alreadyExisted } = await createExercise(input, "ai");
+          const { exercise, alreadyExisted } = await createExercise(userId, input, "ai");
           return { exercise: exerciseView(exercise), alreadyExisted };
         }),
     }),
@@ -109,14 +119,14 @@ export function createCoachTools(ctx: CoachTurnContext) {
       description:
         "Get the stored how-to guide of an exercise (Spanish instructions, tips, commonMistakes, guideRef, guideImages). Call it when the athlete asks how to do an exercise and answer from it; if it is empty, write one and save it with update_exercise_guide.",
       inputSchema: z.object({ exerciseId: z.uuid() }),
-      run: ({ exerciseId }) => respond(() => getExerciseGuide(exerciseId)),
+      run: ({ exerciseId }) => respond(() => getExerciseGuide(userId, exerciseId)),
     }),
     betaZodTool({
       name: "update_exercise_guide",
       description:
         "Add or replace the how-to guide of an existing exercise: guideRef + guideImages from find_exercise_guide and Spanish instructions (3-6 steps), tips (2-3) and commonMistakes (2-3). Send only the fields you change; null clears a field. The athlete sees it on the exercise screen.",
       inputSchema: updateExerciseGuideSchema,
-      run: (input) => respond(() => updateExerciseGuide(input)),
+      run: (input) => respond(() => updateExerciseGuide(userId, input, { canEditGlobal: ctx.isAdmin })),
     }),
     betaZodTool({
       name: "log_workout",
@@ -125,7 +135,7 @@ export function createCoachTools(ctx: CoachTurnContext) {
       inputSchema: logWorkoutSchema,
       run: (input) =>
         respond(async () => {
-          const result = await logWorkout(input);
+          const result = await logWorkout(userId, input);
           ctx.unlocked.push(...result.unlocked);
           return result;
         }),
@@ -137,55 +147,55 @@ export function createCoachTools(ctx: CoachTurnContext) {
         exerciseId: z.uuid(),
         limit: z.number().int().min(1).max(50).default(10),
       }),
-      run: ({ exerciseId, limit }) => respond(() => getExerciseHistory(exerciseId, limit)),
+      run: ({ exerciseId, limit }) => respond(() => getExerciseHistory(userId, exerciseId, limit)),
     }),
     betaZodTool({
       name: "get_recommendation",
       description:
         "Progression engine output for the next session of an exercise (weightKg, targetReps, sets, reasonCode, reason; or cardio duration/speed/incline), with this week's mesocycle phase already applied (phase: label, rpeRange, effort, deload, note). Call this before recommending ANY number: never invent weights, reps or cardio values.",
       inputSchema: z.object({ exerciseId: z.uuid() }),
-      run: ({ exerciseId }) => respond(() => getRecommendation(exerciseId)),
+      run: ({ exerciseId }) => respond(() => getRecommendation(userId, exerciseId)),
     }),
     betaZodTool({
       name: "update_athlete_profile",
       description:
         "Update the athlete profile (name, goal, experience, bodyweightKg, targetWeightKg, birthYear, sex, heightCm, bodyFatPct, activityLevel, motivations, focusAreas, trainingDays, sessionMinutes, equipment, injuries) and/or add a line to coach notes with appendCoachNote. Send only the fields you learned. daysPerWeek follows trainingDays and equipmentAccess follows equipment automatically. Call when you learn durable facts: injuries, preferences, schedule, goals, body data.",
       inputSchema: updateProfileSchema,
-      run: (input) => respond(() => updateProfile(input)),
+      run: (input) => respond(() => updateProfile(userId, input)),
     }),
     betaZodTool({
       name: "create_routine",
       description:
         "Create a weekly routine (days 1=Monday … 7=Sunday, each with exercises, sets and rep range) and by default make it the active one. Call only when the athlete asks for or accepts a routine.",
       inputSchema: createRoutineSchema,
-      run: (input) => respond(() => createRoutine(input)),
+      run: (input) => respond(() => createRoutine(userId, input)),
     }),
     betaZodTool({
       name: "get_active_routine",
       description: "Get the active routine with exercise names per day (null if none).",
       inputSchema: z.object({}),
-      run: () => respond(() => getActiveRoutine()),
+      run: () => respond(() => getActiveRoutine(userId)),
     }),
     betaZodTool({
       name: "delete_last_log",
       description:
         "Undo the most recent log and the achievements it unlocked: a whole workout logged in one go, or only the last exercise appended to a guided training session (the rest of that session stays). Call only when the athlete says the last log was wrong or asks to undo it.",
       inputSchema: z.object({}),
-      run: () => respond(async () => ({ deleted: await deleteLastWorkout() })),
+      run: () => respond(async () => ({ deleted: await deleteLastWorkout(userId) })),
     }),
     betaZodTool({
       name: "restart_mesocycle",
       description:
         "Restart the active routine's 4-week cycle: the current week (from its Monday) becomes week 1 'Inicio'. Call only when the athlete asks for it or agrees (e.g. after a long break, illness or a trip). Returns the new current phase and the 4-week plan.",
       inputSchema: z.object({}),
-      run: () => respond(() => restartCycle()),
+      run: () => respond(() => restartCycle(userId)),
     }),
     betaZodTool({
       name: "edit_routine",
       description:
         "Make ONE change to a day of the ACTIVE routine without creating a new routine (the 4-week cycle keeps running): replace an exercise (keeps its sets and rep range unless you pass them), remove one (a day keeps at least one), add one (defaults to the exercise's own rep range and target sets; optional 1-based position), move one to a 1-based position, update its sets/repMin/repMax, or rename the day. Use exercise ids from get_active_routine and find_exercise. Call it once per change; it returns the updated day. Prefer it over create_routine for small changes the athlete asks for.",
       inputSchema: editRoutineSchema,
-      run: (input) => respond(() => editRoutineDay(input)),
+      run: (input) => respond(() => editRoutineDay(userId, input)),
     }),
   ];
 }

@@ -24,8 +24,8 @@ export interface UnlockedAchievement {
   xp: number;
 }
 
-export async function getSkillXp(db: DbExecutor = getDb()): Promise<SkillXp> {
-  const entries = await getXpEntries(db);
+export async function getSkillXp(userId: string, db: DbExecutor = getDb()): Promise<SkillXp> {
+  const entries = await getXpEntries(db, userId);
   return accumulateSkillXp(entries.strength, entries.cardio);
 }
 
@@ -34,43 +34,56 @@ export interface Skill extends LevelProgress {
   label: string;
 }
 
-export async function getSkills(db: DbExecutor = getDb()): Promise<Skill[]> {
-  const xp = await getSkillXp(db);
+export async function getSkills(userId: string, db: DbExecutor = getDb()): Promise<Skill[]> {
+  const xp = await getSkillXp(userId, db);
   return MUSCLE_GROUPS.map((m) => ({ muscleGroup: m, label: MUSCLE_GROUP_LABELS[m], ...levelProgress(xp[m]) }));
 }
 
 /** Player level: all skill XP plus bonus XP from achievements. */
-export async function getPlayerLevel(db: DbExecutor = getDb()): Promise<LevelProgress> {
-  const skills = await getSkillXp(db);
-  const [bonus] = await db.select({ xp: sum(achievements.xp).mapWith(Number) }).from(achievements);
+export async function getPlayerLevel(userId: string, db: DbExecutor = getDb()): Promise<LevelProgress> {
+  const skills = await getSkillXp(userId, db);
+  const [bonus] = await db
+    .select({ xp: sum(achievements.xp).mapWith(Number) })
+    .from(achievements)
+    .where(eq(achievements.userId, userId));
   return levelProgress(totalXp(skills) + (bonus?.xp ?? 0));
 }
 
-export async function listAchievements(limit?: number, db: DbExecutor = getDb()): Promise<AchievementRow[]> {
-  const query = db.select().from(achievements).orderBy(desc(achievements.unlockedAt), desc(achievements.code));
+export async function listAchievements(userId: string, limit?: number, db: DbExecutor = getDb()): Promise<AchievementRow[]> {
+  const query = db
+    .select()
+    .from(achievements)
+    .where(eq(achievements.userId, userId))
+    .orderBy(desc(achievements.unlockedAt), desc(achievements.code));
   return limit ? query.limit(limit) : query;
 }
 
-export async function listRecentRecords(limit: number, db: DbExecutor = getDb()): Promise<AchievementRow[]> {
+export async function listRecentRecords(userId: string, limit: number, db: DbExecutor = getDb()): Promise<AchievementRow[]> {
   return db
     .select()
     .from(achievements)
-    .where(or(like(achievements.code, "pr_weight:%"), like(achievements.code, "pr_e1rm:%"), like(achievements.code, "pr_cardio%")))
+    .where(
+      and(
+        eq(achievements.userId, userId),
+        or(like(achievements.code, "pr_weight:%"), like(achievements.code, "pr_e1rm:%"), like(achievements.code, "pr_cardio%")),
+      ),
+    )
     .orderBy(desc(achievements.unlockedAt))
     .limit(limit);
 }
 
-/** Inserts candidates idempotently; returns only the ones unlocked right now. */
+/** Inserts candidates idempotently (codes are unique per user); returns only the ones unlocked right now. */
 export async function awardAchievements(
   db: DbExecutor,
+  userId: string,
   candidates: AchievementCandidate[],
   workoutId: string | null,
 ): Promise<UnlockedAchievement[]> {
   if (candidates.length === 0) return [];
   const inserted = await db
     .insert(achievements)
-    .values(candidates.map((c) => ({ ...c, workoutId })))
-    .onConflictDoNothing({ target: achievements.code })
+    .values(candidates.map((c) => ({ ...c, userId, workoutId })))
+    .onConflictDoNothing({ target: [achievements.userId, achievements.code] })
     .returning({
       code: achievements.code,
       title: achievements.title,
@@ -80,12 +93,12 @@ export async function awardAchievements(
   return inserted;
 }
 
-async function countPrsBetween(db: DbExecutor, start: string, end: string): Promise<number> {
+async function countPrsBetween(db: DbExecutor, userId: string, start: string, end: string): Promise<number> {
   const [row] = await db
     .select({ n: count() })
     .from(achievements)
     .innerJoin(workouts, eq(workouts.id, achievements.workoutId))
-    .where(and(like(achievements.code, "pr_%"), between(workouts.performedOn, start, end)));
+    .where(and(eq(achievements.userId, userId), like(achievements.code, "pr_%"), between(workouts.performedOn, start, end)));
   return row?.n ?? 0;
 }
 
@@ -95,15 +108,19 @@ export interface WeeklyMissions {
 }
 
 /** Missions of the ISO week containing `date` (defaults to today). */
-export async function getWeeklyMissions(date: string = today(), db: DbExecutor = getDb()): Promise<WeeklyMissions> {
+export async function getWeeklyMissions(
+  userId: string,
+  date: string = today(),
+  db: DbExecutor = getDb(),
+): Promise<WeeklyMissions> {
   const { start, end } = isoWeekRange(date);
   const [profile, routine, trainedDates, prs, cardio, loggedToday] = await Promise.all([
-    getProfileRow(db),
-    getActiveRoutineRow(db),
-    getTrainedDatesBetween(db, start, end),
-    countPrsBetween(db, start, end),
-    countCardioBetween(db, start, end),
-    getExerciseIdsLoggedOn(db, date),
+    getProfileRow(db, userId),
+    getActiveRoutineRow(db, userId),
+    getTrainedDatesBetween(db, userId, start, end),
+    countPrsBetween(db, userId, start, end),
+    countCardioBetween(db, userId, start, end),
+    getExerciseIdsLoggedOn(db, userId, date),
   ]);
   const todayDay = routine?.days.find((d) => d.dayOfWeek === isoDayOfWeek(date));
   return {
@@ -123,14 +140,14 @@ export async function getWeeklyMissions(date: string = today(), db: DbExecutor =
  * Current streak of scheduled training days completed (active routine's weekdays,
  * counted since the routine was created). 0 without an active routine.
  */
-export async function getTrainingStreak(date: string = today(), db: DbExecutor = getDb()): Promise<number> {
-  const routine = await getActiveRoutineRow(db);
+export async function getTrainingStreak(userId: string, date: string = today(), db: DbExecutor = getDb()): Promise<number> {
+  const routine = await getActiveRoutineRow(db, userId);
   if (!routine) return 0;
   const routineStartedOn = today(routine.createdAt);
   if (routineStartedOn > date) return 0;
   return trainingStreak({
     scheduledDays: routine.days.map((d) => d.dayOfWeek),
-    trainedDates: await getTrainedDatesBetween(db, routineStartedOn, date),
+    trainedDates: await getTrainedDatesBetween(db, userId, routineStartedOn, date),
     today: date,
     routineStartedOn,
   });

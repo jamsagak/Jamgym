@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import type { AdapterAccountType } from "next-auth/adapters";
 import {
   boolean,
   date,
@@ -8,6 +9,7 @@ import {
   numeric,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -37,9 +39,120 @@ const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const num = (name: string, precision: number, scale: number) => numeric(name, { precision, scale, mode: "number" });
 
-/** Single-row table with the athlete's profile and the coach's free-form notes. */
+// ---------------------------------------------------------------------------
+// People and authentication (Auth.js Drizzle adapter tables + invitations)
+// ---------------------------------------------------------------------------
+
+/**
+ * App users (Auth.js "users"). The migration that introduced multi-user created one
+ * `is_owner` row and assigned every existing row to it; the first ADMIN_EMAILS person
+ * who signs in with Google claims it (src/server/users/service.ts).
+ */
+export const users = pgTable(
+  "users",
+  {
+    id: id(),
+    name: text("name"),
+    email: text("email").unique(),
+    emailVerified: timestamp("email_verified", { withTimezone: true, mode: "date" }),
+    image: text("image"),
+    /** The original single-user owner (password fallback signs in as this user). At most one. */
+    isOwner: boolean("is_owner").notNull().default(false),
+    /** Set by an admin from the invitations list: the coach answers with a friendly notice. */
+    coachDisabled: boolean("coach_disabled").notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("users_one_owner_idx")
+      .on(t.isOwner)
+      .where(sql`${t.isOwner}`),
+  ],
+);
+
+/** OAuth accounts linked to a user (Auth.js). Provider tokens are NOT kept here: see oauth_tokens. */
+export const accounts = pgTable(
+  "accounts",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    type: text("type").$type<AdapterAccountType>().notNull(),
+    provider: text("provider").notNull(),
+    providerAccountId: text("provider_account_id").notNull(),
+    refresh_token: text("refresh_token"),
+    access_token: text("access_token"),
+    expires_at: integer("expires_at"),
+    token_type: text("token_type"),
+    scope: text("scope"),
+    id_token: text("id_token"),
+    session_state: text("session_state"),
+  },
+  (t) => [primaryKey({ columns: [t.provider, t.providerAccountId] }), index("accounts_user_idx").on(t.userId)],
+);
+
+/** Auth.js database sessions (unused while the app uses JWT sessions; kept for the adapter contract). */
+export const sessions = pgTable("sessions", {
+  sessionToken: text("session_token").primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  expires: timestamp("expires", { withTimezone: true, mode: "date" }).notNull(),
+});
+
+export const verificationTokens = pgTable(
+  "verification_tokens",
+  {
+    identifier: text("identifier").notNull(),
+    token: text("token").notNull(),
+    expires: timestamp("expires", { withTimezone: true, mode: "date" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.identifier, t.token] })],
+);
+
+/** Emails allowed to sign in with Google (besides ADMIN_EMAILS). Stored lowercased. */
+export const invites = pgTable("invites", {
+  id: id(),
+  email: text("email").notNull().unique(),
+  invitedBy: uuid("invited_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+});
+
+/**
+ * Per-user OAuth tokens for extra scopes (e.g. a future Google Health sync), encrypted
+ * at rest with AES-256-GCM (src/lib/crypto.ts). One row per user and provider.
+ */
+export const oauthTokens = pgTable(
+  "oauth_tokens",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    /** Space-separated granted scopes. */
+    scope: text("scope").notNull().default(""),
+    accessTokenEnc: text("access_token_enc"),
+    refreshTokenEnc: text("refresh_token_enc"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.provider] })],
+);
+
+/** Owner column of every per-person table. */
+const ownedBy = () =>
+  uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" });
+
+// ---------------------------------------------------------------------------
+// Training data (every row belongs to one user)
+// ---------------------------------------------------------------------------
+
+/** One row per user: the athlete's profile and the coach's free-form notes. */
 export const athleteProfile = pgTable("athlete_profile", {
   id: id(),
+  userId: ownedBy().unique(),
   name: text("name").notNull().default(""),
   goal: goalEnum("goal").notNull().default("general"),
   experience: experienceEnum("experience").notNull().default("beginner"),
@@ -71,44 +184,68 @@ export const athleteProfile = pgTable("athlete_profile", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-export const exercises = pgTable("exercises", {
-  id: id(),
-  name: text("name").notNull(),
-  slug: text("slug").notNull().unique(),
-  type: exerciseTypeEnum("type").notNull(),
-  muscleGroup: muscleGroupEnum("muscle_group").notNull(),
-  equipment: text("equipment").notNull().default(""),
-  repMin: integer("rep_min").notNull().default(8),
-  repMax: integer("rep_max").notNull().default(12),
-  targetSets: integer("target_sets").notNull().default(3),
-  incrementKg: num("increment_kg", 5, 2).notNull().default(2.5),
-  notes: text("notes").notNull().default(""),
-  createdBy: createdByEnum("created_by").notNull().default("manual"),
-  archived: boolean("archived").notNull().default(false),
-  // How-to guide (all nullable; NULL = not set, so the seed can backfill safely).
-  /** free-exercise-db entry id, e.g. "Barbell_Squat". */
-  guideRef: text("guide_ref"),
-  /** Image paths relative to the dataset's exercises/ folder, e.g. "Barbell_Squat/0.jpg" (start, end). */
-  guideImages: text("guide_images").array(),
-  /** Spanish step-by-step instructions. */
-  instructions: text("instructions").array(),
-  tips: text("tips").array(),
-  commonMistakes: text("common_mistakes").array(),
-  createdAt: createdAt(),
-});
+/**
+ * Exercise library: the shared seed catalog (`owner_user_id` NULL) plus exercises a
+ * user or the coach created for that user. Queries return global + own.
+ */
+export const exercises = pgTable(
+  "exercises",
+  {
+    id: id(),
+    /** NULL = global library (seed). */
+    ownerUserId: uuid("owner_user_id").references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    slug: text("slug").notNull(),
+    type: exerciseTypeEnum("type").notNull(),
+    muscleGroup: muscleGroupEnum("muscle_group").notNull(),
+    equipment: text("equipment").notNull().default(""),
+    repMin: integer("rep_min").notNull().default(8),
+    repMax: integer("rep_max").notNull().default(12),
+    targetSets: integer("target_sets").notNull().default(3),
+    incrementKg: num("increment_kg", 5, 2).notNull().default(2.5),
+    notes: text("notes").notNull().default(""),
+    createdBy: createdByEnum("created_by").notNull().default("manual"),
+    archived: boolean("archived").notNull().default(false),
+    // How-to guide (all nullable; NULL = not set, so the seed can backfill safely).
+    /** free-exercise-db entry id, e.g. "Barbell_Squat". */
+    guideRef: text("guide_ref"),
+    /** Image paths relative to the dataset's exercises/ folder, e.g. "Barbell_Squat/0.jpg" (start, end). */
+    guideImages: text("guide_images").array(),
+    /** Spanish step-by-step instructions. */
+    instructions: text("instructions").array(),
+    tips: text("tips").array(),
+    commonMistakes: text("common_mistakes").array(),
+    createdAt: createdAt(),
+  },
+  // Slugs are unique within the global library and within each user's own exercises.
+  (t) => [
+    uniqueIndex("exercises_global_slug_idx")
+      .on(t.slug)
+      .where(sql`${t.ownerUserId} is null`),
+    uniqueIndex("exercises_owner_slug_idx")
+      .on(t.ownerUserId, t.slug)
+      .where(sql`${t.ownerUserId} is not null`),
+  ],
+);
 
 export const workouts = pgTable(
   "workouts",
   {
     id: id(),
+    userId: ownedBy(),
     performedOn: date("performed_on", { mode: "string" }).notNull(),
     title: text("title").notNull().default(""),
     notes: text("notes").notNull().default(""),
     createdAt: createdAt(),
   },
-  (t) => [index("workouts_performed_on_idx").on(t.performedOn)],
+  (t) => [index("workouts_performed_on_idx").on(t.performedOn), index("workouts_user_date_idx").on(t.userId, t.performedOn)],
 );
 
+/**
+ * strength_sets / cardio_logs have no user_id: they belong to the user of their workout
+ * (FK cascade) and every query joins `workouts` to scope by user. Not denormalized, so
+ * a set can never disagree with its workout about who owns it.
+ */
 export const strengthSets = pgTable(
   "strength_sets",
   {
@@ -150,17 +287,23 @@ export const cardioLogs = pgTable(
   (t) => [index("cardio_logs_exercise_idx").on(t.exerciseId), index("cardio_logs_workout_idx").on(t.workoutId)],
 );
 
-export const achievements = pgTable("achievements", {
-  id: id(),
-  code: text("code").notNull().unique(),
-  title: text("title").notNull(),
-  description: text("description").notNull().default(""),
-  xp: integer("xp").notNull().default(0),
-  exerciseId: uuid("exercise_id").references(() => exercises.id, { onDelete: "set null" }),
-  /** Workout that unlocked it; undoing that workout revokes the achievement. */
-  workoutId: uuid("workout_id").references(() => workouts.id, { onDelete: "cascade" }),
-  unlockedAt: timestamp("unlocked_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const achievements = pgTable(
+  "achievements",
+  {
+    id: id(),
+    userId: ownedBy(),
+    /** Unique per user. */
+    code: text("code").notNull(),
+    title: text("title").notNull(),
+    description: text("description").notNull().default(""),
+    xp: integer("xp").notNull().default(0),
+    exerciseId: uuid("exercise_id").references(() => exercises.id, { onDelete: "set null" }),
+    /** Workout that unlocked it; undoing that workout revokes the achievement. */
+    workoutId: uuid("workout_id").references(() => workouts.id, { onDelete: "cascade" }),
+    unlockedAt: timestamp("unlocked_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("achievements_user_code_idx").on(t.userId, t.code)],
+);
 
 export interface RoutineExercise {
   exerciseId: string;
@@ -180,24 +323,39 @@ export const routines = pgTable(
   "routines",
   {
     id: id(),
+    userId: ownedBy(),
     name: text("name").notNull(),
     active: boolean("active").notNull().default(false),
-    days: jsonb("days").$type<RoutineDay[]>().notNull().default(sql`'[]'::jsonb`),
+    days: jsonb("days")
+      .$type<RoutineDay[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
     /** Monday the current 4-week mesocycle started (set when the cycle is restarted). NULL = derive from created_at. */
     cycleStartDate: date("cycle_start_date", { mode: "string" }),
     createdAt: createdAt(),
   },
-  // At most one active routine.
-  (t) => [uniqueIndex("routines_one_active_idx").on(t.active).where(sql`${t.active}`)],
+  // At most one active routine per user.
+  (t) => [
+    uniqueIndex("routines_user_active_idx")
+      .on(t.userId)
+      .where(sql`${t.active}`),
+  ],
 );
 
-export const chatMessages = pgTable("chat_messages", {
-  id: id(),
-  role: chatRoleEnum("role").notNull(),
-  content: text("content").notNull(),
-  createdAt: createdAt(),
-});
+export const chatMessages = pgTable(
+  "chat_messages",
+  {
+    id: id(),
+    userId: ownedBy(),
+    role: chatRoleEnum("role").notNull(),
+    content: text("content").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("chat_messages_user_created_idx").on(t.userId, t.createdAt)],
+);
 
+export type UserRow = typeof users.$inferSelect;
+export type InviteRow = typeof invites.$inferSelect;
 export type AthleteProfileRow = typeof athleteProfile.$inferSelect;
 export type ExerciseRow = typeof exercises.$inferSelect;
 export type WorkoutRow = typeof workouts.$inferSelect;

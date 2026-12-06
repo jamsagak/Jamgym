@@ -10,16 +10,18 @@ import { MUSCLE_GROUP_LABELS } from "@/domain/types";
 import { today } from "@/server/clock";
 import { getExercise, guideOf } from "@/server/exercises/service";
 import { getRecommendation } from "@/server/progression/service";
+import { requireUser } from "@/server/users/currentUser";
 import { getExerciseHistory } from "@/server/workouts/service";
 
 export const dynamic = "force-dynamic";
 
 export default async function ExerciseDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const exercise = await getExercise(id);
+  const user = await requireUser();
+  const exercise = await getExercise(user.id, id);
   if (!exercise) notFound();
 
-  const [rec, history] = await Promise.all([getRecommendation(exercise.id), getExerciseHistory(exercise.id, 30)]);
+  const [rec, history] = await Promise.all([getRecommendation(user.id, exercise.id), getExerciseHistory(user.id, exercise.id, 30)]);
 
   const chart: { points: ChartPoint[]; series: { key: string; label: string; color: string }[] } =
     history.type === "strength"

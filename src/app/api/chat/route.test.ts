@@ -1,26 +1,75 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { COACH_DISABLED_MESSAGE, isCoachEnabled } from "@/ai/coach";
-import { POST } from "./route";
+import type { AppUser } from "@/server/users/service";
+
+// The route reads the user from the session; tests swap in a fake current user.
+const current = vi.hoisted(() => ({ user: null as AppUser | null }));
+vi.mock("@/server/users/currentUser", () => ({ getCurrentUser: async () => current.user }));
+const access = vi.hoisted(() => ({ check: vi.fn() }));
+vi.mock("@/server/coach/usage", () => ({ checkCoachAccess: access.check }));
+const coachTurn = vi.hoisted(() => ({ run: vi.fn() }));
+vi.mock("@/ai/coach", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/ai/coach")>()),
+  runCoachTurn: coachTurn.run,
+}));
+
+const { POST } = await import("./route");
 
 const KEYS = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "COACH_USE_ANT_PROFILE"] as const;
+const USER: AppUser = {
+  id: "00000000-0000-4000-8000-000000000001",
+  name: "Ana",
+  email: "ana@example.com",
+  image: null,
+  isOwner: false,
+  isAdmin: false,
+  coachDisabled: false,
+};
+const post = (body: string) => POST(new Request("http://localhost/api/chat", { method: "POST", body }));
 
-describe("POST /api/chat without credentials", () => {
+describe("POST /api/chat", () => {
   beforeEach(() => {
     for (const key of KEYS) vi.stubEnv(key, "");
+    current.user = USER;
+    access.check.mockReset();
+    coachTurn.run.mockReset();
   });
   afterEach(() => vi.unstubAllEnvs());
 
-  it("returns the friendly Spanish message and never calls the API", async () => {
-    const res = await POST(
-      new Request("http://localhost/api/chat", { method: "POST", body: JSON.stringify({ message: "hola" }) }),
-    );
+  it("answers 401 without a signed-in user", async () => {
+    current.user = null;
+    const res = await post(JSON.stringify({ message: "hola" }));
+    expect(res.status).toBe(401);
+  });
+
+  it("without credentials returns the friendly Spanish message and never calls the API", async () => {
+    const res = await post(JSON.stringify({ message: "hola" }));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ reply: COACH_DISABLED_MESSAGE, achievements: [], aiEnabled: false });
+    expect(coachTurn.run).not.toHaveBeenCalled();
   });
 
   it("rejects an invalid body", async () => {
-    const res = await POST(new Request("http://localhost/api/chat", { method: "POST", body: "{}" }));
+    const res = await post("{}");
     expect(res.status).toBe(400);
+  });
+
+  it("stops at the daily limit / disabled coach before calling Claude", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-test");
+    access.check.mockResolvedValue({ allowed: false, reason: "limit", message: "Has llegado al límite" });
+    const res = await post(JSON.stringify({ message: "hola" }));
+    expect(await res.json()).toMatchObject({ reply: "Has llegado al límite", limited: "limit" });
+    expect(access.check).toHaveBeenCalledWith(USER);
+    expect(coachTurn.run).not.toHaveBeenCalled();
+  });
+
+  it("runs the turn for the session user, never one from the body", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-test");
+    access.check.mockResolvedValue({ allowed: true, remaining: 10 });
+    coachTurn.run.mockResolvedValue({ reply: "¡Bien!", achievements: [] });
+    const res = await post(JSON.stringify({ message: "hola", userId: "someone-else" }));
+    expect(await res.json()).toMatchObject({ reply: "¡Bien!", aiEnabled: true });
+    expect(coachTurn.run).toHaveBeenCalledWith(USER, "hola");
   });
 });
 

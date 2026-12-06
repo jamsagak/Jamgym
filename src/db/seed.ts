@@ -1,19 +1,21 @@
 /**
- * Idempotent seed: common exercises (Spanish names) with how-to guides, and an
- * empty athlete profile. Run with `npm run db:seed`; it also runs on every
- * container start.
+ * Idempotent seed: the shared exercise library (Spanish names, `owner_user_id` NULL)
+ * with how-to guides, and the owner user (multi-user startup step: a fresh install
+ * gets one; existing installs got it from migration 0006). Profiles are created per
+ * user on first use. Run with `npm run db:seed`; it also runs on every container start.
  *
  * Guide images come from free-exercise-db (https://github.com/yuhonas/free-exercise-db),
  * public domain under the Unlicense; see seedGuides.ts.
  */
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { closeDb, getDb } from "./client";
-import { athleteProfile, exercises } from "./schema";
+import { exercises } from "./schema";
 import { SEED_GUIDES } from "./seedGuides";
 import { guideBackfillPatch, type ExerciseGuide } from "../domain/exerciseGuide";
 import type { ExerciseType, MuscleGroup } from "../domain/types";
 import { autoGuideImages } from "../server/exercises/autoGuide";
 import { slugify } from "../server/exercises/slug";
+import { ensureOwnerUser } from "../server/users/owner";
 
 interface SeedExercise {
   name: string;
@@ -199,13 +201,12 @@ export async function seed(): Promise<SeedResult> {
         createdBy: "seed" as const,
       })),
     )
-    .onConflictDoNothing({ target: exercises.slug });
+    .onConflictDoNothing({ target: exercises.slug, where: isNull(exercises.ownerUserId) });
 
   const guidesBackfilled = await backfillGuides();
   const { matched: imagesMatched, unmatched: imagesUnmatched } = await backfillGuideImages();
 
-  const existing = await db.select({ id: athleteProfile.id }).from(athleteProfile).limit(1);
-  if (existing.length === 0) await db.insert(athleteProfile).values({});
+  await ensureOwnerUser(db);
   return { guidesBackfilled, imagesMatched, imagesUnmatched };
 }
 
@@ -227,7 +228,7 @@ async function backfillGuides(): Promise<number> {
   const rows = await db
     .select({ id: exercises.id, slug: exercises.slug, ...guideColumns })
     .from(exercises)
-    .where(inArray(exercises.slug, [...guideBySlug.keys()]));
+    .where(and(isNull(exercises.ownerUserId), inArray(exercises.slug, [...guideBySlug.keys()])));
 
   let updated = 0;
   for (const row of rows) {
@@ -297,7 +298,7 @@ async function backfillGuideImages(): Promise<{ matched: number; unmatched: stri
 if (process.argv[1] && /seed\.(ts|mjs)$/.test(process.argv[1])) {
   seed()
     .then(({ guidesBackfilled, imagesMatched, imagesUnmatched }) => {
-      console.log(`[seed] ${SEED_EXERCISES.length} exercises ensured, ${guidesBackfilled} guides backfilled, profile ready`);
+      console.log(`[seed] ${SEED_EXERCISES.length} exercises ensured, ${guidesBackfilled} guides backfilled, owner user ready`);
       const names = imagesUnmatched.length ? ` (${imagesUnmatched.join(", ")})` : "";
       console.log(`[seed] guide images auto-matched: ${imagesMatched} matched, ${imagesUnmatched.length} unmatched${names}`);
     })

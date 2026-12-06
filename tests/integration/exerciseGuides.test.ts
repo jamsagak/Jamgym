@@ -6,8 +6,11 @@
 import { eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ALL_TABLES, createTestUser } from "./helpers";
 
 const TEST_URL = process.env.TEST_DATABASE_URL;
+/** The athlete every call acts as (services take the user id first). */
+let uid = "";
 
 describe.skipIf(!TEST_URL)("exercise guides (seed + service, real database)", () => {
   let db: ReturnType<typeof import("@/db/client").getDb>;
@@ -23,8 +26,9 @@ describe.skipIf(!TEST_URL)("exercise guides (seed + service, real database)", ()
     db = client.getDb();
     await migrate(db, { migrationsFolder: "./drizzle" });
     await db.execute(
-      sql`truncate table achievements, strength_sets, cardio_logs, workouts, routines, chat_messages, athlete_profile, exercises restart identity cascade`,
+      sql.raw(`truncate table ${ALL_TABLES} restart identity cascade`),
     );
+    uid = await createTestUser("athlete@example.com");
     schema = await import("@/db/schema");
     seedModule = await import("@/db/seed");
     service = await import("@/server/exercises/service");
@@ -70,7 +74,7 @@ describe.skipIf(!TEST_URL)("exercise guides (seed + service, real database)", ()
   });
 
   it("create_exercise stores a guide; update_exercise_guide edits it with validation", async () => {
-    const { exercise } = await service.createExercise(
+    const { exercise } = await service.createExercise(uid, 
       {
         name: "Remo con mancuernas inclinado",
         type: "strength",
@@ -85,29 +89,29 @@ describe.skipIf(!TEST_URL)("exercise guides (seed + service, real database)", ()
     );
     expect(exercise.guideRef).toBe("Bent_Over_Two-Dumbbell_Row");
 
-    const updated = await service.updateExerciseGuide({ exerciseId: exercise.id, tips: ["Codos pegados.", "Mira al suelo."] });
+    const updated = await service.updateExerciseGuide(uid, { exerciseId: exercise.id, tips: ["Codos pegados.", "Mira al suelo."] });
     expect(updated.tips).toHaveLength(2);
     expect(updated.instructions).toHaveLength(3);
 
     // Arbitrary URLs and images from another entry are rejected.
     await expect(
-      service.updateExerciseGuide({ exerciseId: exercise.id, guideImages: ["https://evil.example/x.jpg"] }),
+      service.updateExerciseGuide(uid, { exerciseId: exercise.id, guideImages: ["https://evil.example/x.jpg"] }),
     ).rejects.toThrow();
-    await expect(service.updateExerciseGuide({ exerciseId: exercise.id, guideImages: ["Plank/0.jpg"] })).rejects.toThrow(
+    await expect(service.updateExerciseGuide(uid, { exerciseId: exercise.id, guideImages: ["Plank/0.jpg"] })).rejects.toThrow(
       /misma entrada/,
     );
 
     // Changing the ref without new images drops the stale ones.
-    const reref = await service.updateExerciseGuide({ exerciseId: exercise.id, guideRef: "One-Arm_Dumbbell_Row" });
+    const reref = await service.updateExerciseGuide(uid, { exerciseId: exercise.id, guideRef: "One-Arm_Dumbbell_Row" });
     expect(reref.guideImages).toBeNull();
 
     // Without any field there is nothing to update.
-    await expect(service.updateExerciseGuide({ exerciseId: exercise.id })).rejects.toThrow(/No hay cambios/);
-    expect((await service.getExerciseGuide(exercise.id)).guideRef).toBe("One-Arm_Dumbbell_Row");
+    await expect(service.updateExerciseGuide(uid, { exerciseId: exercise.id })).rejects.toThrow(/No hay cambios/);
+    expect((await service.getExerciseGuide(uid, exercise.id)).guideRef).toBe("One-Arm_Dumbbell_Row");
   });
 
   it("create_exercise without a guide attaches matched images and leaves the text empty", async () => {
-    const { exercise } = await service.createExercise(
+    const { exercise } = await service.createExercise(uid, 
       { name: "Curl de pierna acostado", type: "strength", muscleGroup: "legs", equipment: "Máquina" },
       "manual",
     );
@@ -116,14 +120,14 @@ describe.skipIf(!TEST_URL)("exercise guides (seed + service, real database)", ()
     expect(exercise.instructions).toBeNull();
 
     // A ref without images gets that entry's images, never another entry's.
-    const { exercise: withRef } = await service.createExercise(
+    const { exercise: withRef } = await service.createExercise(uid, 
       { name: "Mi press de pecho", type: "strength", muscleGroup: "chest", guideRef: "Machine_Bench_Press" },
       "ai",
     );
     expect(withRef.guideImages).toEqual(["Machine_Bench_Press/0.jpg", "Machine_Bench_Press/1.jpg"]);
 
     // No confident match: no image rather than a wrong one.
-    const { exercise: unknown } = await service.createExercise(
+    const { exercise: unknown } = await service.createExercise(uid, 
       { name: "Ejercicio inventado del coach", type: "strength", muscleGroup: "legs" },
       "ai",
     );

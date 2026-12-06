@@ -1,37 +1,46 @@
 "use server";
 
-import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
-import { SESSION_COOKIE, SESSION_MAX_AGE_S, createSessionToken, safeEqual } from "@/lib/auth";
+import { AuthError } from "next-auth";
+import { signIn, signOut } from "@/auth";
+import { authMode, isDevLoginEnabled, safeNextPath } from "@/lib/auth";
 
 export interface LoginState {
   error: string | null;
 }
 
-export async function login(_prev: LoginState, formData: FormData): Promise<LoginState> {
-  const password = String(formData.get("password") ?? "");
-  const next = String(formData.get("next") ?? "/");
-  const expected = process.env.APP_PASSWORD;
-  const secret = process.env.AUTH_SECRET;
+/** "Continuar con Google": starts the OAuth flow (redirects). */
+export async function googleLogin(formData: FormData): Promise<void> {
+  await signIn("google", { redirectTo: safeNextPath(String(formData.get("next") ?? "/")) });
+}
 
-  if (!expected) redirect("/");
-  if (!secret) return { error: "Falta configurar AUTH_SECRET en el servidor." };
-  if (!safeEqual(password, expected)) return { error: "Contraseña incorrecta." };
+/** Password fallback (only when Google is not configured): signs in as the owner user. */
+export async function passwordLogin(_prev: LoginState, formData: FormData): Promise<LoginState> {
+  if (authMode() !== "password") return { error: "El acceso con contraseña no está activado." };
+  try {
+    await signIn("password", {
+      password: String(formData.get("password") ?? ""),
+      redirectTo: safeNextPath(String(formData.get("next") ?? "/")),
+    });
+  } catch (error) {
+    // signIn redirects by throwing; only Auth.js errors mean a failed login.
+    if (error instanceof AuthError) return { error: "Contraseña incorrecta." };
+    throw error;
+  }
+  return { error: null };
+}
 
-  const store = await cookies();
-  store.set(SESSION_COOKIE, await createSessionToken(secret), {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: SESSION_MAX_AGE_S,
-  });
-  // Only allow local redirects.
-  redirect(next.startsWith("/") && !next.startsWith("//") ? next : "/");
+/** Local development only: sign in as any email to try the app as another user. */
+export async function devLogin(_prev: LoginState, formData: FormData): Promise<LoginState> {
+  if (!isDevLoginEnabled()) return { error: "Solo disponible en desarrollo." };
+  try {
+    await signIn("dev", { email: String(formData.get("email") ?? ""), redirectTo: "/" });
+  } catch (error) {
+    if (error instanceof AuthError) return { error: "Escribe un email válido." };
+    throw error;
+  }
+  return { error: null };
 }
 
 export async function logout(): Promise<void> {
-  const store = await cookies();
-  store.delete(SESSION_COOKIE);
-  redirect("/login");
+  await signOut({ redirectTo: "/login" });
 }

@@ -5,6 +5,7 @@ import { spreadTrainingDays } from "@/domain/routineBuilder";
 import type { EquipmentItem, FocusArea, Motivation } from "@/domain/types";
 import { getProfile } from "@/server/athlete/service";
 import { today } from "@/server/clock";
+import { requireUser } from "@/server/users/currentUser";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Cuestionario · Jamgym" };
@@ -12,7 +13,8 @@ export const metadata = { title: "Cuestionario · Jamgym" };
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 
 export default async function OnboardingPage() {
-  const profile = await getProfile();
+  const user = await requireUser();
+  const profile = await getProfile(user.id);
   const date = today();
   const currentYear = Number(date.slice(0, 4));
   // "Repetir cuestionario": pre-fill every answer from the saved profile.
@@ -23,7 +25,7 @@ export default async function OnboardingPage() {
     <OnboardingWizard
       currentYear={currentYear}
       today={date}
-      coachEnabled={isCoachEnabled()}
+      coachEnabled={isCoachEnabled() && !user.coachDisabled}
       repeat={repeat}
       initial={{
         goal: repeat ? profile.goal : "",

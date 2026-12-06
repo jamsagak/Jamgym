@@ -3,6 +3,7 @@ import { DAY_NAMES_ES, isoDayOfWeek } from "@/domain/dates";
 import { today } from "@/server/clock";
 import { getRecentChatMessages, saveChatMessage } from "@/server/coach/chatRepository";
 import type { UnlockedAchievement } from "@/server/gamification/service";
+import type { AppUser } from "@/server/users/service";
 import { COACH_SYSTEM_PROMPT } from "./systemPrompt";
 import { createCoachTools, type CoachTurnContext } from "./tools";
 
@@ -32,8 +33,8 @@ function contextualize(message: string): string {
 }
 
 /** Recent transcript as plain text turns (memory lives in the DB, accessed via tools). */
-async function buildMessages(userMessage: string): Promise<Anthropic.Beta.BetaMessageParam[]> {
-  const history = await getRecentChatMessages(HISTORY_LIMIT);
+async function buildMessages(userId: string, userMessage: string): Promise<Anthropic.Beta.BetaMessageParam[]> {
+  const history = await getRecentChatMessages(userId, HISTORY_LIMIT);
   const messages: Anthropic.Beta.BetaMessageParam[] = history
     .filter((m) => m.content.trim().length > 0)
     .map((m) => ({ role: m.role, content: m.content }));
@@ -42,12 +43,15 @@ async function buildMessages(userMessage: string): Promise<Anthropic.Beta.BetaMe
   return messages;
 }
 
-/** Runs one coach turn: persists the user message, runs the tool loop, persists the reply. */
-export async function runCoachTurn(userMessage: string): Promise<CoachReply> {
-  const messages = await buildMessages(userMessage);
-  await saveChatMessage("user", userMessage);
+/**
+ * Runs one coach turn for `user` (from the session): persists the user message, runs the
+ * tool loop with tools bound to that user, persists the reply.
+ */
+export async function runCoachTurn(user: Pick<AppUser, "id" | "isAdmin">, userMessage: string): Promise<CoachReply> {
+  const messages = await buildMessages(user.id, userMessage);
+  await saveChatMessage(user.id, "user", userMessage);
 
-  const ctx: CoachTurnContext = { unlocked: [] };
+  const ctx: CoachTurnContext = { userId: user.id, isAdmin: user.isAdmin, unlocked: [] };
   const client = new Anthropic();
   const final = await client.beta.messages.toolRunner({
     model: COACH_MODEL,
@@ -80,7 +84,7 @@ export async function runCoachTurn(userMessage: string): Promise<CoachReply> {
     }
   }
 
-  await saveChatMessage("assistant", reply);
+  await saveChatMessage(user.id, "assistant", reply);
   return { reply, achievements: ctx.unlocked };
 }
 

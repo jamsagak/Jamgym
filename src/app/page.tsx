@@ -13,24 +13,26 @@ import { getProfile } from "@/server/athlete/service";
 import { today } from "@/server/clock";
 import { getPlayerLevel, getTrainingStreak, getWeeklyMissions, listAchievements } from "@/server/gamification/service";
 import { getActiveRoutine, getCycleStatus, getTodayPlan } from "@/server/routines/service";
+import { requireUser } from "@/server/users/currentUser";
 
 export const dynamic = "force-dynamic";
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ rutina?: string }> }) {
-  const profile = await getProfile();
+  const user = await requireUser();
+  const profile = await getProfile(user.id);
   // First run: the questionnaire comes before everything else (other pages stay reachable).
   if (!profile.onboardingCompletedAt) redirect("/onboarding");
 
   const date = today();
   const [{ rutina }, player, weekly, plan, achievements, routine, streak, cycle] = await Promise.all([
     searchParams,
-    getPlayerLevel(),
-    getWeeklyMissions(date),
-    getTodayPlan(date),
-    listAchievements(4),
-    getActiveRoutine(),
-    getTrainingStreak(date),
-    getCycleStatus(date),
+    getPlayerLevel(user.id),
+    getWeeklyMissions(user.id, date),
+    getTodayPlan(user.id, date),
+    listAchievements(user.id, 4),
+    getActiveRoutine(user.id),
+    getTrainingStreak(user.id, date),
+    getCycleStatus(user.id, date),
   ]);
   const phase = cycle?.current ?? null;
 
@@ -60,7 +62,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
       <StaleSessionBanner date={date} />
 
-      <PlayerCard name={profile.name} progress={player} />
+      <PlayerCard name={profile.name || user.name || ""} progress={player} />
 
       {rutina === "nueva" && routine && (
         <section className="card flex flex-col gap-2 border-lime-400/40">

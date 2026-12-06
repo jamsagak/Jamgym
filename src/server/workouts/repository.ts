@@ -1,6 +1,7 @@
 /**
  * Read queries over workouts, sets and cardio logs. Every function takes the
- * executor so it can run inside a transaction.
+ * executor (so it can run inside a transaction) and the user whose data it reads:
+ * sets and cardio logs are scoped through their workout (`workouts.user_id`).
  */
 import { and, asc, between, count, countDistinct, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { DbExecutor } from "@/db/client";
@@ -45,6 +46,7 @@ function outsideDeloadWeeks(anchor: string | null | undefined): SQL | undefined 
  */
 export async function getStrengthSessions(
   db: DbExecutor,
+  userId: string,
   exerciseId: string,
   limit: number,
   options: SessionQueryOptions = {},
@@ -53,7 +55,9 @@ export async function getStrengthSessions(
     .selectDistinct({ performedOn: workouts.performedOn })
     .from(workouts)
     .innerJoin(strengthSets, eq(strengthSets.workoutId, workouts.id))
-    .where(and(eq(strengthSets.exerciseId, exerciseId), outsideDeloadWeeks(options.skipDeloadWeeksOf)))
+    .where(
+      and(eq(workouts.userId, userId), eq(strengthSets.exerciseId, exerciseId), outsideDeloadWeeks(options.skipDeloadWeeksOf)),
+    )
     .orderBy(desc(workouts.performedOn))
     .limit(limit);
   if (days.length === 0) return [];
@@ -70,6 +74,7 @@ export async function getStrengthSessions(
     .innerJoin(workouts, eq(workouts.id, strengthSets.workoutId))
     .where(
       and(
+        eq(workouts.userId, userId),
         eq(strengthSets.exerciseId, exerciseId),
         inArray(
           workouts.performedOn,
@@ -93,6 +98,7 @@ export async function getStrengthSessions(
 /** Cardio sessions for one exercise, newest first. */
 export async function getCardioSessions(
   db: DbExecutor,
+  userId: string,
   exerciseId: string,
   limit: number,
   options: SessionQueryOptions = {},
@@ -109,14 +115,18 @@ export async function getCardioSessions(
     })
     .from(cardioLogs)
     .innerJoin(workouts, eq(workouts.id, cardioLogs.workoutId))
-    .where(and(eq(cardioLogs.exerciseId, exerciseId), outsideDeloadWeeks(options.skipDeloadWeeksOf)))
+    .where(and(eq(workouts.userId, userId), eq(cardioLogs.exerciseId, exerciseId), outsideDeloadWeeks(options.skipDeloadWeeksOf)))
     .orderBy(desc(workouts.performedOn), desc(workouts.createdAt), desc(cardioLogs.id))
     .limit(limit);
   return rows;
 }
 
 /** Best marks per exercise across all history (computed with the domain formulas). */
-export async function getPreviousBests(db: DbExecutor, exerciseIds: string[]): Promise<Record<string, PreviousBests>> {
+export async function getPreviousBests(
+  db: DbExecutor,
+  userId: string,
+  exerciseIds: string[],
+): Promise<Record<string, PreviousBests>> {
   const result: Record<string, PreviousBests> = {};
   if (exerciseIds.length === 0) return result;
   for (const id of exerciseIds) result[id] = { maxWeightKg: null, maxE1rm: null, maxDurationMin: null, maxSpeedKmh: null };
@@ -124,7 +134,8 @@ export async function getPreviousBests(db: DbExecutor, exerciseIds: string[]): P
   const sets = await db
     .select({ exerciseId: strengthSets.exerciseId, weightKg: strengthSets.weightKg, reps: strengthSets.reps })
     .from(strengthSets)
-    .where(inArray(strengthSets.exerciseId, exerciseIds));
+    .innerJoin(workouts, eq(workouts.id, strengthSets.workoutId))
+    .where(and(eq(workouts.userId, userId), inArray(strengthSets.exerciseId, exerciseIds)));
   for (const s of sets) {
     const best = result[s.exerciseId]!;
     if (s.weightKg > 0) best.maxWeightKg = Math.max(best.maxWeightKg ?? 0, s.weightKg);
@@ -135,7 +146,8 @@ export async function getPreviousBests(db: DbExecutor, exerciseIds: string[]): P
   const logs = await db
     .select({ exerciseId: cardioLogs.exerciseId, durationMin: cardioLogs.durationMin, speedKmh: cardioLogs.speedKmh })
     .from(cardioLogs)
-    .where(inArray(cardioLogs.exerciseId, exerciseIds));
+    .innerJoin(workouts, eq(workouts.id, cardioLogs.workoutId))
+    .where(and(eq(workouts.userId, userId), inArray(cardioLogs.exerciseId, exerciseIds)));
   for (const l of logs) {
     const best = result[l.exerciseId]!;
     best.maxDurationMin = Math.max(best.maxDurationMin ?? 0, l.durationMin);
@@ -145,60 +157,70 @@ export async function getPreviousBests(db: DbExecutor, exerciseIds: string[]): P
 }
 
 /** Everything needed to compute skill XP with the domain functions. */
-export async function getXpEntries(db: DbExecutor): Promise<{ strength: XpStrengthEntry[]; cardio: XpCardioEntry[] }> {
+export async function getXpEntries(
+  db: DbExecutor,
+  userId: string,
+): Promise<{ strength: XpStrengthEntry[]; cardio: XpCardioEntry[] }> {
   const strength = await db
     .select({ muscleGroup: exercises.muscleGroup, weightKg: strengthSets.weightKg, reps: strengthSets.reps })
     .from(strengthSets)
-    .innerJoin(exercises, eq(exercises.id, strengthSets.exerciseId));
+    .innerJoin(workouts, eq(workouts.id, strengthSets.workoutId))
+    .innerJoin(exercises, eq(exercises.id, strengthSets.exerciseId))
+    .where(eq(workouts.userId, userId));
   const cardio = await db
     .select({ durationMin: cardioLogs.durationMin, inclinePct: cardioLogs.inclinePct, speedKmh: cardioLogs.speedKmh })
-    .from(cardioLogs);
+    .from(cardioLogs)
+    .innerJoin(workouts, eq(workouts.id, cardioLogs.workoutId))
+    .where(eq(workouts.userId, userId));
   return { strength, cardio };
 }
 
-export async function countWorkouts(db: DbExecutor): Promise<number> {
-  const [row] = await db.select({ n: count() }).from(workouts);
+export async function countWorkouts(db: DbExecutor, userId: string): Promise<number> {
+  const [row] = await db.select({ n: count() }).from(workouts).where(eq(workouts.userId, userId));
   return row?.n ?? 0;
 }
 
-export async function getTrainedDatesBetween(db: DbExecutor, start: string, end: string): Promise<string[]> {
+export async function getTrainedDatesBetween(db: DbExecutor, userId: string, start: string, end: string): Promise<string[]> {
   const rows = await db
     .selectDistinct({ performedOn: workouts.performedOn })
     .from(workouts)
-    .where(between(workouts.performedOn, start, end));
+    .where(and(eq(workouts.userId, userId), between(workouts.performedOn, start, end)));
   return rows.map((r) => r.performedOn);
 }
 
-export async function countWorkoutsBetween(db: DbExecutor, start: string, end: string): Promise<number> {
+export async function countWorkoutsBetween(db: DbExecutor, userId: string, start: string, end: string): Promise<number> {
   const [row] = await db
     .select({ n: count() })
     .from(workouts)
-    .where(between(workouts.performedOn, start, end));
+    .where(and(eq(workouts.userId, userId), between(workouts.performedOn, start, end)));
   return row?.n ?? 0;
 }
 
-export async function countCardioBetween(db: DbExecutor, start: string, end: string): Promise<number> {
+export async function countCardioBetween(db: DbExecutor, userId: string, start: string, end: string): Promise<number> {
   const [row] = await db
     .select({ n: countDistinct(cardioLogs.id) })
     .from(cardioLogs)
     .innerJoin(workouts, eq(workouts.id, cardioLogs.workoutId))
-    .where(between(workouts.performedOn, start, end));
+    .where(and(eq(workouts.userId, userId), between(workouts.performedOn, start, end)));
   return row?.n ?? 0;
 }
 
-export async function getExerciseIdsLoggedOn(db: DbExecutor, date: string): Promise<string[]> {
+export async function getExerciseIdsLoggedOn(db: DbExecutor, userId: string, date: string): Promise<string[]> {
   const rows = await db.execute<{ exercise_id: string }>(sql`
-    select s.exercise_id from ${strengthSets} s join ${workouts} w on w.id = s.workout_id where w.performed_on = ${date}
+    select s.exercise_id from ${strengthSets} s join ${workouts} w on w.id = s.workout_id
+      where w.user_id = ${userId} and w.performed_on = ${date}
     union
-    select c.exercise_id from ${cardioLogs} c join ${workouts} w on w.id = c.workout_id where w.performed_on = ${date}
+    select c.exercise_id from ${cardioLogs} c join ${workouts} w on w.id = c.workout_id
+      where w.user_id = ${userId} and w.performed_on = ${date}
   `);
   return Array.from(rows, (r) => r.exercise_id);
 }
 
-export async function getLastWorkoutDate(db: DbExecutor): Promise<string | null> {
+export async function getLastWorkoutDate(db: DbExecutor, userId: string): Promise<string | null> {
   const [row] = await db
     .select({ performedOn: workouts.performedOn })
     .from(workouts)
+    .where(eq(workouts.userId, userId))
     .orderBy(desc(workouts.performedOn))
     .limit(1);
   return row?.performedOn ?? null;

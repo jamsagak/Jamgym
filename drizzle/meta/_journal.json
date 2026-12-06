@@ -43,6 +43,13 @@
       "when": 1796553113916,
       "tag": "0005_mesocycles",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796558379476,
+      "tag": "0006_multi_user",
+      "breakpoints": true
     }
   ]
 }

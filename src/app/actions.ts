@@ -2,7 +2,8 @@
 
 /**
  * Server actions for the manual UI. They call the SAME services the AI coach
- * tools use, so data written here is immediately visible to the coach.
+ * tools use, so data written here is immediately visible to the coach. The user
+ * always comes from the session (requireUser), never from the action's arguments.
  */
 import { revalidatePath } from "next/cache";
 import { isCoachEnabled } from "@/ai/coach";
@@ -30,6 +31,7 @@ import {
   type SessionSummary,
   type TrainingPlan,
 } from "@/server/training/service";
+import { requireUser } from "@/server/users/currentUser";
 import { deleteLastWorkout, logSessionExercise, logWorkout } from "@/server/workouts/service";
 
 export type ActionResult<T = undefined> = { ok: true; data: T } | { ok: false; error: string };
@@ -41,8 +43,9 @@ function refresh() {
 export async function logWorkoutAction(
   input: LogWorkoutInput,
 ): Promise<ActionResult<{ unlocked: UnlockedAchievement[]; xpGained: number }>> {
+  const user = await requireUser();
   try {
-    const result = await logWorkout(input);
+    const result = await logWorkout(user.id, input);
     refresh();
     return { ok: true, data: { unlocked: result.unlocked, xpGained: result.xpGained } };
   } catch (error) {
@@ -53,8 +56,9 @@ export async function logWorkoutAction(
 export async function deleteLastWorkoutAction(): Promise<
   ActionResult<{ title: string; partial: boolean; exercises: string[] } | null>
 > {
+  const user = await requireUser();
   try {
-    const deleted = await deleteLastWorkout();
+    const deleted = await deleteLastWorkout(user.id);
     refresh();
     return {
       ok: true,
@@ -69,8 +73,9 @@ export async function deleteLastWorkoutAction(): Promise<
 export async function logSessionExerciseAction(
   input: SessionExerciseInput,
 ): Promise<ActionResult<{ workoutId: string; unlocked: UnlockedAchievement[]; xpGained: number }>> {
+  const user = await requireUser();
   try {
-    const result = await logSessionExercise(input);
+    const result = await logSessionExercise(user.id, input);
     refresh();
     return { ok: true, data: { workoutId: result.workoutId, unlocked: result.unlocked, xpGained: result.xpGained } };
   } catch (error) {
@@ -79,16 +84,18 @@ export async function logSessionExerciseAction(
 }
 
 export async function getSessionSummaryAction(workoutId: string): Promise<ActionResult<SessionSummary>> {
+  const user = await requireUser();
   try {
-    return { ok: true, data: await getSessionSummary(workoutId) };
+    return { ok: true, data: await getSessionSummary(user.id, workoutId) };
   } catch (error) {
     return { ok: false, error: toUserMessage(error) };
   }
 }
 
 export async function finishWorkoutSessionAction(input: FinishSessionInput): Promise<ActionResult<SessionSummary>> {
+  const user = await requireUser();
   try {
-    const summary = await finishWorkoutSession(input);
+    const summary = await finishWorkoutSession(user.id, input);
     refresh();
     return { ok: true, data: summary };
   } catch (error) {
@@ -99,8 +106,9 @@ export async function finishWorkoutSessionAction(input: FinishSessionInput): Pro
 export async function createExerciseAction(
   input: CreateExerciseInput,
 ): Promise<ActionResult<{ id: string; alreadyExisted: boolean }>> {
+  const user = await requireUser();
   try {
-    const { exercise, alreadyExisted } = await createExercise(input, "manual");
+    const { exercise, alreadyExisted } = await createExercise(user.id, input, "manual");
     refresh();
     return { ok: true, data: { id: exercise.id, alreadyExisted } };
   } catch (error) {
@@ -109,8 +117,9 @@ export async function createExerciseAction(
 }
 
 export async function updateProfileAction(input: UpdateProfileInput): Promise<ActionResult> {
+  const user = await requireUser();
   try {
-    await updateProfile(input);
+    await updateProfile(user.id, input);
     refresh();
     return { ok: true, data: undefined };
   } catch (error) {
@@ -124,11 +133,12 @@ export async function updateProfileAction(input: UpdateProfileInput): Promise<Ac
  * coach replaces the starter routine with a personalized one.
  */
 export async function completeOnboardingAction(input: OnboardingInput): Promise<ActionResult<{ next: string }>> {
+  const user = await requireUser();
   try {
-    const coach = isCoachEnabled();
+    const coach = isCoachEnabled() && !user.coachDisabled;
     // Always create the rule-based starter routine, so the user has a routine even
     // if the coach call fails afterwards. The coach then personalizes it.
-    await completeOnboarding(input, { createStarterRoutine: true });
+    await completeOnboarding(user.id, input, { createStarterRoutine: true });
     refresh();
     return { ok: true, data: { next: coach ? "/coach?start=onboarding" : "/?rutina=nueva" } };
   } catch (error) {
@@ -138,8 +148,9 @@ export async function completeOnboardingAction(input: OnboardingInput): Promise<
 
 /** Routine editor (and "Guardar el cambio en mi rutina"): saves one day of the active routine. */
 export async function saveRoutineDayAction(input: SaveRoutineDayInput): Promise<ActionResult<RoutineDayView>> {
+  const user = await requireUser();
   try {
-    const routine = await saveRoutineDay(input);
+    const routine = await saveRoutineDay(user.id, input);
     refresh();
     const day = routine.days.find((d) => d.dayOfWeek === input.dayOfWeek);
     if (!day) throw new Error("Saved day missing from the routine");
@@ -154,8 +165,9 @@ export async function getTodayTrainingPlanAction(
   dayOfWeek: number,
   exercises: RoutineExercise[],
 ): Promise<ActionResult<TrainingPlan>> {
+  const user = await requireUser();
   try {
-    const plan = await getTrainingPlan(dayOfWeek, today(), exercises);
+    const plan = await getTrainingPlan(user.id, dayOfWeek, today(), exercises);
     if (!plan) return { ok: false, error: "Ese día ya no está en tu rutina." };
     return { ok: true, data: plan };
   } catch (error) {

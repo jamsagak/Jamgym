@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { COACH_DISABLED_MESSAGE, coachErrorMessage, isCoachEnabled, runCoachTurn } from "@/ai/coach";
+import { checkCoachAccess } from "@/server/coach/usage";
+import { getCurrentUser } from "@/server/users/currentUser";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,6 +12,10 @@ export const maxDuration = 120;
 const bodySchema = z.object({ message: z.string().trim().min(1).max(4000) });
 
 export async function POST(request: Request) {
+  // The user always comes from the session, never from the request body.
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+
   let message: string;
   try {
     message = bodySchema.parse(await request.json()).message;
@@ -21,8 +27,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ reply: COACH_DISABLED_MESSAGE, achievements: [], aiEnabled: false });
   }
 
+  const access = await checkCoachAccess(user);
+  if (!access.allowed) {
+    return NextResponse.json({ reply: access.message, achievements: [], aiEnabled: true, limited: access.reason });
+  }
+
   try {
-    const result = await runCoachTurn(message);
+    const result = await runCoachTurn(user, message);
     return NextResponse.json({ ...result, aiEnabled: true });
   } catch (error) {
     return NextResponse.json({ reply: coachErrorMessage(error), achievements: [], aiEnabled: true, error: true });

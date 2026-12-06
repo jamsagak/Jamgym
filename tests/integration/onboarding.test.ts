@@ -6,9 +6,12 @@
 import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ALL_TABLES, createTestUser } from "./helpers";
 import type { OnboardingInput } from "@/server/schemas";
 
 const TEST_URL = process.env.TEST_DATABASE_URL;
+/** The athlete every call acts as (services take the user id first). */
+let uid = "";
 
 const ANSWERS: OnboardingInput = {
   name: "Ana",
@@ -41,8 +44,9 @@ describe.skipIf(!TEST_URL)("onboarding (service layer, real database)", () => {
     const db = client.getDb();
     await migrate(db, { migrationsFolder: "./drizzle" });
     await db.execute(
-      sql`truncate table achievements, strength_sets, cardio_logs, workouts, routines, chat_messages, athlete_profile, exercises restart identity cascade`,
+      sql.raw(`truncate table ${ALL_TABLES} restart identity cascade`),
     );
+    uid = await createTestUser("athlete@example.com");
     await (await import("@/db/seed")).seed();
     onboarding = await import("@/server/onboarding/service");
     athlete = await import("@/server/athlete/service");
@@ -56,22 +60,22 @@ describe.skipIf(!TEST_URL)("onboarding (service layer, real database)", () => {
   });
 
   it("a fresh profile has not completed onboarding", async () => {
-    expect(await onboarding.isOnboardingCompleted()).toBe(false);
-    const summary = await athlete.getAthleteSummary();
+    expect(await onboarding.isOnboardingCompleted(uid)).toBe(false);
+    const summary = await athlete.getAthleteSummary(uid);
     expect(summary.profile.onboardingCompleted).toBe(false);
     expect(summary.guidelines.missing).toContain("birthYear");
     expect(summary.guidelines.nutrition).toBeNull();
   });
 
   it("rejects invalid answers", async () => {
-    await expect(onboarding.completeOnboarding({ ...ANSWERS, trainingDays: [] })).rejects.toThrow();
-    await expect(onboarding.completeOnboarding({ ...ANSWERS, trainingDays: [1, 1] })).rejects.toThrow();
-    await expect(onboarding.completeOnboarding({ ...ANSWERS, heightCm: 20 })).rejects.toThrow();
-    expect(await onboarding.isOnboardingCompleted()).toBe(false);
+    await expect(onboarding.completeOnboarding(uid, { ...ANSWERS, trainingDays: [] })).rejects.toThrow();
+    await expect(onboarding.completeOnboarding(uid, { ...ANSWERS, trainingDays: [1, 1] })).rejects.toThrow();
+    await expect(onboarding.completeOnboarding(uid, { ...ANSWERS, heightCm: 20 })).rejects.toThrow();
+    expect(await onboarding.isOnboardingCompleted(uid)).toBe(false);
   });
 
   it("saves the profile and, without the AI coach, creates a routine only on the chosen weekdays", async () => {
-    const result = await onboarding.completeOnboarding(ANSWERS, { createStarterRoutine: true });
+    const result = await onboarding.completeOnboarding(uid, ANSWERS, { createStarterRoutine: true });
 
     expect(result.profile).toMatchObject({
       name: "Ana",
@@ -83,7 +87,7 @@ describe.skipIf(!TEST_URL)("onboarding (service layer, real database)", () => {
       injuries: "Molestia en la rodilla derecha",
     });
     expect(result.profile.onboardingCompletedAt).toBeInstanceOf(Date);
-    expect(await onboarding.isOnboardingCompleted()).toBe(true);
+    expect(await onboarding.isOnboardingCompleted(uid)).toBe(true);
 
     // Guidelines: age ≥ 50 + sedentary with injuries → conservative start; fat loss never below BMR.
     const g = result.guidelines;
@@ -95,7 +99,7 @@ describe.skipIf(!TEST_URL)("onboarding (service layer, real database)", () => {
     const routine = result.routine!;
     expect(routine).not.toBeNull();
     expect(routine.days.map((d) => d.dayOfWeek)).toEqual([1, 3, 5]);
-    const catalog = new Map((await exercises.listExercises()).map((e) => [e.id, e]));
+    const catalog = new Map((await exercises.listExercises(uid)).map((e) => [e.id, e]));
     for (const day of routine.days) {
       expect(day.exercises.length).toBeGreaterThan(0);
       for (const item of day.exercises) {
@@ -103,13 +107,13 @@ describe.skipIf(!TEST_URL)("onboarding (service layer, real database)", () => {
         expect(isEquipmentCompatible(exercise.equipment, "home_dumbbells")).toBe(true);
       }
     }
-    expect((await routines.getActiveRoutine())?.id).toBe(routine.id);
+    expect((await routines.getActiveRoutine(uid))?.id).toBe(routine.id);
     // Sedentary walking guidance: an equipment-free walk is in the routine.
     expect(routine.days.flatMap((d) => d.exercises.map((e) => e.exerciseName))).toContain("Caminata al aire libre");
   });
 
   it("the coach summary includes the new profile fields and the guidelines", async () => {
-    const summary = await athlete.getAthleteSummary();
+    const summary = await athlete.getAthleteSummary(uid);
     expect(summary.profile).toMatchObject({
       onboardingCompleted: true,
       trainingDays: [1, 3, 5],
@@ -123,33 +127,33 @@ describe.skipIf(!TEST_URL)("onboarding (service layer, real database)", () => {
   });
 
   it("with the AI coach available, onboarding saves the profile but leaves the routine to the coach", async () => {
-    const before = await routines.getActiveRoutine();
-    const result = await onboarding.completeOnboarding({ ...ANSWERS, equipmentAccess: "full_gym" });
+    const before = await routines.getActiveRoutine(uid);
+    const result = await onboarding.completeOnboarding(uid, { ...ANSWERS, equipmentAccess: "full_gym" });
     expect(result.routine).toBeNull();
-    expect((await routines.getActiveRoutine())?.id).toBe(before?.id);
+    expect((await routines.getActiveRoutine(uid))?.id).toBe(before?.id);
   });
 
   it("bodyweight only: every exercise needs no equipment", async () => {
-    const result = await onboarding.completeOnboarding(
+    const result = await onboarding.completeOnboarding(uid, 
       { ...ANSWERS, equipmentAccess: "bodyweight", trainingDays: [2, 4, 6, 7], experience: "intermediate" },
       { createStarterRoutine: true },
     );
     expect(result.routine!.days.map((d) => d.dayOfWeek)).toEqual([2, 4, 6, 7]);
-    const catalog = new Map((await exercises.listExercises()).map((e) => [e.id, e]));
+    const catalog = new Map((await exercises.listExercises(uid)).map((e) => [e.id, e]));
     for (const item of result.routine!.days.flatMap((d) => d.exercises)) {
       expect(isEquipmentCompatible(catalog.get(item.exerciseId)!.equipment, "bodyweight")).toBe(true);
     }
   });
 
   it("profile updates keep daysPerWeek consistent with trainingDays", async () => {
-    const updated = await athlete.updateProfile({ trainingDays: [6, 2] });
+    const updated = await athlete.updateProfile(uid, { trainingDays: [6, 2] });
     expect(updated).toMatchObject({ trainingDays: [2, 6], daysPerWeek: 2 });
-    await expect(athlete.updateProfile({ daysPerWeek: 5 })).rejects.toThrow(/trainingDays/);
-    expect(await athlete.updateProfile({ daysPerWeek: 2, heightCm: 166 })).toMatchObject({ heightCm: 166, daysPerWeek: 2 });
+    await expect(athlete.updateProfile(uid, { daysPerWeek: 5 })).rejects.toThrow(/trainingDays/);
+    expect(await athlete.updateProfile(uid, { daysPerWeek: 2, heightCm: 166 })).toMatchObject({ heightCm: 166, daysPerWeek: 2 });
   });
 
   it("onboarding v2: equipment list, focus areas, motivations, target weight and the recomposition goal", async () => {
-    const result = await onboarding.completeOnboarding(
+    const result = await onboarding.completeOnboarding(uid, 
       {
         ...ANSWERS,
         name: undefined,
@@ -177,14 +181,14 @@ describe.skipIf(!TEST_URL)("onboarding (service layer, real database)", () => {
 
     const routine = result.routine!;
     expect(routine.days.map((d) => d.dayOfWeek)).toEqual([2, 4, 6]);
-    const catalog = new Map((await exercises.listExercises()).map((e) => [e.id, e]));
+    const catalog = new Map((await exercises.listExercises(uid)).map((e) => [e.id, e]));
     const used = routine.days.flatMap((d) => d.exercises.map((e) => catalog.get(e.exerciseId)!));
     const { isAvailableWithEquipment } = await import("@/domain/equipment");
     for (const e of used) expect(isAvailableWithEquipment(e.equipment, ["dumbbells", "machines"])).toBe(true);
     // Machines count: a machine or cable exercise is in the routine.
     expect(used.some((e) => ["Máquina", "Polea"].includes(e.equipment))).toBe(true);
 
-    const summary = await athlete.getAthleteSummary();
+    const summary = await athlete.getAthleteSummary(uid);
     expect(summary.profile).toMatchObject({
       motivations: ["health", "stress_relief"],
       focusAreas: ["chest", "glutes"],
@@ -196,7 +200,7 @@ describe.skipIf(!TEST_URL)("onboarding (service layer, real database)", () => {
   });
 
   it("full body is exclusive and full gym implies everything", async () => {
-    const result = await onboarding.completeOnboarding({
+    const result = await onboarding.completeOnboarding(uid, {
       ...ANSWERS,
       equipmentAccess: undefined,
       equipment: ["full_gym"],
@@ -208,19 +212,19 @@ describe.skipIf(!TEST_URL)("onboarding (service layer, real database)", () => {
   });
 
   it("profile updates: the equipment list derives the access level; a different access level alone clears it", async () => {
-    expect(await athlete.updateProfile({ equipment: ["bodyweight", "kettlebells"] })).toMatchObject({
+    expect(await athlete.updateProfile(uid, { equipment: ["bodyweight", "kettlebells"] })).toMatchObject({
       equipment: ["bodyweight", "kettlebells"],
       equipmentAccess: "home_dumbbells",
     });
-    expect(await athlete.updateProfile({ equipmentAccess: "home_dumbbells" })).toMatchObject({
+    expect(await athlete.updateProfile(uid, { equipmentAccess: "home_dumbbells" })).toMatchObject({
       equipment: ["bodyweight", "kettlebells"],
     });
-    expect(await athlete.updateProfile({ equipmentAccess: "full_gym" })).toMatchObject({ equipment: null, equipmentAccess: "full_gym" });
-    expect(await athlete.updateProfile({ focusAreas: ["glutes", "full_body"], motivations: [], targetWeightKg: null })).toMatchObject({
+    expect(await athlete.updateProfile(uid, { equipmentAccess: "full_gym" })).toMatchObject({ equipment: null, equipmentAccess: "full_gym" });
+    expect(await athlete.updateProfile(uid, { focusAreas: ["glutes", "full_body"], motivations: [], targetWeightKg: null })).toMatchObject({
       focusAreas: ["full_body"],
       motivations: null,
       targetWeightKg: null,
     });
-    await expect(athlete.updateProfile({ equipment: [] })).rejects.toThrow();
+    await expect(athlete.updateProfile(uid, { equipment: [] })).rejects.toThrow();
   });
 });

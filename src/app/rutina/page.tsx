@@ -9,6 +9,7 @@ import { addDays } from "@/domain/dates";
 import type { WeekDayStatus } from "@/domain/routineWeek";
 import { today } from "@/server/clock";
 import { getWeekPlan, type WeekPlanDay } from "@/server/routines/service";
+import { requireUser } from "@/server/users/currentUser";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Mi rutina · Jamgym" };
@@ -40,14 +41,15 @@ function parseOffset(raw: string | undefined): number | null {
 }
 
 export default async function RoutinePage({ searchParams }: { searchParams: Promise<{ semana?: string }> }) {
+  const user = await requireUser();
   const date = today();
   const requested = parseOffset((await searchParams).semana);
   let offset = requested ?? 0;
-  let week = await getWeekPlan(date, addDays(date, offset * 7));
+  let week = await getWeekPlan(user.id, date, addDays(date, offset * 7));
   // Nothing left to train this week (e.g. on Sunday): open next week by default.
   if (requested === null && week && !week.days.some((d) => d.status === "today" || d.status === "upcoming")) {
     offset = 1;
-    week = await getWeekPlan(date, addDays(date, 7));
+    week = await getWeekPlan(user.id, date, addDays(date, 7));
   }
 
   if (!week) {

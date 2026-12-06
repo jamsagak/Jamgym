@@ -56,8 +56,8 @@ export interface CycleContext {
   experience: Experience;
 }
 
-export async function getCycleContext(db: DbExecutor = getDb()): Promise<CycleContext> {
-  const [routine, profile] = await Promise.all([getActiveRoutineRow(db), ensureProfileRow(db)]);
+export async function getCycleContext(userId: string, db: DbExecutor = getDb()): Promise<CycleContext> {
+  const [routine, profile] = await Promise.all([getActiveRoutineRow(db, userId), ensureProfileRow(db, userId)]);
   return {
     anchorDate: routine
       ? mesocycleAnchor({ cycleStartDate: routine.cycleStartDate, routineStartedOn: today(routine.createdAt) })
@@ -80,12 +80,16 @@ export interface RecommendationOptions {
  * never reads as a stall and the week after a deload resumes from pre-deload numbers.
  */
 export async function getRecommendation(
+  userId: string,
   exerciseId: string,
   override: RangeOverride = {},
   options: RecommendationOptions = {},
 ): Promise<Recommendation> {
   const db = getDb();
-  const [exercise, cycle] = await Promise.all([requireExercise(exerciseId), options.cycle ?? getCycleContext(db)]);
+  const [exercise, cycle] = await Promise.all([
+    requireExercise(userId, exerciseId),
+    options.cycle ?? getCycleContext(userId, db),
+  ]);
   const ref = { id: exercise.id, name: exercise.name, muscleGroup: exercise.muscleGroup };
   const query = { skipDeloadWeeksOf: cycle.anchorDate };
   const phase = cycle.anchorDate
@@ -93,7 +97,7 @@ export async function getRecommendation(
     : null;
 
   if (exercise.type === "cardio") {
-    const sessions = await getCardioSessions(db, exercise.id, 1, query);
+    const sessions = await getCardioSessions(db, userId, exercise.id, 1, query);
     const last = sessions[0] ?? null;
     const base = recommendCardio(last, cycle.experience);
     const phased = phase ? applyPhaseToCardio(base, phase) : null;
@@ -106,7 +110,7 @@ export async function getRecommendation(
     };
   }
 
-  const sessions = await getStrengthSessions(db, exercise.id, 3, query);
+  const sessions = await getStrengthSessions(db, userId, exercise.id, 3, query);
   const base = recommendStrength(
     {
       repMin: override.repMin ?? exercise.repMin,

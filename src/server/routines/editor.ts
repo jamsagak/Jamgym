@@ -3,7 +3,7 @@
  * thumbnails and each exercise's own defaults), the athlete's equipment and the day
  * being edited. Writes go through routines/service (saveRoutineDay).
  */
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { exercises } from "@/db/schema";
 import { equipmentItemsFromAccess, normalizeEquipment } from "@/domain/equipment";
@@ -11,6 +11,7 @@ import { GUIDE_IMAGE_PATH_RE } from "@/domain/exerciseGuide";
 import type { DayExercise } from "@/domain/routineEdit";
 import type { EquipmentItem, ExerciseType, MuscleGroup } from "@/domain/types";
 import { ensureProfileRow } from "../athlete/repository";
+import { exerciseVisibleTo } from "../exercises/visibility";
 import { getActiveRoutine } from "./service";
 
 export interface PickerExercise {
@@ -33,7 +34,7 @@ export interface ExercisePickerData {
 }
 
 /** Every non-archived exercise for the replace/add picker, plus the athlete's equipment. */
-export async function getExercisePickerData(): Promise<ExercisePickerData> {
+export async function getExercisePickerData(userId: string): Promise<ExercisePickerData> {
   const db = getDb();
   const [rows, profile] = await Promise.all([
     db
@@ -49,9 +50,9 @@ export async function getExercisePickerData(): Promise<ExercisePickerData> {
         targetSets: exercises.targetSets,
       })
       .from(exercises)
-      .where(eq(exercises.archived, false))
+      .where(and(eq(exercises.archived, false), exerciseVisibleTo(userId)))
       .orderBy(exercises.name),
-    ensureProfileRow(db),
+    ensureProfileRow(db, userId),
   ]);
   const items = profile.equipment?.length
     ? normalizeEquipment(profile.equipment as EquipmentItem[])
@@ -78,8 +79,8 @@ export interface DayEditorData {
 }
 
 /** The active routine's day `dayOfWeek` ready for the editor, or null (no routine / rest day). */
-export async function getDayEditorData(dayOfWeek: number): Promise<DayEditorData | null> {
-  const [routine, picker] = await Promise.all([getActiveRoutine(), getExercisePickerData()]);
+export async function getDayEditorData(userId: string, dayOfWeek: number): Promise<DayEditorData | null> {
+  const [routine, picker] = await Promise.all([getActiveRoutine(userId), getExercisePickerData(userId)]);
   const day = routine?.days.find((d) => d.dayOfWeek === dayOfWeek);
   if (!routine || !day) return null;
   return {

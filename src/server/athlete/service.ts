@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { athleteProfile, type AthleteProfileRow } from "@/db/schema";
 import { buildTrainingGuidelines, type TrainingGuidelines } from "@/domain/bodyMetrics";
@@ -16,8 +16,8 @@ import { getLastSessionDigest, type WorkoutDigest } from "../training/service";
 import { countWorkouts, getLastWorkoutDate } from "../workouts/repository";
 import { ensureProfileRow } from "./repository";
 
-export async function getProfile(): Promise<AthleteProfileRow> {
-  return ensureProfileRow(getDb());
+export async function getProfile(userId: string): Promise<AthleteProfileRow> {
+  return ensureProfileRow(getDb(), userId);
 }
 
 const pick = <T>(value: T | undefined, current: T): T => (value === undefined ? current : value);
@@ -47,10 +47,10 @@ function resolveEquipment(
  * Updates the profile. `appendCoachNote` adds a dated line to the coach notes.
  * `daysPerWeek` always follows `trainingDays` when training days are known.
  */
-export async function updateProfile(raw: UpdateProfileInput): Promise<AthleteProfileRow> {
+export async function updateProfile(userId: string, raw: UpdateProfileInput): Promise<AthleteProfileRow> {
   const input = updateProfileSchema.parse(raw);
   const db = getDb();
-  const current = await ensureProfileRow(db);
+  const current = await ensureProfileRow(db, userId);
 
   const trainingDays = input.trainingDays === undefined ? current.trainingDays : input.trainingDays && sortDays(input.trainingDays);
   let daysPerWeek = input.daysPerWeek ?? current.daysPerWeek;
@@ -99,7 +99,7 @@ export async function updateProfile(raw: UpdateProfileInput): Promise<AthletePro
       coachNotes: coachNotes.slice(-5000),
       updatedAt: new Date(),
     })
-    .where(eq(athleteProfile.id, current.id))
+    .where(and(eq(athleteProfile.id, current.id), eq(athleteProfile.userId, userId)))
     .returning();
   return updated ?? current;
 }
@@ -173,22 +173,22 @@ export interface AthleteSummary {
 }
 
 /** Everything the coach (and the home screen) needs to know about the athlete right now. */
-export async function getAthleteSummary(): Promise<AthleteSummary> {
+export async function getAthleteSummary(userId: string): Promise<AthleteSummary> {
   const db = getDb();
   const date = today();
   const [profile, player, skills, totalWorkouts, lastWorkoutDate, records, weeklyMissions, activeRoutine, streak, lastSession, cycle] =
     await Promise.all([
-      ensureProfileRow(db),
-      getPlayerLevel(db),
-      getSkills(db),
-      countWorkouts(db),
-      getLastWorkoutDate(db),
-      listRecentRecords(8, db),
-      getWeeklyMissions(date, db),
-      getActiveRoutine(),
-      getTrainingStreak(date, db),
-      getLastSessionDigest(db),
-      getCycleStatus(date),
+      ensureProfileRow(db, userId),
+      getPlayerLevel(userId, db),
+      getSkills(userId, db),
+      countWorkouts(db, userId),
+      getLastWorkoutDate(db, userId),
+      listRecentRecords(userId, 8, db),
+      getWeeklyMissions(userId, date, db),
+      getActiveRoutine(userId),
+      getTrainingStreak(userId, date, db),
+      getLastSessionDigest(userId, db),
+      getCycleStatus(userId, date),
     ]);
   return {
     today: date,

@@ -6,8 +6,11 @@
 import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ALL_TABLES, createTestUser } from "./helpers";
 
 const TEST_URL = process.env.TEST_DATABASE_URL;
+/** The athlete every call acts as (services take the user id first). */
+let uid = "";
 const ANCHOR = "2026-10-05";
 
 describe.skipIf(!TEST_URL)("routine editing (service layer, real database)", () => {
@@ -33,8 +36,9 @@ describe.skipIf(!TEST_URL)("routine editing (service layer, real database)", () 
     db = client.getDb();
     await migrate(db, { migrationsFolder: "./drizzle" });
     await db.execute(
-      sql`truncate table achievements, strength_sets, cardio_logs, workouts, routines, chat_messages, athlete_profile, exercises restart identity cascade`,
+      sql.raw(`truncate table ${ALL_TABLES} restart identity cascade`),
     );
+    uid = await createTestUser("athlete@example.com");
     await (await import("@/db/seed")).seed();
     routines = await import("@/server/routines/service");
     training = await import("@/server/training/service");
@@ -48,10 +52,10 @@ describe.skipIf(!TEST_URL)("routine editing (service layer, real database)", () 
       ["flies", "Aperturas en polea"],
       ["walk", "Caminata en cinta"],
     ] as const) {
-      const [match] = await findExercises(name);
+      const [match] = await findExercises(uid, name);
       ids[key] = match!.id;
     }
-    const created = await routines.createRoutine({
+    const created = await routines.createRoutine(uid, {
       name: "Rutina editable",
       days: [
         {
@@ -76,9 +80,9 @@ describe.skipIf(!TEST_URL)("routine editing (service layer, real database)", () 
 
   it("saving an edited day keeps the routine row, the other days and the mesocycle anchor", async () => {
     const before = await activeRow();
-    const cycleBefore = await routines.getCycleStatus("2026-10-21");
+    const cycleBefore = await routines.getCycleStatus(uid, "2026-10-21");
 
-    const saved = await routines.saveRoutineDay({
+    const saved = await routines.saveRoutineDay(uid, {
       routineId,
       dayOfWeek: 1,
       title: "Empuje y tirón",
@@ -95,7 +99,7 @@ describe.skipIf(!TEST_URL)("routine editing (service layer, real database)", () 
     expect(after.id).toBe(before.id);
     expect(after.cycle_start_date).toBe(ANCHOR);
     expect(after.created_at).toBe(before.created_at);
-    expect(await routines.getCycleStatus("2026-10-21")).toEqual(cycleBefore);
+    expect(await routines.getCycleStatus(uid, "2026-10-21")).toEqual(cycleBefore);
     const [count] = await db.execute<{ n: number }>(sql`select count(*)::int as n from routines`);
     expect(count!.n).toBe(1);
 
@@ -107,13 +111,13 @@ describe.skipIf(!TEST_URL)("routine editing (service layer, real database)", () 
 
   it("keeps the created_at-derived anchor when the cycle was never restarted", async () => {
     await db.execute(sql`update routines set cycle_start_date = null, created_at = '2026-10-09T12:00:00Z' where active`);
-    const anchor = (await routines.getActiveRoutine())!.cycleAnchor;
-    await routines.saveRoutineDay({
+    const anchor = (await routines.getActiveRoutine(uid))!.cycleAnchor;
+    await routines.saveRoutineDay(uid, {
       dayOfWeek: 3,
       title: "Pierna",
       exercises: [{ exerciseId: ids.squat!, sets: 4, repMin: 5, repMax: 8 }],
     });
-    const routine = (await routines.getActiveRoutine())!;
+    const routine = (await routines.getActiveRoutine(uid))!;
     expect(routine.cycleAnchor).toBe(anchor);
     expect(routine.days.find((d) => d.dayOfWeek === 3)?.exercises[0]?.sets).toBe(4);
     await db.execute(sql`update routines set cycle_start_date = ${ANCHOR} where active`);
@@ -121,42 +125,42 @@ describe.skipIf(!TEST_URL)("routine editing (service layer, real database)", () 
 
   it("rejects invalid saves: stale routine, rest day, empty day, duplicates, unknown exercise", async () => {
     const base = { dayOfWeek: 1, title: "X", exercises: [{ exerciseId: ids.bench!, sets: 3, repMin: 8, repMax: 12 }] };
-    await expect(routines.saveRoutineDay({ ...base, routineId: "00000000-0000-4000-8000-000000000000" })).rejects.toThrow(/cambió/);
-    await expect(routines.saveRoutineDay({ ...base, dayOfWeek: 2 })).rejects.toThrow(/no tiene entrenamiento/);
-    await expect(routines.saveRoutineDay({ ...base, exercises: [] })).rejects.toThrow();
-    await expect(routines.saveRoutineDay({ ...base, exercises: [base.exercises[0]!, base.exercises[0]!] })).rejects.toThrow();
+    await expect(routines.saveRoutineDay(uid, { ...base, routineId: "00000000-0000-4000-8000-000000000000" })).rejects.toThrow(/cambió/);
+    await expect(routines.saveRoutineDay(uid, { ...base, dayOfWeek: 2 })).rejects.toThrow(/no tiene entrenamiento/);
+    await expect(routines.saveRoutineDay(uid, { ...base, exercises: [] })).rejects.toThrow();
+    await expect(routines.saveRoutineDay(uid, { ...base, exercises: [base.exercises[0]!, base.exercises[0]!] })).rejects.toThrow();
     await expect(
-      routines.saveRoutineDay({ ...base, exercises: [{ exerciseId: "00000000-0000-4000-8000-000000000000", sets: 3, repMin: 8, repMax: 12 }] }),
+      routines.saveRoutineDay(uid, { ...base, exercises: [{ exerciseId: "00000000-0000-4000-8000-000000000000", sets: 3, repMin: 8, repMax: 12 }] }),
     ).rejects.toThrow(/no existen/);
   });
 
   it("coach edits apply the same operations: replace keeps sets, add uses defaults, move, update, rename, remove", async () => {
-    const replaced = await routines.editRoutineDay({ dayOfWeek: 1, operation: "replace", exerciseId: ids.dbBench!, newExerciseId: ids.bench! });
+    const replaced = await routines.editRoutineDay(uid, { dayOfWeek: 1, operation: "replace", exerciseId: ids.dbBench!, newExerciseId: ids.bench! });
     expect(replaced.routineId).toBe(routineId);
     expect(replaced.day.exercises[1]).toMatchObject({ exerciseId: ids.bench, sets: 4, repMin: 6, repMax: 10 });
 
-    await routines.editRoutineDay({ dayOfWeek: 1, operation: "remove", exerciseId: ids.flies! });
-    const added = await routines.editRoutineDay({ dayOfWeek: 1, operation: "add", newExerciseId: ids.flies!, position: 1 });
+    await routines.editRoutineDay(uid, { dayOfWeek: 1, operation: "remove", exerciseId: ids.flies! });
+    const added = await routines.editRoutineDay(uid, { dayOfWeek: 1, operation: "add", newExerciseId: ids.flies!, position: 1 });
     expect(added.day.exercises[0]).toMatchObject({ exerciseId: ids.flies, sets: 3, repMin: 10, repMax: 15 }); // the exercise's own defaults
 
-    const moved = await routines.editRoutineDay({ dayOfWeek: 1, operation: "move", exerciseId: ids.flies!, position: 3 });
+    const moved = await routines.editRoutineDay(uid, { dayOfWeek: 1, operation: "move", exerciseId: ids.flies!, position: 3 });
     expect(moved.day.exercises.map((e) => e.exerciseId)).toEqual([ids.row, ids.bench, ids.flies]);
 
-    const updated = await routines.editRoutineDay({ dayOfWeek: 1, operation: "update", exerciseId: ids.bench!, sets: 5, repMax: 8 });
+    const updated = await routines.editRoutineDay(uid, { dayOfWeek: 1, operation: "update", exerciseId: ids.bench!, sets: 5, repMax: 8 });
     expect(updated.day.exercises[1]).toMatchObject({ sets: 5, repMin: 6, repMax: 8 });
 
-    const renamed = await routines.editRoutineDay({ dayOfWeek: 1, operation: "rename", title: "Torso" });
+    const renamed = await routines.editRoutineDay(uid, { dayOfWeek: 1, operation: "rename", title: "Torso" });
     expect(renamed.day.title).toBe("Torso");
 
-    await expect(routines.editRoutineDay({ dayOfWeek: 3, operation: "remove", exerciseId: ids.squat! })).rejects.toThrow(/al menos un ejercicio/);
-    await expect(routines.editRoutineDay({ dayOfWeek: 1, operation: "add", newExerciseId: ids.row! })).rejects.toThrow(/ya está/);
-    await expect(routines.editRoutineDay({ dayOfWeek: 1, operation: "replace", exerciseId: ids.bench! })).rejects.toThrow();
+    await expect(routines.editRoutineDay(uid, { dayOfWeek: 3, operation: "remove", exerciseId: ids.squat! })).rejects.toThrow(/al menos un ejercicio/);
+    await expect(routines.editRoutineDay(uid, { dayOfWeek: 1, operation: "add", newExerciseId: ids.row! })).rejects.toThrow(/ya está/);
+    await expect(routines.editRoutineDay(uid, { dayOfWeek: 1, operation: "replace", exerciseId: ids.bench! })).rejects.toThrow();
     expect((await activeRow()).cycle_start_date).toBe(ANCHOR);
   });
 
   it("today-only changes build a different plan without changing the routine", async () => {
     const before = (await activeRow()).days;
-    const plan = await training.getTrainingPlan(1, "2026-10-19", [
+    const plan = await training.getTrainingPlan(uid, 1, "2026-10-19", [
       { exerciseId: ids.dbBench!, sets: 5, repMin: 6, repMax: 8 },
       { exerciseId: ids.row!, sets: 3, repMin: 8, repMax: 12 },
     ]);
@@ -166,18 +170,18 @@ describe.skipIf(!TEST_URL)("routine editing (service layer, real database)", () 
     expect(plan?.routineId).toBe(routineId);
     expect((await activeRow()).days).toEqual(before);
 
-    const normal = await training.getTrainingPlan(1, "2026-10-19");
+    const normal = await training.getTrainingPlan(uid, 1, "2026-10-19");
     expect(normal?.todayOnly).toBe(false);
     expect(normal?.items.map((i) => i.exerciseId)).toEqual([ids.row, ids.bench, ids.flies]);
   });
 
   it("the editor read model lists the day and a picker catalog with the athlete's equipment", async () => {
-    const data = await editor.getDayEditorData(1);
+    const data = await editor.getDayEditorData(uid, 1);
     expect(data?.routineId).toBe(routineId);
     expect(data?.exercises.map((e) => e.exerciseId)).toEqual([ids.row, ids.bench, ids.flies]);
     expect(data?.names[ids.bench!]).toBe("Press de banca");
     expect(data?.picker.catalog.length).toBeGreaterThan(50);
     expect(data?.picker.catalog.find((c) => c.id === ids.bench)?.thumbnail).toMatch(/\.jpg$/);
-    expect(await editor.getDayEditorData(2)).toBeNull();
+    expect(await editor.getDayEditorData(uid, 2)).toBeNull();
   });
 });

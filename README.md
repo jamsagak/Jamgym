@@ -6,6 +6,8 @@ A mobile-first, gamified gym companion with an AI coach. Log workouts with forms
 - **Game layer** — XP per muscle-group skill, player level, achievements (PRs, milestones, level-ups, weekly streaks) and weekly missions.
 - **AI coach** — Claude (`claude-opus-5-5`) with tools over the service layer: read the athlete summary, find/create exercises, log workouts, read history, get recommendations, update the profile/coach notes, create routines, undo the last log.
 
+- **Multi-user, invite-only** — sign in with Google (Auth.js v5). The owner (ADMIN_EMAILS) invites friends by email from **Perfil → Invitaciones**; each person has their own profile, workouts, routines, achievements, chat and custom exercises, while the exercise library is shared.
+
 The UI and the coach speak Spanish; code and docs are in English.
 
 ## Architecture
@@ -16,10 +18,15 @@ src/
                achievements, missions, dates. Fully unit-tested.
   db/          Drizzle schema, lazy client singleton, idempotent seed.
   server/      Repositories + application services — the ONLY way to read/write data.
-               exercises/ workouts/ progression/ gamification/ athlete/ routines/ coach/
+               exercises/ workouts/ progression/ gamification/ athlete/ routines/ coach/ users/
+               Every service takes the user id first; pages, server actions, /api/chat and
+               the coach tools get it from the session (server/users/currentUser.ts), never
+               from client input.
                schemas.ts holds the zod input schemas shared by server actions and AI tools.
   ai/          Coach system prompt (static, cached), tools (thin wrappers over services), chat handler.
-  app/         Next.js App Router pages, server actions, /api/chat, /login.
+  app/         Next.js App Router pages, server actions, /api/chat, /api/auth, /login.
+  auth.ts      Auth.js config (Google, password fallback, dev test sign-in); auth.config.ts
+               is the edge-safe part the middleware uses.
   components/  UI (game, training, exercises, coach, profile, charts, nav, toast).
 drizzle/       Generated SQL migrations (committed).
 scripts/       migrate.mjs (plain JS, also used in the container).
@@ -40,10 +47,18 @@ Create `.env.local` (see `.env.example`):
 ```bash
 DATABASE_URL=postgres://jamgym:jamgym@localhost:5433/jamgym
 ANTHROPIC_API_KEY=            # optional, enables the coach
-APP_PASSWORD=                 # empty = auth disabled (local dev)
-AUTH_SECRET=                  # required when APP_PASSWORD is set
-# APP_TIMEZONE=Europe/Madrid  # optional, defines "today"
+# Auth (all optional locally; see "Authentication" below)
+AUTH_SECRET=                  # required whenever Google or APP_PASSWORD is set
+AUTH_GOOGLE_ID=               # Google OAuth client id
+AUTH_GOOGLE_SECRET=           # Google OAuth client secret
+ADMIN_EMAILS=                 # comma-separated Google emails of the admins (you)
+APP_PASSWORD=                 # fallback login as the owner when Google is not configured
+# COACH_DAILY_LIMIT=40        # coach messages per user and day (admins unlimited)
+# APP_TIMEZONE=Europe/Madrid  # optional, defines "today" (also for the coach limit)
 ```
+
+Without any auth variable the app runs as the owner user with no login, and `/login` offers a
+development-only "usuario de prueba" sign-in (any email) to try the app as another person.
 
 Then:
 
@@ -59,6 +74,54 @@ npm run dev                   # http://localhost:3000
 - run `ant auth login` and set `COACH_USE_ANT_PROFILE=true` (local development only).
 
 Without credentials the chat answers with a friendly message and the rest of the app works normally. The deployed server always needs `ANTHROPIC_API_KEY`.
+
+## Authentication and users
+
+| Mode | When | Login |
+| --- | --- | --- |
+| Google | `AUTH_GOOGLE_ID` + `AUTH_GOOGLE_SECRET` set | "Continuar con Google", invite-only. The password form is hidden. |
+| Password fallback | no Google, `APP_PASSWORD` set | The password signs in as the **owner** user, so a deploy without Google can never lock you out. |
+| None | neither (local dev) | No login; requests act as the owner. Dev-only test sign-in on `/login`. |
+
+Sessions are Auth.js JWT cookies (30 days), signed with `AUTH_SECRET`. Access is re-checked on every
+request, so removing an invitation ends that person's access at once (their data is kept).
+
+**Who can sign in with Google:** emails in `ADMIN_EMAILS` (admins), emails invited from
+**Perfil → Invitaciones**, and the owner. Anyone else sees "Tu cuenta no tiene invitación".
+
+**Owner and existing data.** Migration `0006_multi_user` creates one *owner* user and assigns every
+existing row to it (profile, workouts, routines, achievements, chat, exercises you or the coach
+created). The first person in `ADMIN_EMAILS` who signs in with Google *claims* that owner user
+(its email, name and photo are filled in) instead of getting a new, empty account, so you keep all
+your data. The password fallback always signs in as the owner too.
+
+**Data model.** Every per-person table has `user_id` (`athlete_profile` is unique per user, achievement
+codes are unique per user, one active routine per user). `strength_sets` and `cardio_logs` are not
+denormalized: they belong to their workout's user and every query joins `workouts`. The exercise
+library is shared (`owner_user_id` NULL, from the seed); exercises a user or the coach creates are
+owned by that user and visible only to them. Only admins can edit guides of the shared library.
+
+**Coach cost control.** Each non-admin user gets `COACH_DAILY_LIMIT` coach messages per day (default
+40, app time zone) and a friendly message after that. Admins are unlimited and can switch the coach
+off for a person in the invitations list.
+
+**Provider tokens.** Sign-in stores no Google access/refresh tokens. `oauth_tokens` holds per-user
+tokens for extra scopes (groundwork for a Google Health sync with the same OAuth client), encrypted
+with AES-256-GCM using `TOKEN_ENCRYPTION_KEY` (or `AUTH_SECRET` when unset).
+
+### Setting up Google sign-in
+
+1. Google Cloud Console → APIs & Services → Credentials → **Create OAuth client ID** (type *Web application*).
+2. **Authorized redirect URI:** `<APP_URL>/api/auth/callback/google`, e.g. `https://gym.example.com/api/auth/callback/google`
+   (add `http://localhost:3000/api/auth/callback/google` for local testing).
+3. Put the client id/secret in `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` and your Google email in `ADMIN_EMAILS`.
+4. While the OAuth consent screen is in *Testing*, add your friends as test users there too.
+
+### Inviting friends
+
+Sign in as an admin → **Perfil → Invitaciones** → write their Google email → **Invitar**. They open the
+app, press "Continuar con Google" and start with the onboarding questionnaire. The list shows who
+joined; the bot chip turns their coach on/off; the bin removes the invitation (access ends, data stays).
 
 ## Scripts
 
@@ -84,8 +147,16 @@ TEST_DATABASE_URL=postgres://jamgym:jamgym@localhost:5433/jamgym_test npm test
 3. **Environment variables**:
    - `DATABASE_URL` — the internal Postgres URL from step 1
    - `ANTHROPIC_API_KEY` — your Claude API key
-   - `APP_PASSWORD` — the password for the app
-   - `AUTH_SECRET` — a long random string (`openssl rand -hex 32`)
+   - `AUTH_SECRET` — a long random string (`openssl rand -hex 32`); keep the existing one
+   - `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` — the Google OAuth client (see "Setting up Google sign-in")
+   - `ADMIN_EMAILS` — your Google email (comma-separated for several admins)
+   - `AUTH_URL` — the public URL, e.g. `https://gym.example.com` (behind Easypanel's proxy; or set `AUTH_TRUST_HOST=true`)
+   - `APP_PASSWORD` — keep it: it is the fallback login (as the owner) if Google is not configured
+   - `COACH_DAILY_LIMIT` — optional, default 40
+   - `TOKEN_ENCRYPTION_KEY` — optional, encrypts stored OAuth tokens (defaults to `AUTH_SECRET`)
    - `APP_TIMEZONE` — optional, e.g. `Europe/Madrid`
 4. **Domain**: add your domain and point it to container **port 3000** (HTTPS is handled by Easypanel).
-5. Deploy. On every start the container runs the migrations and the idempotent seed, then `node server.js`.
+5. Deploy. On every start the container runs the migrations and the idempotent seed (which also
+   ensures the owner user exists), then `node server.js`. Upgrading from the single-user version:
+   deploy, then sign in with the Google account in `ADMIN_EMAILS` — it takes over the owner user and
+   all existing data. Until Google is configured, `APP_PASSWORD` still signs you in as the owner.

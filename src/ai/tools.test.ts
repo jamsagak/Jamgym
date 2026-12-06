@@ -3,9 +3,11 @@ import { GUIDE_IMAGE_PATH_RE } from "@/domain/exerciseGuide";
 import { COACH_SYSTEM_PROMPT } from "./systemPrompt";
 import { createCoachTools } from "./tools";
 
+const CTX = { userId: "00000000-0000-4000-8000-000000000001", isAdmin: false, unlocked: [] };
+
 describe("coach tools", () => {
   it("expose the onboarding fields in update_athlete_profile (schemas convert to JSON Schema)", () => {
-    const tools = createCoachTools({ unlocked: [] });
+    const tools = createCoachTools(CTX);
     const update = tools.find((t) => t.name === "update_athlete_profile");
     const schema = update && "input_schema" in update ? (update.input_schema as { properties?: object }) : {};
     const props = Object.keys(schema.properties ?? {});
@@ -25,7 +27,7 @@ describe("coach tools", () => {
   });
 
   it("expose guide tools whose image paths are restricted to dataset paths", () => {
-    const tools = createCoachTools({ unlocked: [] });
+    const tools = createCoachTools(CTX);
     const names = tools.map((t) => t.name);
     expect(names).toEqual(expect.arrayContaining(["find_exercise_guide", "get_exercise_guide", "update_exercise_guide"]));
 
@@ -42,7 +44,7 @@ describe("coach tools", () => {
   });
 
   it("append new tools at the end (stable order for prompt caching) and explain the phases", () => {
-    const names = createCoachTools({ unlocked: [] }).map((t) => t.name);
+    const names = createCoachTools(CTX).map((t) => t.name);
     expect(names.slice(-2)).toEqual(["restart_mesocycle", "edit_routine"]);
     expect(COACH_SYSTEM_PROMPT).toContain("Periodization");
     expect(COACH_SYSTEM_PROMPT).toContain("Descarga");
@@ -56,7 +58,7 @@ describe("coach tools", () => {
   });
 
   it("expose edit_routine over the routine service and tell the coach the athlete can edit on Rutina", () => {
-    const tool = createCoachTools({ unlocked: [] }).find((t) => t.name === "edit_routine");
+    const tool = createCoachTools(CTX).find((t) => t.name === "edit_routine");
     const schema = (tool && "input_schema" in tool ? tool.input_schema : {}) as { properties?: Record<string, unknown> };
     expect(Object.keys(schema.properties ?? {})).toEqual(
       expect.arrayContaining(["dayOfWeek", "operation", "exerciseId", "newExerciseId", "position", "sets", "repMin", "repMax", "title"]),

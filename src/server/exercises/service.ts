@@ -12,27 +12,34 @@ import {
 } from "../schemas";
 import { autoGuideImages } from "./autoGuide";
 import { normalizeText, slugify } from "./slug";
+import { exerciseVisibleTo } from "./visibility";
 
 export type CreatedBy = "seed" | "manual" | "ai";
 
-export async function listExercises(opts: { includeArchived?: boolean } = {}): Promise<ExerciseRow[]> {
+/** The global library plus the user's own exercises. */
+export async function listExercises(userId: string, opts: { includeArchived?: boolean } = {}): Promise<ExerciseRow[]> {
   const db = getDb();
   return db
     .select()
     .from(exercises)
-    .where(opts.includeArchived ? undefined : eq(exercises.archived, false))
+    .where(and(exerciseVisibleTo(userId), opts.includeArchived ? undefined : eq(exercises.archived, false)))
     .orderBy(asc(exercises.muscleGroup), asc(exercises.name));
 }
 
-export async function getExercise(id: string): Promise<ExerciseRow | null> {
+/** A global exercise or one of the user's own; null for anyone else's. */
+export async function getExercise(userId: string, id: string): Promise<ExerciseRow | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const db = getDb();
-  const [row] = await db.select().from(exercises).where(eq(exercises.id, id)).limit(1);
+  const [row] = await db
+    .select()
+    .from(exercises)
+    .where(and(eq(exercises.id, id), exerciseVisibleTo(userId)))
+    .limit(1);
   return row ?? null;
 }
 
-export async function requireExercise(id: string): Promise<ExerciseRow> {
-  const exercise = await getExercise(id);
+export async function requireExercise(userId: string, id: string): Promise<ExerciseRow> {
+  const exercise = await getExercise(userId, id);
   if (!exercise) throw new UserFacingError("No encontré ese ejercicio.");
   return exercise;
 }
@@ -41,11 +48,11 @@ export async function requireExercise(id: string): Promise<ExerciseRow> {
  * Accent-insensitive fuzzy search: exact slug match first, then substring,
  * then token overlap. The exercise list is small, so matching runs in memory.
  */
-export async function findExercises(query: string, limit = 5): Promise<ExerciseRow[]> {
+export async function findExercises(userId: string, query: string, limit = 5): Promise<ExerciseRow[]> {
   const q = normalizeText(query);
   if (!q) return [];
   const tokens = q.split(/\s+/).filter((t) => t.length > 1);
-  const scored = (await listExercises())
+  const scored = (await listExercises(userId))
     .map((exercise) => {
       const name = normalizeText(exercise.name);
       let score = 0;
@@ -68,8 +75,12 @@ export interface CreateExerciseResult {
   alreadyExisted: boolean;
 }
 
-/** Creates an exercise. If one with the same slug exists, returns it instead (and un-archives it). */
+/**
+ * Creates an exercise owned by the user. If a visible one (global or own) has the same
+ * slug, returns it instead (un-archiving it when it is the user's own).
+ */
 export async function createExercise(
+  userId: string,
   raw: CreateExerciseInput,
   createdBy: CreatedBy = "manual",
 ): Promise<CreateExerciseResult> {
@@ -78,9 +89,14 @@ export async function createExercise(
   const slug = slugify(input.name);
   if (!slug) throw new UserFacingError("El nombre del ejercicio no es válido.");
 
-  const [existing] = await db.select().from(exercises).where(eq(exercises.slug, slug)).limit(1);
+  const [existing] = await db
+    .select()
+    .from(exercises)
+    .where(and(eq(exercises.slug, slug), exerciseVisibleTo(userId)))
+    .orderBy(asc(exercises.ownerUserId))
+    .limit(1);
   if (existing) {
-    if (existing.archived) {
+    if (existing.archived && existing.ownerUserId === userId) {
       const [restored] = await db
         .update(exercises)
         .set({ archived: false })
@@ -102,6 +118,7 @@ export async function createExercise(
   const [created] = await db
     .insert(exercises)
     .values({
+      ownerUserId: userId,
       name: input.name,
       slug,
       type: input.type,
@@ -137,19 +154,27 @@ export const guideOf = (e: ExerciseRow): ExerciseGuide => ({
   commonMistakes: e.commonMistakes,
 });
 
-export async function getExerciseGuide(exerciseId: string): Promise<ExerciseGuideView> {
-  const exercise = await requireExercise(exerciseId);
+export async function getExerciseGuide(userId: string, exerciseId: string): Promise<ExerciseGuideView> {
+  const exercise = await requireExercise(userId, exerciseId);
   return { exerciseId: exercise.id, name: exercise.name, ...guideOf(exercise) };
 }
 
 /**
  * Sets the how-to guide fields that are present in the input (null clears one).
  * Images always belong to the stored guideRef: changing the ref without new
- * images drops the old ones.
+ * images drops the old ones. Users edit their own exercises; the shared library only
+ * with `canEditGlobal` (admins), since every user sees it.
  */
-export async function updateExerciseGuide(raw: UpdateExerciseGuideInput): Promise<ExerciseGuideView> {
+export async function updateExerciseGuide(
+  userId: string,
+  raw: UpdateExerciseGuideInput,
+  opts: { canEditGlobal?: boolean } = {},
+): Promise<ExerciseGuideView> {
   const input = updateExerciseGuideSchema.parse(raw);
-  const existing = await requireExercise(input.exerciseId);
+  const existing = await requireExercise(userId, input.exerciseId);
+  if (existing.ownerUserId === null && !opts.canEditGlobal) {
+    throw new UserFacingError("Ese ejercicio es de la biblioteca compartida: solo un administrador puede cambiar su guía.");
+  }
 
   const emptyToNull = (list: string[] | null | undefined) => (list === undefined ? undefined : list?.length ? list : null);
   const patch: Partial<ExerciseGuide> = {

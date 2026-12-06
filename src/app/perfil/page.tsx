@@ -1,40 +1,46 @@
-import { Award, ClipboardList, LogOut, Swords } from "lucide-react";
+import { Award, ClipboardList, Swords } from "lucide-react";
 import Link from "next/link";
+import { InvitesPanel } from "@/components/admin/InvitesPanel";
 import { AchievementBadge } from "@/components/game/AchievementBadge";
 import { PlayerCard } from "@/components/game/PlayerCard";
 import { ProgressBar } from "@/components/game/ProgressBar";
+import { AccountCard } from "@/components/profile/AccountCard";
 import { ProfileForm } from "@/components/profile/ProfileForm";
 import type { EquipmentItem, FocusArea, Motivation } from "@/domain/types";
-import { isAuthEnabled } from "@/lib/auth";
+import { coachDailyLimit, isAuthEnabled, isDevLoginEnabled } from "@/lib/auth";
 import { getProfile } from "@/server/athlete/service";
 import { getPlayerLevel, getSkills, listAchievements } from "@/server/gamification/service";
-import { logout } from "../login/actions";
+import { requireUser } from "@/server/users/currentUser";
+import { listInvites } from "@/server/users/service";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Perfil · Jamgym" };
 
 export default async function ProfilePage() {
-  const [profile, player, skills, achievements] = await Promise.all([
-    getProfile(),
-    getPlayerLevel(),
-    getSkills(),
-    listAchievements(),
+  const user = await requireUser();
+  const [profile, player, skills, achievements, invites] = await Promise.all([
+    getProfile(user.id),
+    getPlayerLevel(user.id),
+    getSkills(user.id),
+    listAchievements(user.id),
+    user.isAdmin ? listInvites(user) : Promise.resolve([]),
   ]);
 
   return (
     <main className="flex flex-col gap-5">
-      <header className="flex items-center justify-between">
+      <header>
         <h1 className="text-2xl font-bold">Perfil</h1>
-        {isAuthEnabled() && (
-          <form action={logout}>
-            <button type="submit" className="flex items-center gap-1 text-sm text-zinc-400 hover:text-zinc-200">
-              <LogOut className="size-4" /> Salir
-            </button>
-          </form>
-        )}
       </header>
 
-      <PlayerCard name={profile.name} progress={player} />
+      <AccountCard
+        name={user.name || profile.name || null}
+        email={user.email}
+        image={user.image}
+        isAdmin={user.isAdmin}
+        canSignOut={isAuthEnabled() || isDevLoginEnabled()}
+      />
+
+      <PlayerCard name={profile.name || user.name || ""} progress={player} />
 
       <section>
         <h2 className="section-title">
@@ -93,6 +99,18 @@ export default async function ProfilePage() {
           injuries: profile.injuries,
         }}
       />
+
+      {user.isAdmin && (
+        <InvitesPanel
+          coachDailyLimit={coachDailyLimit()}
+          invites={invites.map((i) => ({
+            id: i.id,
+            email: i.email,
+            acceptedAt: i.acceptedAt?.toISOString() ?? null,
+            user: i.user && { id: i.user.id, name: i.user.name, coachDisabled: i.user.coachDisabled },
+          }))}
+        />
+      )}
 
       <Link href="/onboarding" className="btn-secondary">
         <ClipboardList className="size-4" /> Repetir cuestionario
