@@ -2,11 +2,12 @@
  * Read queries over workouts, sets and cardio logs. Every function takes the
  * executor so it can run inside a transaction.
  */
-import { and, asc, between, count, countDistinct, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, between, count, countDistinct, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { DbExecutor } from "@/db/client";
 import { cardioLogs, exercises, strengthSets, workouts } from "@/db/schema";
 import type { PreviousBests } from "@/domain/achievements";
 import { epley1RM } from "@/domain/oneRepMax";
+import { CYCLE_WEEKS, DELOAD_WEEK_INDEX } from "@/domain/periodization";
 import type { CardioSession, StrengthSession } from "@/domain/progression";
 import type { XpCardioEntry, XpStrengthEntry } from "@/domain/xp";
 
@@ -21,6 +22,21 @@ export interface CardioSessionDetail extends CardioSession {
   distanceKm: number | null;
 }
 
+export interface SessionQueryOptions {
+  /**
+   * Anchor (Monday) of the active mesocycle: sessions done during its planned deload
+   * weeks are skipped, so the lighter deload work is never read as a stall/regression.
+   * Mirrors `isDeloadDate` in domain/periodization.ts.
+   */
+  skipDeloadWeeksOf?: string | null;
+}
+
+function outsideDeloadWeeks(anchor: string | null | undefined): SQL | undefined {
+  if (!anchor) return undefined;
+  const days = sql`(${workouts.performedOn} - ${anchor}::date)`;
+  return sql`not (${days} >= 0 and (${days} / 7) % ${sql.raw(String(CYCLE_WEEKS))} = ${sql.raw(String(DELOAD_WEEK_INDEX))})`;
+}
+
 /**
  * Strength sessions for one exercise, newest first, limited by number of sessions.
  * A session is a calendar day: several logs of the same exercise on the same date
@@ -31,12 +47,13 @@ export async function getStrengthSessions(
   db: DbExecutor,
   exerciseId: string,
   limit: number,
+  options: SessionQueryOptions = {},
 ): Promise<StrengthSessionDetail[]> {
   const days = await db
     .selectDistinct({ performedOn: workouts.performedOn })
     .from(workouts)
     .innerJoin(strengthSets, eq(strengthSets.workoutId, workouts.id))
-    .where(eq(strengthSets.exerciseId, exerciseId))
+    .where(and(eq(strengthSets.exerciseId, exerciseId), outsideDeloadWeeks(options.skipDeloadWeeksOf)))
     .orderBy(desc(workouts.performedOn))
     .limit(limit);
   if (days.length === 0) return [];
@@ -78,6 +95,7 @@ export async function getCardioSessions(
   db: DbExecutor,
   exerciseId: string,
   limit: number,
+  options: SessionQueryOptions = {},
 ): Promise<CardioSessionDetail[]> {
   const rows = await db
     .select({
@@ -91,7 +109,7 @@ export async function getCardioSessions(
     })
     .from(cardioLogs)
     .innerJoin(workouts, eq(workouts.id, cardioLogs.workoutId))
-    .where(eq(cardioLogs.exerciseId, exerciseId))
+    .where(and(eq(cardioLogs.exerciseId, exerciseId), outsideDeloadWeeks(options.skipDeloadWeeksOf)))
     .orderBy(desc(workouts.performedOn), desc(workouts.createdAt), desc(cardioLogs.id))
     .limit(limit);
   return rows;

@@ -9,6 +9,7 @@ import { achievements, cardioLogs, exercises, strengthSets, workouts, type Worko
 import { isPersonalRecordCode } from "@/domain/achievements";
 import { addDays, DAY_NAMES_ES, isoDayOfWeek } from "@/domain/dates";
 import { normalizeEquipment } from "@/domain/equipment";
+import { mesocyclePhase, phaseTarget, type PhaseTarget } from "@/domain/periodization";
 import { GUIDE_IMAGE_PATH_RE } from "@/domain/exerciseGuide";
 import {
   buildWarmUp,
@@ -24,7 +25,7 @@ import { ensureProfileRow } from "../athlete/repository";
 import { today } from "../clock";
 import { UserFacingError } from "../errors";
 import { getTrainingStreak } from "../gamification/service";
-import { getRecommendation } from "../progression/service";
+import { getRecommendation, type CycleContext } from "../progression/service";
 import { getActiveRoutine } from "../routines/service";
 import { finishSessionSchema, type FinishSessionInput } from "../schemas";
 import { getExerciseIdsLoggedOn } from "../workouts/repository";
@@ -63,6 +64,8 @@ export interface TrainingPlan {
   /** False when training another routine day today ("Entrenar este día"). */
   isToday: boolean;
   goal: Goal;
+  /** This week's mesocycle effort target (deload weeks explain why it is lighter). */
+  phase: PhaseTarget;
   items: TrainingItem[];
   warmUp: WarmUp;
   estimatedMinutes: number;
@@ -87,13 +90,14 @@ export async function getTrainingPlan(dayOfWeek: number, date: string = today())
   ]);
   const byId = new Map(rows.map((r) => [r.id, r]));
   const loggedToday = new Set(logged);
+  const cycle: CycleContext = { anchorDate: routine.cycleAnchor, experience: profile.experience };
 
   const items = await Promise.all(
     day.exercises
       .filter((e) => byId.has(e.exerciseId))
       .map(async (e): Promise<TrainingItem> => {
         const row = byId.get(e.exerciseId)!;
-        const rec = await getRecommendation(e.exerciseId, { sets: e.sets, repMin: e.repMin, repMax: e.repMax });
+        const rec = await getRecommendation(e.exerciseId, { sets: e.sets, repMin: e.repMin, repMax: e.repMax }, { date, cycle });
         const compound = isCompoundExercise(row);
         return {
           exerciseId: row.id,
@@ -162,6 +166,7 @@ export async function getTrainingPlan(dayOfWeek: number, date: string = today())
     routineName: routine.name,
     isToday: isoDayOfWeek(date) === dayOfWeek,
     goal: profile.goal,
+    phase: phaseTarget(mesocyclePhase({ anchorDate: routine.cycleAnchor, date, experience: profile.experience })),
     items,
     warmUp,
     estimatedMinutes,

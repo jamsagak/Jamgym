@@ -17,7 +17,7 @@ import {
 } from "@/server/exercises/service";
 import type { UnlockedAchievement } from "@/server/gamification/service";
 import { getRecommendation } from "@/server/progression/service";
-import { createRoutine, getActiveRoutine } from "@/server/routines/service";
+import { createRoutine, getActiveRoutine, restartCycle } from "@/server/routines/service";
 import {
   createExerciseSchema,
   createRoutineSchema,
@@ -66,7 +66,7 @@ export function createCoachTools(ctx: CoachTurnContext) {
     betaZodTool({
       name: "get_athlete_summary",
       description:
-        "Get the athlete's profile (incl. onboarding answers: age data, sex, height, body fat, target weight, activity level, motivations, focusAreas, trainingDays, sessionMinutes, equipment list + derived equipmentAccess, injuries), coach_notes, computed training guidelines (calories, protein/fat/carb macros, water, split, sets, rep ranges, rest between sets, cardio, weightGoal timeline, weightRecommendation (healthy weight range, body-fat range, first milestone), safety flags, missing fields), skill levels, recent personal records, this week's missions, active routine, the current training streak (consecutive scheduled routine days completed), the last session (exercises, sets, volume, XP, achievements, the athlete's note) and today's date. Call this at the start of every conversation and whenever you need fresh context.",
+        "Get the athlete's profile (incl. onboarding answers: age data, sex, height, body fat, target weight, activity level, motivations, focusAreas, trainingDays, sessionMinutes, equipment list + derived equipmentAccess, injuries), coach_notes, computed training guidelines (calories, protein/fat/carb macros, water, split, sets, rep ranges, rest between sets, cardio, weightGoal timeline, weightRecommendation (healthy weight range, body-fat range, first milestone), safety flags, missing fields), skill levels, recent personal records, this week's missions, active routine, the current training streak (consecutive scheduled routine days completed), the last session (exercises, sets, volume, XP, achievements, the athlete's note), the current mesocycle week (phase Inicio/Carga/Pico/Descarga or Adaptación, cycle, weekInCycle, target rpeRange/rirRange, effort, explanation, nextPhaseDate, nextPhaseLabel) and today's date. Call this at the start of every conversation and whenever you need fresh context.",
       inputSchema: z.object({}),
       run: () => respond(() => getAthleteSummary()),
     }),
@@ -141,7 +141,7 @@ export function createCoachTools(ctx: CoachTurnContext) {
     betaZodTool({
       name: "get_recommendation",
       description:
-        "Progression engine output for the next session of an exercise (weightKg, targetReps, sets, reasonCode, reason; or cardio duration/speed/incline). Call this before recommending ANY number: never invent weights, reps or cardio values.",
+        "Progression engine output for the next session of an exercise (weightKg, targetReps, sets, reasonCode, reason; or cardio duration/speed/incline), with this week's mesocycle phase already applied (phase: label, rpeRange, effort, deload, note). Call this before recommending ANY number: never invent weights, reps or cardio values.",
       inputSchema: z.object({ exerciseId: z.uuid() }),
       run: ({ exerciseId }) => respond(() => getRecommendation(exerciseId)),
     }),
@@ -171,6 +171,13 @@ export function createCoachTools(ctx: CoachTurnContext) {
         "Undo the most recent log and the achievements it unlocked: a whole workout logged in one go, or only the last exercise appended to a guided training session (the rest of that session stays). Call only when the athlete says the last log was wrong or asks to undo it.",
       inputSchema: z.object({}),
       run: () => respond(async () => ({ deleted: await deleteLastWorkout() })),
+    }),
+    betaZodTool({
+      name: "restart_mesocycle",
+      description:
+        "Restart the active routine's 4-week cycle: the current week (from its Monday) becomes week 1 'Inicio'. Call only when the athlete asks for it or agrees (e.g. after a long break, illness or a trip). Returns the new current phase and the 4-week plan.",
+      inputSchema: z.object({}),
+      run: () => respond(() => restartCycle()),
     }),
   ];
 }

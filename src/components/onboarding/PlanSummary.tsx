@@ -1,5 +1,7 @@
-import { AlertTriangle, BookOpen, Clock, Droplets, Dumbbell, Flame, HeartPulse, ShieldCheck, Timer, TrendingDown } from "lucide-react";
+import { AlertTriangle, BookOpen, Clock, Droplets, Dumbbell, Flame, HeartPulse, Repeat, ShieldCheck, Timer, TrendingDown } from "lucide-react";
+import { PHASE_STYLES } from "@/components/cycle/phaseStyles";
 import { BMI_BANDS, type BmiBand, type TrainingGuidelines } from "@/domain/bodyMetrics";
+import { formatRange, mesocyclePlan } from "@/domain/periodization";
 import type { WeightGoalTimeline } from "@/domain/plan";
 import {
   ACTIVITY_LABELS,
@@ -147,6 +149,23 @@ export function PlanSummary({ guidelines: g, profile }: { guidelines: TrainingGu
         <p className="text-sm text-slate-400">{g.reps.explanation}</p>
         <p className="text-sm text-slate-400">
           Descanso entre series: {minutes(g.rest.min)}–{minutes(g.rest.max)} min. {g.rest.explanation}
+        </p>
+      </Card>
+
+      <Card title="Tu ciclo de 4 semanas" icon={<Repeat className="size-4 text-lime-300" />}>
+        <ol className="grid grid-cols-4 gap-1.5 text-center">
+          {mesocyclePlan(profile.experience).map((w) => (
+            <li key={w.weekInCycle} className="flex flex-col items-center gap-1 rounded-xl bg-[#0c1528] px-1 py-2.5">
+              <span className={`h-1.5 w-8 rounded-full ${PHASE_STYLES[w.phase].bar}`} aria-hidden />
+              <span className="text-[11px] text-slate-400">Semana {w.weekInCycle}</span>
+              <span className="text-sm font-semibold text-white">{w.label}</span>
+              <span className="text-[11px] text-slate-400">RPE {formatRange(w.rpeRange)}</span>
+            </li>
+          ))}
+        </ol>
+        <p className="mt-2 text-sm text-slate-400">
+          Tres semanas subiendo el esfuerzo y una de descarga (menos series y algo menos de peso) para recuperarte. Luego el ciclo se
+          repite con pesos de partida más altos.
         </p>
       </Card>
 

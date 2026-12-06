@@ -41,6 +41,14 @@ describe("coach tools", () => {
     }
   });
 
+  it("expose the mesocycle restart tool last (stable order for prompt caching) and explain the phases", () => {
+    const names = createCoachTools({ unlocked: [] }).map((t) => t.name);
+    expect(names.at(-1)).toBe("restart_mesocycle");
+    expect(COACH_SYSTEM_PROMPT).toContain("Periodization");
+    expect(COACH_SYSTEM_PROMPT).toContain("Descarga");
+    expect(COACH_SYSTEM_PROMPT).toContain("Never push a beginner to failure");
+  });
+
   it("the system prompt covers Markdown formatting and exercise guides", () => {
     expect(COACH_SYSTEM_PROMPT).toContain("Markdown");
     expect(COACH_SYSTEM_PROMPT).toContain("find_exercise_guide");

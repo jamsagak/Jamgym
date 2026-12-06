@@ -1,6 +1,7 @@
 import { CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, Coffee, MessageCircle } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { CycleCard } from "@/components/cycle/CycleCard";
 import { ExerciseThumb } from "@/components/exercises/ExerciseThumb";
 import { RecommendationSummary } from "@/components/training/RecommendationCard";
 import { StartTrainingButton, TrainThisDayButton } from "@/components/training/TrainingEntry";
@@ -99,6 +100,8 @@ export default async function RoutinePage({ searchParams }: { searchParams: Prom
         <h1 className="mt-2 text-2xl font-bold">Mi rutina</h1>
         <p className="text-sm text-zinc-400">{week.routineName}</p>
       </header>
+
+      <CycleCard cycle={week.cycle} />
 
       <section className="card flex flex-col gap-3">
         <div className="flex items-center justify-between">

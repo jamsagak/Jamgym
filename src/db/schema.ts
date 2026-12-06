@@ -183,6 +183,8 @@ export const routines = pgTable(
     name: text("name").notNull(),
     active: boolean("active").notNull().default(false),
     days: jsonb("days").$type<RoutineDay[]>().notNull().default(sql`'[]'::jsonb`),
+    /** Monday the current 4-week mesocycle started (set when the cycle is restarted). NULL = derive from created_at. */
+    cycleStartDate: date("cycle_start_date", { mode: "string" }),
     createdAt: createdAt(),
   },
   // At most one active routine.

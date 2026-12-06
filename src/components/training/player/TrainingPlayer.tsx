@@ -291,6 +291,7 @@ export function TrainingPlayer({ plan }: { plan: TrainingPlan }) {
   } else {
     const shared = {
       item,
+      phase: plan.phase,
       progress,
       position: session.index + 1,
       total,

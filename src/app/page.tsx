@@ -1,6 +1,7 @@
 import { CalendarDays, CheckCircle2, ChevronRight, Flame, MessageCircle, Sparkles, Trophy } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { PhaseChip } from "@/components/cycle/PhaseChip";
 import { AchievementBadge } from "@/components/game/AchievementBadge";
 import { MissionList } from "@/components/game/MissionList";
 import { ExerciseThumb } from "@/components/exercises/ExerciseThumb";
@@ -11,7 +12,7 @@ import { DAY_NAMES_ES, isoDayOfWeek } from "@/domain/dates";
 import { getProfile } from "@/server/athlete/service";
 import { today } from "@/server/clock";
 import { getPlayerLevel, getTrainingStreak, getWeeklyMissions, listAchievements } from "@/server/gamification/service";
-import { getActiveRoutine, getTodayPlan } from "@/server/routines/service";
+import { getActiveRoutine, getCycleStatus, getTodayPlan } from "@/server/routines/service";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +22,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   if (!profile.onboardingCompletedAt) redirect("/onboarding");
 
   const date = today();
-  const [{ rutina }, player, weekly, plan, achievements, routine, streak] = await Promise.all([
+  const [{ rutina }, player, weekly, plan, achievements, routine, streak, cycle] = await Promise.all([
     searchParams,
     getPlayerLevel(),
     getWeeklyMissions(date),
@@ -29,7 +30,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     listAchievements(4),
     getActiveRoutine(),
     getTrainingStreak(date),
+    getCycleStatus(date),
   ]);
+  const phase = cycle?.current ?? null;
 
   // Rest day with an active routine: point to the next training day (wrapping to next week).
   const todayDow = isoDayOfWeek(date);
@@ -91,9 +94,13 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </div>
         {plan ? (
           <div className="card flex flex-col gap-1">
-            <p className="text-sm text-zinc-400">
-              {plan.routineName} · <span className="text-zinc-200">{plan.title}</span>
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+              <p className="text-sm text-zinc-400">
+                {plan.routineName} · <span className="text-zinc-200">{plan.title}</span>
+              </p>
+              <PhaseChip phase={plan.phase} />
+            </div>
+            {plan.phase.phase === "deload" && <p className="text-xs text-violet-200/90">{plan.phase.explanation}</p>}
             <div className="mt-2">
               <StartTrainingButton date={date} dayOfWeek={todayDow} />
             </div>
@@ -122,6 +129,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           </div>
         ) : nextDay ? (
           <div className="card flex flex-col gap-3">
+            {phase && <PhaseChip phase={phase} className="self-start" />}
             <StartTrainingButton date={date} dayOfWeek={null} compact />
             <p className="text-sm text-zinc-300">
               Hoy toca descanso: tus músculos crecen mientras te recuperas. Próximo entrenamiento:{" "}

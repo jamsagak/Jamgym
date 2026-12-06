@@ -8,6 +8,7 @@ import {
   Dumbbell,
   Flame,
   Footprints,
+  Gauge,
   Medal,
   Pause,
   Play,
@@ -21,6 +22,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { ExerciseThumb } from "@/components/exercises/ExerciseThumb";
+import type { PhaseTarget } from "@/domain/periodization";
 import { MUSCLE_GROUP_LABELS } from "@/domain/types";
 import type { SessionSummary, TrainingItem, TrainingPlan } from "@/server/training/service";
 import { useNow } from "./hooks";
@@ -40,6 +42,21 @@ function Title({ eyebrow, title, subtitle }: { eyebrow?: string; title: string; 
       {eyebrow && <p className="text-sm font-semibold tracking-wide text-lime-300 uppercase">{eyebrow}</p>}
       <h1 className="mt-1 text-[1.7rem] leading-tight font-bold tracking-tight">{title}</h1>
       {subtitle && <p className="mt-1.5 text-base text-slate-400">{subtitle}</p>}
+    </div>
+  );
+}
+
+/** This week's effort target; in deload weeks, also why the session is lighter. */
+function PhaseNote({ phase, compact = false }: { phase: PhaseTarget; compact?: boolean }) {
+  const tone = phase.deload ? "border-violet-400/40 bg-violet-400/10 text-violet-100" : "border-[#1f3157] bg-[#111c33] text-slate-200";
+  return (
+    <div className={`flex items-start gap-2.5 rounded-2xl border px-4 ${compact ? "py-2.5" : "py-3"} text-sm ${tone}`}>
+      <Gauge className={`mt-0.5 size-4 shrink-0 ${phase.deload ? "text-violet-300" : "text-lime-300"}`} aria-hidden />
+      <div className="flex flex-col gap-0.5">
+        {!compact && <p className="text-xs font-semibold tracking-wide text-slate-400 uppercase">{phase.title}</p>}
+        <p className="font-medium">{phase.effort}</p>
+        {!compact && phase.note && <p className="text-slate-300">{phase.note}</p>}
+      </div>
     </div>
   );
 }
@@ -73,6 +90,8 @@ export function PreviewScreen({
           <Stat icon={<Dumbbell className="size-4" />} label="Ejercicios" value={String(plan.items.length)} />
           <Stat icon={<Flame className="size-4" />} label="Racha" value={String(plan.streak)} />
         </div>
+
+        <PhaseNote phase={plan.phase} />
 
         {other && (
           <div className="flex flex-col gap-3 rounded-2xl border border-amber-400/40 bg-amber-400/10 p-4 text-sm">
@@ -271,6 +290,7 @@ function DoneSets({ progress }: { progress: ExerciseProgress }) {
 
 export function StrengthScreen({
   item,
+  phase,
   progress,
   position,
   total,
@@ -284,6 +304,7 @@ export function StrengthScreen({
   onNext,
   onRedo,
 }: ExerciseHeaderProps & {
+  phase: PhaseTarget;
   progress: ExerciseProgress;
   canGoBack: boolean;
   onDraft: (patch: Partial<ExerciseProgress["draft"]>) => void;
@@ -347,6 +368,7 @@ export function StrengthScreen({
         ) : (
           <p className="-mt-2 text-sm text-slate-400">{s.reason}</p>
         )}
+        <PhaseNote phase={phase} compact />
         <Stepper
           label={s.bodyweight ? "Lastre (kg)" : "Peso (kg)"}
           value={draft.weightKg}
@@ -379,6 +401,7 @@ export function StrengthScreen({
 
 export function CardioScreen({
   item,
+  phase,
   progress,
   position,
   total,
@@ -389,6 +412,7 @@ export function CardioScreen({
   onNext,
   onRedo,
 }: ExerciseHeaderProps & {
+  phase: PhaseTarget;
   progress: ExerciseProgress;
   canGoBack: boolean;
   onDone: (entry: CardioEntry) => void;
@@ -472,6 +496,7 @@ export function CardioScreen({
         <Stepper label="Inclinación (%)" value={entry.inclinePct} step={1} max={40} unit="%" onChange={(inclinePct) => set({ inclinePct })} />
         <EffortChips value={entry.rpe} onChange={(rpe) => set({ rpe })} />
         <p className="text-xs text-slate-500">{c.reason}</p>
+        {phase.deload && <PhaseNote phase={phase} compact />}
       </div>
       <BottomBar>
         <PrimaryButton onClick={() => onDone(entry)} disabled={!(entry.durationMin > 0)}>

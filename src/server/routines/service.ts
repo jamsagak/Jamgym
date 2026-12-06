@@ -3,10 +3,19 @@ import { getDb } from "@/db/client";
 import { exercises, routines, type RoutineDay } from "@/db/schema";
 import { addDays, DAY_NAMES_ES, isoDayOfWeek, isoWeekRange } from "@/domain/dates";
 import { GUIDE_IMAGE_PATH_RE } from "@/domain/exerciseGuide";
+import {
+  mesocycleAnchor,
+  mesocyclePhase,
+  mesocyclePlan,
+  restartedCycleAnchor,
+  type MesocyclePhase,
+  type MesocycleWeek,
+} from "@/domain/periodization";
 import { weekDayStatus, type WeekDayStatus } from "@/domain/routineWeek";
 import { today } from "../clock";
 import { UserFacingError } from "../errors";
-import { getRecommendation, type Recommendation } from "../progression/service";
+import { ensureProfileRow } from "../athlete/repository";
+import { getRecommendation, type CycleContext, type Recommendation } from "../progression/service";
 import { createRoutineSchema, type CreateRoutineInput } from "../schemas";
 import { getExerciseIdsLoggedOn } from "../workouts/repository";
 import { getActiveRoutineRow } from "./repository";
@@ -16,6 +25,8 @@ export interface RoutineView {
   name: string;
   /** Calendar date the routine was created (app time zone). */
   startedOn: string;
+  /** Monday the current run of 4-week mesocycles is counted from. */
+  cycleAnchor: string;
   days: (Omit<RoutineDay, "exercises"> & {
     dayName: string;
     exercises: (RoutineDay["exercises"][number] & { exerciseName: string })[];
@@ -47,11 +58,13 @@ async function toView({
   id,
   name,
   days,
+  cycleStartDate,
   createdAt,
 }: {
   id: string;
   name: string;
   days: RoutineDay[];
+  cycleStartDate: string | null;
   createdAt: Date;
 }): Promise<RoutineView> {
   const db = getDb();
@@ -64,6 +77,7 @@ async function toView({
     id,
     name,
     startedOn: today(createdAt),
+    cycleAnchor: mesocycleAnchor({ cycleStartDate, routineStartedOn: today(createdAt) }),
     days: days.map((d) => ({
       ...d,
       dayName: DAY_NAMES_ES[d.dayOfWeek] ?? "",
@@ -75,6 +89,46 @@ async function toView({
 export async function getActiveRoutine(): Promise<RoutineView | null> {
   const row = await getActiveRoutineRow(getDb());
   return row ? toView(row) : null;
+}
+
+// ---------------------------------------------------------------------------
+// Mesocycle (planned 4-week periodization)
+// ---------------------------------------------------------------------------
+
+export interface CycleStatus {
+  /** Phase of the week that contains the requested date. */
+  current: MesocyclePhase;
+  /** The four weeks of a cycle for the athlete's experience (for the plan sheet). */
+  weeks: MesocycleWeek[];
+}
+
+function cycleStatus(anchorDate: string, experience: CycleContext["experience"], date: string): CycleStatus {
+  return { current: mesocyclePhase({ anchorDate, date, experience }), weeks: mesocyclePlan(experience) };
+}
+
+/** Current mesocycle phase of the active routine, or null without one. */
+export async function getCycleStatus(date: string = today()): Promise<CycleStatus | null> {
+  const db = getDb();
+  const [routine, profile] = await Promise.all([getActiveRoutineRow(db), ensureProfileRow(db)]);
+  if (!routine) return null;
+  const anchor = mesocycleAnchor({ cycleStartDate: routine.cycleStartDate, routineStartedOn: today(routine.createdAt) });
+  return cycleStatus(anchor, profile.experience, date);
+}
+
+/** Restarts the 4-week cycle of the active routine: this week (Monday) becomes week 1 "Inicio". */
+export async function restartCycle(date: string = today()): Promise<CycleStatus> {
+  const db = getDb();
+  const routine = await getActiveRoutineRow(db);
+  if (!routine) throw new UserFacingError("No hay una rutina activa: crea una antes de reiniciar el ciclo.");
+  const anchor = restartedCycleAnchor(date);
+  await db.update(routines).set({ cycleStartDate: anchor }).where(eq(routines.id, routine.id));
+  const profile = await ensureProfileRow(db);
+  return cycleStatus(anchor, profile.experience, date);
+}
+
+async function cycleContextFor(routine: RoutineView): Promise<CycleContext> {
+  const profile = await ensureProfileRow(getDb());
+  return { anchorDate: routine.cycleAnchor, experience: profile.experience };
 }
 
 export interface TodayPlanItem {
@@ -94,6 +148,8 @@ export interface TodayPlan {
   date: string;
   dayName: string;
   title: string;
+  /** This week's mesocycle phase. */
+  phase: MesocyclePhase;
   items: TodayPlanItem[];
 }
 
@@ -118,9 +174,10 @@ export async function getTodayPlan(date: string = today()): Promise<TodayPlan | 
   if (!routine) return null;
   const day = routine.days.find((d) => d.dayOfWeek === isoDayOfWeek(date));
   if (!day) return null;
-  const [loggedIds, thumbnails] = await Promise.all([
+  const [loggedIds, thumbnails, cycle] = await Promise.all([
     getExerciseIdsLoggedOn(getDb(), date),
     thumbnailsFor(day.exercises.map((e) => e.exerciseId)),
+    cycleContextFor(routine),
   ]);
   const logged = new Set(loggedIds);
   const items = await Promise.all(
@@ -132,10 +189,11 @@ export async function getTodayPlan(date: string = today()): Promise<TodayPlan | 
       repMin: e.repMin,
       repMax: e.repMax,
       doneToday: logged.has(e.exerciseId),
-      recommendation: await getRecommendation(e.exerciseId, { sets: e.sets, repMin: e.repMin, repMax: e.repMax }),
+      recommendation: await getRecommendation(e.exerciseId, { sets: e.sets, repMin: e.repMin, repMax: e.repMax }, { date, cycle }),
     })),
   );
-  return { routineName: routine.name, date, dayName: day.dayName, title: day.title, items };
+  const phase = mesocyclePhase({ anchorDate: routine.cycleAnchor, date, experience: cycle.experience });
+  return { routineName: routine.name, date, dayName: day.dayName, title: day.title, phase, items };
 }
 
 export interface WeekPlanDay {
@@ -153,6 +211,8 @@ export interface WeekPlan {
   routineName: string;
   weekStart: string;
   weekEnd: string;
+  /** Mesocycle phase of the displayed week, plus the 4-week plan. */
+  cycle: CycleStatus;
   days: WeekPlanDay[];
 }
 
@@ -166,7 +226,12 @@ export async function getWeekPlan(date: string = today(), weekOf: string = date)
   if (!routine) return null;
   const db = getDb();
   const { start, end } = isoWeekRange(weekOf);
-  const thumbnails = await thumbnailsFor(routine.days.flatMap((d) => d.exercises.map((e) => e.exerciseId)));
+  const [thumbnails, cycle] = await Promise.all([
+    thumbnailsFor(routine.days.flatMap((d) => d.exercises.map((e) => e.exerciseId))),
+    cycleContextFor(routine),
+  ]);
+  // The displayed week's phase drives the prescriptions (e.g. next week's deload).
+  const phaseDate = start <= date && date <= end ? date : start;
 
   // One recommendation per distinct exercise + range, shared by every day that uses it.
   const recommendations = new Map<string, Promise<Recommendation>>();
@@ -174,7 +239,7 @@ export async function getWeekPlan(date: string = today(), weekOf: string = date)
     const key = `${e.exerciseId}:${e.sets}:${e.repMin}:${e.repMax}`;
     let rec = recommendations.get(key);
     if (!rec) {
-      rec = getRecommendation(e.exerciseId, { sets: e.sets, repMin: e.repMin, repMax: e.repMax });
+      rec = getRecommendation(e.exerciseId, { sets: e.sets, repMin: e.repMin, repMax: e.repMax }, { date: phaseDate, cycle });
       recommendations.set(key, rec);
     }
     return rec;
@@ -216,5 +281,11 @@ export async function getWeekPlan(date: string = today(), weekOf: string = date)
       };
     }),
   );
-  return { routineName: routine.name, weekStart: start, weekEnd: end, days };
+  return {
+    routineName: routine.name,
+    weekStart: start,
+    weekEnd: end,
+    cycle: cycleStatus(routine.cycleAnchor, cycle.experience, phaseDate),
+    days,
+  };
 }

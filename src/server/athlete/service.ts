@@ -3,13 +3,14 @@ import { getDb } from "@/db/client";
 import { athleteProfile, type AthleteProfileRow } from "@/db/schema";
 import { buildTrainingGuidelines, type TrainingGuidelines } from "@/domain/bodyMetrics";
 import { DAY_NAMES_ES, isoDayOfWeek } from "@/domain/dates";
+import { effortText, type MesocyclePhase } from "@/domain/periodization";
 import { equipmentAccessFromItems, normalizeEquipment, normalizeFocusAreas } from "@/domain/equipment";
 import type { EquipmentAccess, EquipmentItem, FocusArea, Motivation } from "@/domain/types";
 import type { Mission } from "@/domain/missions";
 import { today } from "../clock";
 import { UserFacingError } from "../errors";
 import { getPlayerLevel, getSkills, getTrainingStreak, getWeeklyMissions, listRecentRecords } from "../gamification/service";
-import { getActiveRoutine, type RoutineView } from "../routines/service";
+import { getActiveRoutine, getCycleStatus, type RoutineView } from "../routines/service";
 import { updateProfileSchema, type UpdateProfileInput } from "../schemas";
 import { getLastSessionDigest, type WorkoutDigest } from "../training/service";
 import { countWorkouts, getLastWorkoutDate } from "../workouts/repository";
@@ -167,13 +168,15 @@ export interface AthleteSummary {
   recentRecords: { title: string; unlockedAt: string }[];
   weeklyMissions: { weekKey: string; missions: Mission[] };
   activeRoutine: RoutineView | null;
+  /** Current week of the active routine's 4-week mesocycle and when the next phase starts. Null without a routine. */
+  mesocycle: (MesocyclePhase & { effort: string }) | null;
 }
 
 /** Everything the coach (and the home screen) needs to know about the athlete right now. */
 export async function getAthleteSummary(): Promise<AthleteSummary> {
   const db = getDb();
   const date = today();
-  const [profile, player, skills, totalWorkouts, lastWorkoutDate, records, weeklyMissions, activeRoutine, streak, lastSession] =
+  const [profile, player, skills, totalWorkouts, lastWorkoutDate, records, weeklyMissions, activeRoutine, streak, lastSession, cycle] =
     await Promise.all([
       ensureProfileRow(db),
       getPlayerLevel(db),
@@ -185,6 +188,7 @@ export async function getAthleteSummary(): Promise<AthleteSummary> {
       getActiveRoutine(),
       getTrainingStreak(date, db),
       getLastSessionDigest(db),
+      getCycleStatus(date),
     ]);
   return {
     today: date,
@@ -222,5 +226,6 @@ export async function getAthleteSummary(): Promise<AthleteSummary> {
     recentRecords: records.map((r) => ({ title: r.title, unlockedAt: r.unlockedAt.toISOString().slice(0, 10) })),
     weeklyMissions,
     activeRoutine,
+    mesocycle: cycle ? { ...cycle.current, effort: effortText(cycle.current) } : null,
   };
 }
