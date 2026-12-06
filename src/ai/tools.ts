@@ -5,12 +5,26 @@
 import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { getAthleteSummary, updateProfile } from "@/server/athlete/service";
+import { hasGuideContent } from "@/domain/exerciseGuide";
 import { toUserMessage } from "@/server/errors";
-import { createExercise, findExercises, listExercises } from "@/server/exercises/service";
+import { findExerciseGuides } from "@/server/exercises/guideCatalog";
+import {
+  createExercise,
+  findExercises,
+  getExerciseGuide,
+  listExercises,
+  updateExerciseGuide,
+} from "@/server/exercises/service";
 import type { UnlockedAchievement } from "@/server/gamification/service";
 import { getRecommendation } from "@/server/progression/service";
 import { createRoutine, getActiveRoutine } from "@/server/routines/service";
-import { createExerciseSchema, createRoutineSchema, logWorkoutSchema, updateProfileSchema } from "@/server/schemas";
+import {
+  createExerciseSchema,
+  createRoutineSchema,
+  logWorkoutSchema,
+  updateExerciseGuideSchema,
+  updateProfileSchema,
+} from "@/server/schemas";
 import { deleteLastWorkout, getExerciseHistory, logWorkout } from "@/server/workouts/service";
 
 /** Collects side effects of a coach turn that the UI needs (e.g. achievement badges). */
@@ -26,13 +40,24 @@ async function respond(fn: () => Promise<unknown>): Promise<string> {
   }
 }
 
-const exerciseView = (e: { id: string; name: string; type: string; muscleGroup: string; equipment: string; repMin: number; repMax: number }) => ({
+const exerciseView = (e: {
+  id: string;
+  name: string;
+  type: string;
+  muscleGroup: string;
+  equipment: string;
+  repMin: number;
+  repMax: number;
+  guideImages: string[] | null;
+  instructions: string[] | null;
+}) => ({
   id: e.id,
   name: e.name,
   type: e.type,
   muscleGroup: e.muscleGroup,
   equipment: e.equipment,
   repRange: `${e.repMin}-${e.repMax}`,
+  hasGuide: hasGuideContent(e),
 });
 
 /** Tools are created per request so they can report into the turn context. Order is fixed (prompt caching). */
@@ -61,13 +86,36 @@ export function createCoachTools(ctx: CoachTurnContext) {
     betaZodTool({
       name: "create_exercise",
       description:
-        "Create a new exercise when find_exercise has no match. If an exercise with the same name exists it is returned instead (alreadyExisted = true).",
+        "Create a new exercise when find_exercise has no match. Before calling it, search illustrations with find_exercise_guide and include the guide: guideRef and guideImages from the best candidate (omit both if none fits or the catalog is unavailable) plus instructions, tips and commonMistakes you write in Spanish. If an exercise with the same name exists it is returned unchanged instead (alreadyExisted = true); use update_exercise_guide to add its guide.",
       inputSchema: createExerciseSchema,
       run: (input) =>
         respond(async () => {
           const { exercise, alreadyExisted } = await createExercise(input, "ai");
           return { exercise: exerciseView(exercise), alreadyExisted };
         }),
+    }),
+    betaZodTool({
+      name: "find_exercise_guide",
+      description:
+        "Search the free-exercise-db illustration catalog by ENGLISH exercise name (translate first, e.g. 'Sentadilla goblet' → 'goblet squat', 'Jalón al pecho' → 'lat pulldown'). Returns up to 5 candidates (id, name, primaryMuscles, equipment, images: start position first). Pick the one that matches the movement and equipment; use its id as guideRef and its image paths as guideImages, unchanged.",
+      inputSchema: z.object({
+        query: z.string().trim().min(2).max(80).describe("English exercise name, e.g. 'barbell bench press'"),
+      }),
+      run: ({ query }) => respond(async () => ({ candidates: await findExerciseGuides(query) })),
+    }),
+    betaZodTool({
+      name: "get_exercise_guide",
+      description:
+        "Get the stored how-to guide of an exercise (Spanish instructions, tips, commonMistakes, guideRef, guideImages). Call it when the athlete asks how to do an exercise and answer from it; if it is empty, write one and save it with update_exercise_guide.",
+      inputSchema: z.object({ exerciseId: z.uuid() }),
+      run: ({ exerciseId }) => respond(() => getExerciseGuide(exerciseId)),
+    }),
+    betaZodTool({
+      name: "update_exercise_guide",
+      description:
+        "Add or replace the how-to guide of an existing exercise: guideRef + guideImages from find_exercise_guide and Spanish instructions (3-6 steps), tips (2-3) and commonMistakes (2-3). Send only the fields you change; null clears a field. The athlete sees it on the exercise screen.",
+      inputSchema: updateExerciseGuideSchema,
+      run: (input) => respond(() => updateExerciseGuide(input)),
     }),
     betaZodTool({
       name: "log_workout",

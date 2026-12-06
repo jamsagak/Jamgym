@@ -77,6 +77,15 @@ export const exercises = pgTable("exercises", {
   notes: text("notes").notNull().default(""),
   createdBy: createdByEnum("created_by").notNull().default("manual"),
   archived: boolean("archived").notNull().default(false),
+  // How-to guide (all nullable; NULL = not set, so the seed can backfill safely).
+  /** free-exercise-db entry id, e.g. "Barbell_Squat". */
+  guideRef: text("guide_ref"),
+  /** Image paths relative to the dataset's exercises/ folder, e.g. "Barbell_Squat/0.jpg" (start, end). */
+  guideImages: text("guide_images").array(),
+  /** Spanish step-by-step instructions. */
+  instructions: text("instructions").array(),
+  tips: text("tips").array(),
+  commonMistakes: text("common_mistakes").array(),
   createdAt: createdAt(),
 });
 

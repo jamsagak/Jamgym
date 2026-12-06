@@ -15,6 +15,13 @@
       "when": 1796522027843,
       "tag": "0001_onboarding_profile",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796544580397,
+      "tag": "0002_exercise_guides",
+      "breakpoints": true
     }
   ]
 }

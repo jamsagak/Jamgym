@@ -49,3 +49,51 @@ body {
 .animate-toast-in {
   animation: toast-in 0.25s ease-out;
 }
+
+/* Exercise guide: start/end images crossfade (each pose holds ~1.2 s). */
+.guide-frame {
+  position: absolute;
+  inset: 0;
+}
+
+.guide-frames {
+  position: relative;
+  aspect-ratio: 3 / 2;
+}
+
+.guide-frames > .guide-frame:last-child {
+  animation: guide-crossfade 2.4s ease-in-out infinite;
+}
+
+@keyframes guide-crossfade {
+  0%,
+  42% {
+    opacity: 0;
+  }
+  50%,
+  92% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Reduced motion: no animation, both poses side by side. */
+@media (prefers-reduced-motion: reduce) {
+  .guide-frames {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+    aspect-ratio: auto;
+  }
+  .guide-frames > .guide-frame {
+    position: relative;
+    inset: auto;
+    aspect-ratio: 3 / 2;
+  }
+  .guide-frames > .guide-frame:last-child {
+    animation: none;
+    opacity: 1;
+  }
+}

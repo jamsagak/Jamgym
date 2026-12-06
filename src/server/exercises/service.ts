@@ -1,9 +1,15 @@
 import { and, asc, eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { exercises, type ExerciseRow } from "@/db/schema";
+import { imagesBelongToRef, type ExerciseGuide } from "@/domain/exerciseGuide";
 import { defaultIncrementKg } from "@/domain/types";
 import { UserFacingError } from "../errors";
-import { createExerciseSchema, type CreateExerciseInput } from "../schemas";
+import {
+  createExerciseSchema,
+  updateExerciseGuideSchema,
+  type CreateExerciseInput,
+  type UpdateExerciseGuideInput,
+} from "../schemas";
 import { normalizeText, slugify } from "./slug";
 
 export type CreatedBy = "seed" | "manual" | "ai";
@@ -99,8 +105,68 @@ export async function createExercise(
       incrementKg: input.incrementKg ?? (isCardio ? 0 : defaultIncrementKg(input.muscleGroup)),
       notes: input.notes ?? "",
       createdBy,
+      guideRef: input.guideRef ?? null,
+      guideImages: input.guideImages?.length ? input.guideImages : null,
+      instructions: input.instructions?.length ? input.instructions : null,
+      tips: input.tips?.length ? input.tips : null,
+      commonMistakes: input.commonMistakes?.length ? input.commonMistakes : null,
     })
     .returning();
   if (!created) throw new Error("Exercise insert returned no row");
   return { exercise: created, alreadyExisted: false };
+}
+
+export interface ExerciseGuideView extends ExerciseGuide {
+  exerciseId: string;
+  name: string;
+}
+
+export const guideOf = (e: ExerciseRow): ExerciseGuide => ({
+  guideRef: e.guideRef,
+  guideImages: e.guideImages,
+  instructions: e.instructions,
+  tips: e.tips,
+  commonMistakes: e.commonMistakes,
+});
+
+export async function getExerciseGuide(exerciseId: string): Promise<ExerciseGuideView> {
+  const exercise = await requireExercise(exerciseId);
+  return { exerciseId: exercise.id, name: exercise.name, ...guideOf(exercise) };
+}
+
+/**
+ * Sets the how-to guide fields that are present in the input (null clears one).
+ * Images always belong to the stored guideRef: changing the ref without new
+ * images drops the old ones.
+ */
+export async function updateExerciseGuide(raw: UpdateExerciseGuideInput): Promise<ExerciseGuideView> {
+  const input = updateExerciseGuideSchema.parse(raw);
+  const existing = await requireExercise(input.exerciseId);
+
+  const emptyToNull = (list: string[] | null | undefined) => (list === undefined ? undefined : list?.length ? list : null);
+  const patch: Partial<ExerciseGuide> = {
+    guideRef: input.guideRef,
+    guideImages: emptyToNull(input.guideImages),
+    instructions: emptyToNull(input.instructions),
+    tips: emptyToNull(input.tips),
+    commonMistakes: emptyToNull(input.commonMistakes),
+  };
+  for (const key of Object.keys(patch) as (keyof ExerciseGuide)[]) {
+    if (patch[key] === undefined) delete patch[key];
+  }
+  if (Object.keys(patch).length === 0) throw new UserFacingError("No hay cambios en la guía.");
+
+  const nextRef = patch.guideRef !== undefined ? patch.guideRef : existing.guideRef;
+  const nextImages = patch.guideImages !== undefined ? patch.guideImages : existing.guideImages;
+  if (nextImages?.length && !imagesBelongToRef(nextRef, nextImages)) {
+    if (patch.guideImages !== undefined) {
+      throw new UserFacingError("Las imágenes deben pertenecer a la misma entrada de free-exercise-db (guideRef).");
+    }
+    patch.guideImages = null;
+  }
+
+  const db = getDb();
+  const [updated] = await db.update(exercises).set(patch).where(eq(exercises.id, existing.id)).returning();
+  if (!updated) throw new Error("Exercise guide update returned no row");
+  return { exerciseId: updated.id, name: updated.name, ...guideOf(updated) };
 }

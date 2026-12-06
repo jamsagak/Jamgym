@@ -1,9 +1,16 @@
 /**
- * Idempotent seed: common exercises (Spanish names) and an empty athlete profile.
- * Run with `npm run db:seed`.
+ * Idempotent seed: common exercises (Spanish names) with how-to guides, and an
+ * empty athlete profile. Run with `npm run db:seed`; it also runs on every
+ * container start.
+ *
+ * Guide images come from free-exercise-db (https://github.com/yuhonas/free-exercise-db),
+ * public domain under the Unlicense; see seedGuides.ts.
  */
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { closeDb, getDb } from "./client";
 import { athleteProfile, exercises } from "./schema";
+import { SEED_GUIDES } from "./seedGuides";
+import { guideBackfillPatch, type ExerciseGuide } from "../domain/exerciseGuide";
 import type { ExerciseType, MuscleGroup } from "../domain/types";
 import { slugify } from "../server/exercises/slug";
 
@@ -93,7 +100,12 @@ export const SEED_EXERCISES: SeedExercise[] = [
   cardio("Elíptica", "Elíptica"),
 ];
 
-export async function seed(): Promise<void> {
+export interface SeedResult {
+  /** Exercises whose guide got at least one field backfilled in this run. */
+  guidesBackfilled: number;
+}
+
+export async function seed(): Promise<SeedResult> {
   const db = getDb();
   await db
     .insert(exercises)
@@ -107,14 +119,56 @@ export async function seed(): Promise<void> {
     )
     .onConflictDoNothing({ target: exercises.slug });
 
+  const guidesBackfilled = await backfillGuides();
+
   const existing = await db.select({ id: athleteProfile.id }).from(athleteProfile).limit(1);
   if (existing.length === 0) await db.insert(athleteProfile).values({});
+  return { guidesBackfilled };
+}
+
+/**
+ * Fills the guide columns of seeded exercises (matched by slug) only where they
+ * are NULL, so guides the coach or the athlete saved are never overwritten.
+ */
+const guideColumns = {
+  guideRef: exercises.guideRef,
+  guideImages: exercises.guideImages,
+  instructions: exercises.instructions,
+  tips: exercises.tips,
+  commonMistakes: exercises.commonMistakes,
+} as const;
+
+async function backfillGuides(): Promise<number> {
+  const db = getDb();
+  const guideBySlug = new Map(Object.entries(SEED_GUIDES).map(([name, guide]) => [slugify(name), guide]));
+  const rows = await db
+    .select({ id: exercises.id, slug: exercises.slug, ...guideColumns })
+    .from(exercises)
+    .where(inArray(exercises.slug, [...guideBySlug.keys()]));
+
+  let updated = 0;
+  for (const row of rows) {
+    const seedGuide = guideBySlug.get(row.slug);
+    if (!seedGuide) continue;
+    const patch = guideBackfillPatch(row, seedGuide);
+    if (Object.keys(patch).length === 0) continue;
+    // Re-check NULL in the WHERE clause so a concurrent edit is never overwritten.
+    const stillNull = (Object.keys(patch) as (keyof ExerciseGuide)[]).map((key) => isNull(guideColumns[key]));
+    await db
+      .update(exercises)
+      .set(patch)
+      .where(and(eq(exercises.id, row.id), ...stillNull));
+    updated++;
+  }
+  return updated;
 }
 
 // Run when executed directly (`tsx src/db/seed.ts`, or the bundled `seed.mjs` in Docker).
 if (process.argv[1] && /seed\.(ts|mjs)$/.test(process.argv[1])) {
   seed()
-    .then(() => console.log(`[seed] ${SEED_EXERCISES.length} exercises ensured, profile ready`))
+    .then(({ guidesBackfilled }) =>
+      console.log(`[seed] ${SEED_EXERCISES.length} exercises ensured, ${guidesBackfilled} guides backfilled, profile ready`),
+    )
     .catch((error) => {
       console.error("[seed] failed:", error);
       process.exitCode = 1;

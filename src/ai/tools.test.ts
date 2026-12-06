@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { GUIDE_IMAGE_PATH_RE } from "@/domain/exerciseGuide";
 import { COACH_SYSTEM_PROMPT } from "./systemPrompt";
 import { createCoachTools } from "./tools";
 
@@ -17,5 +18,28 @@ describe("coach tools", () => {
     expect(COACH_SYSTEM_PROMPT).toContain("Designing routines");
     expect(COACH_SYSTEM_PROMPT).toContain("trainingDays");
     expect(COACH_SYSTEM_PROMPT).not.toMatch(/\$\{/);
+  });
+
+  it("expose guide tools whose image paths are restricted to dataset paths", () => {
+    const tools = createCoachTools({ unlocked: [] });
+    const names = tools.map((t) => t.name);
+    expect(names).toEqual(expect.arrayContaining(["find_exercise_guide", "get_exercise_guide", "update_exercise_guide"]));
+
+    for (const name of ["create_exercise", "update_exercise_guide"]) {
+      const tool = tools.find((t) => t.name === name);
+      const schema = (tool && "input_schema" in tool ? tool.input_schema : {}) as {
+        properties?: Record<string, unknown>;
+      };
+      const props = schema.properties ?? {};
+      expect(Object.keys(props)).toEqual(expect.arrayContaining(["guideRef", "guideImages", "instructions", "tips", "commonMistakes"]));
+      // The image path pattern may live in $defs; it must be present in the schema sent to Claude.
+      expect(JSON.stringify(schema)).toContain(JSON.stringify(GUIDE_IMAGE_PATH_RE.source).slice(1, -1));
+    }
+  });
+
+  it("the system prompt covers Markdown formatting and exercise guides", () => {
+    expect(COACH_SYSTEM_PROMPT).toContain("Markdown");
+    expect(COACH_SYSTEM_PROMPT).toContain("find_exercise_guide");
+    expect(COACH_SYSTEM_PROMPT).toContain("get_exercise_guide");
   });
 });

@@ -2,12 +2,13 @@ import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ProgressChart, type ChartPoint } from "@/components/charts/ProgressChart";
+import { ExerciseGuide } from "@/components/exercises/ExerciseGuide";
 import { LogForm } from "@/components/training/LogForm";
 import { RecommendationCard } from "@/components/training/RecommendationCard";
 import { UndoLastButton } from "@/components/training/UndoLastButton";
 import { MUSCLE_GROUP_LABELS } from "@/domain/types";
 import { today } from "@/server/clock";
-import { getExercise } from "@/server/exercises/service";
+import { getExercise, guideOf } from "@/server/exercises/service";
 import { getRecommendation } from "@/server/progression/service";
 import { getExerciseHistory } from "@/server/workouts/service";
 
@@ -52,6 +53,8 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
         </div>
         {exercise.notes && <p className="mt-2 text-sm text-zinc-400">{exercise.notes}</p>}
       </header>
+
+      <ExerciseGuide name={exercise.name} guide={guideOf(exercise)} />
 
       <RecommendationCard rec={rec} />
 
