@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cardioGuidance, recommendSplit, repRanges } from "./bodyMetrics";
-import { buildStarterRoutine, isEquipmentCompatible, type CatalogExercise } from "./routineBuilder";
+import { isAvailableWithEquipment } from "./equipment";
+import { buildStarterRoutine, isEquipmentCompatible, spreadTrainingDays, type CatalogExercise } from "./routineBuilder";
 import type { MuscleGroup } from "./types";
 
 let n = 0;
@@ -31,6 +32,8 @@ const CATALOG: CatalogExercise[] = [
   ex("Sentadilla con peso corporal", "legs", "Peso corporal", 10, 20),
   ex("Puente de glúteo", "glutes", "Peso corporal", 10, 20),
   ex("Plancha", "core", "Peso corporal", 30, 60),
+  ex("Swing con kettlebell", "glutes", "Kettlebell", 12, 20),
+  ex("Curl femoral", "legs", "Máquina", 10, 15),
   ex("Caminata en cinta", "cardio", "Cinta", 1, 1),
   ex("Caminata al aire libre", "cardio", "Ninguno", 1, 1),
 ];
@@ -113,6 +116,67 @@ describe("buildStarterRoutine", () => {
     expect(routine.days.map((d) => d.title)).toEqual(["Torso", "Pierna", "Cardio y core", "Torso", "Pierna"]);
     for (const day of routine.days) {
       for (const e of day.exercises) expect(isEquipmentCompatible(byId.get(e.exerciseId)!.equipment, "bodyweight")).toBe(true);
+    }
+  });
+});
+
+describe("spreadTrainingDays", () => {
+  it("spreads N days across the week", () => {
+    expect(spreadTrainingDays(3)).toEqual([1, 3, 5]);
+    expect(spreadTrainingDays(2)).toEqual([1, 4]);
+    expect(spreadTrainingDays(0)).toEqual([1]);
+    expect(spreadTrainingDays(9)).toHaveLength(7);
+  });
+});
+
+describe("buildStarterRoutine with the equipment multi-select and focus areas", () => {
+  const base = {
+    trainingDays: [1, 3, 5],
+    split: recommendSplit(3, 60, "intermediate"),
+    reps: repRanges("hypertrophy"),
+    cardio: cardioGuidance("active", "hypertrophy"),
+    equipmentAccess: "bodyweight" as const,
+    conservativeStart: true,
+    catalog: CATALOG,
+  };
+  const names = (r: ReturnType<typeof buildStarterRoutine>) => r.days.flatMap((d) => d.exercises.map((e) => byId.get(e.exerciseId)!.name));
+
+  it("the equipment list wins over the access level: kettlebells and machines count when chosen", () => {
+    const routine = buildStarterRoutine({ ...base, equipment: ["kettlebells", "machines"], focusAreas: ["glutes", "legs"] });
+    for (const e of routine.days.flatMap((d) => d.exercises)) {
+      expect(isAvailableWithEquipment(byId.get(e.exerciseId)!.equipment, ["kettlebells", "machines"])).toBe(true);
+    }
+    expect(names(routine)).toEqual(expect.arrayContaining(["Swing con kettlebell", "Prensa"]));
+    expect(names(routine)).not.toContain("Press de banca");
+  });
+
+  it("without focus areas the routine is unchanged; full body adds nothing", () => {
+    const plain = buildStarterRoutine(base);
+    expect(buildStarterRoutine({ ...base, focusAreas: [] })).toEqual(plain);
+    expect(buildStarterRoutine({ ...base, focusAreas: ["full_body"] })).toEqual(plain);
+  });
+
+  it("focus areas add one exercise (within the session budget) or one set per prioritized muscle", () => {
+    const plain = buildStarterRoutine({ ...base, equipmentAccess: "full_gym" });
+    const focused = buildStarterRoutine({ ...base, equipmentAccess: "full_gym", focusAreas: ["chest", "arms"] });
+    const max = base.split.exercisesPerSession.max;
+    for (const [i, day] of focused.days.entries()) {
+      const before = plain.days[i]!;
+      const strength = (d: typeof day) => d.exercises.filter((e) => byId.get(e.exerciseId)?.type === "strength");
+      expect(strength(day).length).toBeLessThanOrEqual(max);
+      const volume = (d: typeof day, muscles: string[]) =>
+        strength(d)
+          .filter((e) => muscles.includes(byId.get(e.exerciseId)!.muscleGroup))
+          .reduce((sum, e) => sum + e.sets, 0);
+      expect(volume(day, ["chest"])).toBeGreaterThan(volume(before, ["chest"]));
+      // Arms (not trained in a 5-exercise full-body day) take the free slot, biceps/triceps in turns.
+      expect(volume(day, ["biceps", "triceps"])).toBeGreaterThan(volume(before, ["biceps", "triceps"]));
+      // Untouched muscles keep their volume.
+      expect(volume(day, ["legs"])).toBe(volume(before, ["legs"]));
+      // Core stays at the end of the strength block.
+      const muscles = strength(day).map((e) => byId.get(e.exerciseId)!.muscleGroup);
+      const core = muscles.indexOf("core");
+      if (core >= 0) expect(muscles.slice(core).every((m) => m === "core")).toBe(true);
     }
   });
 });

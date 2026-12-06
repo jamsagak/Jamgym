@@ -14,7 +14,8 @@ const TABS = [
 
 export function BottomNav() {
   const pathname = usePathname();
-  if (pathname === "/login") return null;
+  // Login and the full-screen onboarding flow have no tab bar.
+  if (pathname === "/login" || pathname.startsWith("/onboarding")) return null;
   return (
     <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-800 bg-zinc-950/95 backdrop-blur">
       <ul className="mx-auto flex max-w-xl justify-around pb-[env(safe-area-inset-bottom)]">

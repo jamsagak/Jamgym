@@ -66,7 +66,7 @@ export function createCoachTools(ctx: CoachTurnContext) {
     betaZodTool({
       name: "get_athlete_summary",
       description:
-        "Get the athlete's profile (incl. onboarding answers: age data, sex, height, body fat, activity level, trainingDays, sessionMinutes, equipmentAccess, injuries), coach_notes, computed training guidelines (calories, protein, split, sets, rep ranges, cardio, safety flags, missing fields), skill levels, recent personal records, this week's missions, active routine and today's date. Call this at the start of every conversation and whenever you need fresh context.",
+        "Get the athlete's profile (incl. onboarding answers: age data, sex, height, body fat, target weight, activity level, motivations, focusAreas, trainingDays, sessionMinutes, equipment list + derived equipmentAccess, injuries), coach_notes, computed training guidelines (calories, protein/fat/carb macros, water, split, sets, rep ranges, rest between sets, cardio, weightGoal timeline, weightRecommendation (healthy weight range, body-fat range, first milestone), safety flags, missing fields), skill levels, recent personal records, this week's missions, active routine and today's date. Call this at the start of every conversation and whenever you need fresh context.",
       inputSchema: z.object({}),
       run: () => respond(() => getAthleteSummary()),
     }),
@@ -148,7 +148,7 @@ export function createCoachTools(ctx: CoachTurnContext) {
     betaZodTool({
       name: "update_athlete_profile",
       description:
-        "Update the athlete profile (name, goal, experience, bodyweightKg, birthYear, sex, heightCm, bodyFatPct, activityLevel, trainingDays, sessionMinutes, equipmentAccess, injuries) and/or add a line to coach notes with appendCoachNote. Send only the fields you learned. daysPerWeek follows trainingDays automatically. Call when you learn durable facts: injuries, preferences, schedule, goals, body data.",
+        "Update the athlete profile (name, goal, experience, bodyweightKg, targetWeightKg, birthYear, sex, heightCm, bodyFatPct, activityLevel, motivations, focusAreas, trainingDays, sessionMinutes, equipment, injuries) and/or add a line to coach notes with appendCoachNote. Send only the fields you learned. daysPerWeek follows trainingDays and equipmentAccess follows equipment automatically. Call when you learn durable facts: injuries, preferences, schedule, goals, body data.",
       inputSchema: updateProfileSchema,
       run: (input) => respond(() => updateProfile(input)),
     }),

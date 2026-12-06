@@ -3,6 +3,8 @@ import { getDb } from "@/db/client";
 import { athleteProfile, type AthleteProfileRow } from "@/db/schema";
 import { buildTrainingGuidelines, type TrainingGuidelines } from "@/domain/bodyMetrics";
 import { DAY_NAMES_ES, isoDayOfWeek } from "@/domain/dates";
+import { equipmentAccessFromItems, normalizeEquipment, normalizeFocusAreas } from "@/domain/equipment";
+import type { EquipmentAccess, EquipmentItem, FocusArea, Motivation } from "@/domain/types";
 import type { Mission } from "@/domain/missions";
 import { today } from "../clock";
 import { UserFacingError } from "../errors";
@@ -19,6 +21,25 @@ export async function getProfile(): Promise<AthleteProfileRow> {
 const pick = <T>(value: T | undefined, current: T): T => (value === undefined ? current : value);
 
 export const sortDays = (days: number[]): number[] => [...new Set(days)].sort((a, b) => a - b);
+
+/**
+ * Equipment fields after an update: a new `equipment` list wins and derives
+ * `equipmentAccess`; a new `equipmentAccess` alone clears a saved list that no longer
+ * matches it (the routine builder then falls back to the access level).
+ */
+function resolveEquipment(
+  input: { equipment?: EquipmentItem[] | null; equipmentAccess?: EquipmentAccess | null },
+  current: { equipment: string[] | null; equipmentAccess: EquipmentAccess | null },
+): { equipment: EquipmentItem[] | null; equipmentAccess: EquipmentAccess | null } {
+  if (input.equipment) {
+    const items = normalizeEquipment(input.equipment);
+    return { equipment: items, equipmentAccess: equipmentAccessFromItems(items) };
+  }
+  const saved = input.equipment === null ? null : ((current.equipment as EquipmentItem[] | null) ?? null);
+  const access = pick(input.equipmentAccess, current.equipmentAccess);
+  const keep = saved?.length && access !== null && equipmentAccessFromItems(saved) === access;
+  return { equipment: keep ? saved : null, equipmentAccess: access };
+}
 
 /**
  * Updates the profile. `appendCoachNote` adds a dated line to the coach notes.
@@ -39,6 +60,12 @@ export async function updateProfile(raw: UpdateProfileInput): Promise<AthletePro
     }
     daysPerWeek = trainingDays.length;
   }
+
+  const equipment = resolveEquipment(input, current);
+  const listOrNull = <T>(values: T[] | null): T[] | null => (values?.length ? values : null);
+  const motivations = input.motivations === undefined ? current.motivations : listOrNull(input.motivations);
+  const focusAreas =
+    input.focusAreas === undefined ? current.focusAreas : listOrNull(input.focusAreas && normalizeFocusAreas(input.focusAreas));
 
   let coachNotes = input.coachNotes ?? current.coachNotes;
   if (input.appendCoachNote) {
@@ -61,7 +88,11 @@ export async function updateProfile(raw: UpdateProfileInput): Promise<AthletePro
       activityLevel: pick(input.activityLevel, current.activityLevel),
       trainingDays: trainingDays?.length ? trainingDays : null,
       sessionMinutes: pick(input.sessionMinutes, current.sessionMinutes),
-      equipmentAccess: pick(input.equipmentAccess, current.equipmentAccess),
+      equipmentAccess: equipment.equipmentAccess,
+      equipment: equipment.equipment,
+      motivations,
+      focusAreas,
+      targetWeightKg: pick(input.targetWeightKg, current.targetWeightKg),
       injuries: pick(input.injuries, current.injuries),
       coachNotes: coachNotes.slice(-5000),
       updatedAt: new Date(),
@@ -86,6 +117,8 @@ export function guidelinesForProfile(profile: AthleteProfileRow, date: string = 
       daysPerWeek: profile.trainingDays?.length || profile.daysPerWeek,
       sessionMinutes: profile.sessionMinutes,
       injuries: profile.injuries,
+      targetWeightKg: profile.targetWeightKg,
+      startDate: date,
     },
     Number(date.slice(0, 4)),
   );
@@ -108,7 +141,14 @@ export type ProfileSummary = Pick<
   | "sessionMinutes"
   | "equipmentAccess"
   | "injuries"
-> & { trainingDayNames: string[]; onboardingCompleted: boolean };
+  | "targetWeightKg"
+> & {
+  trainingDayNames: string[];
+  onboardingCompleted: boolean;
+  motivations: Motivation[];
+  focusAreas: FocusArea[];
+  equipment: EquipmentItem[];
+};
 
 export interface AthleteSummary {
   today: string;
@@ -158,6 +198,10 @@ export async function getAthleteSummary(): Promise<AthleteSummary> {
       trainingDayNames: (profile.trainingDays ?? []).map((d) => DAY_NAMES_ES[d] ?? ""),
       sessionMinutes: profile.sessionMinutes,
       equipmentAccess: profile.equipmentAccess,
+      equipment: (profile.equipment ?? []) as EquipmentItem[],
+      motivations: (profile.motivations ?? []) as Motivation[],
+      focusAreas: (profile.focusAreas ?? []) as FocusArea[],
+      targetWeightKg: profile.targetWeightKg,
       injuries: profile.injuries,
       onboardingCompleted: profile.onboardingCompletedAt !== null,
     },

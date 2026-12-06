@@ -6,9 +6,12 @@ import { z } from "zod";
 import {
   ACTIVITY_LEVELS,
   EQUIPMENT_ACCESS,
+  EQUIPMENT_ITEMS,
   EXERCISE_TYPES,
   EXPERIENCE_LEVELS,
+  FOCUS_AREAS,
   GOALS,
+  MOTIVATIONS,
   MUSCLE_GROUPS,
   SEXES,
 } from "@/domain/types";
@@ -147,6 +150,24 @@ const trainingDays = z
 const sessionMinutes = z.number().int().min(20).max(180).describe("Minutes available per session");
 const equipmentAccess = z.enum(EQUIPMENT_ACCESS);
 const injuries = z.string().trim().max(1000).describe("Injuries or limitations, free text");
+const uniqueValues = <T extends string>(values: readonly T[]) => new Set(values).size === values.length;
+const motivations = z
+  .array(z.enum(MOTIVATIONS))
+  .max(MOTIVATIONS.length)
+  .refine(uniqueValues, "Cada motivación debe aparecer una vez")
+  .describe("What motivates the athlete (used only for the coach's tone)");
+const focusAreas = z
+  .array(z.enum(FOCUS_AREAS))
+  .max(FOCUS_AREAS.length)
+  .refine(uniqueValues, "Cada área debe aparecer una vez")
+  .describe("Body areas to prioritize; 'full_body' means no specific priority and replaces the others");
+const targetWeightKg = bodyweightKg.describe("Target bodyweight in kg (optional)");
+const equipment = z
+  .array(z.enum(EQUIPMENT_ITEMS))
+  .min(1)
+  .max(EQUIPMENT_ITEMS.length)
+  .refine(uniqueValues, "Cada material debe aparecer una vez")
+  .describe("Equipment available; 'full_gym' implies everything. equipmentAccess is derived from it");
 
 export const updateProfileSchema = z.object({
   name: z.string().trim().max(60).optional(),
@@ -167,7 +188,14 @@ export const updateProfileSchema = z.object({
   activityLevel: activityLevel.nullable().optional(),
   trainingDays: trainingDays.nullable().optional(),
   sessionMinutes: sessionMinutes.nullable().optional(),
-  equipmentAccess: equipmentAccess.nullable().optional(),
+  equipmentAccess: equipmentAccess
+    .nullable()
+    .optional()
+    .describe("Legacy single access level. Prefer `equipment`; it is derived from it when both are sent"),
+  equipment: equipment.nullable().optional(),
+  motivations: motivations.nullable().optional(),
+  focusAreas: focusAreas.nullable().optional(),
+  targetWeightKg: targetWeightKg.nullable().optional(),
   injuries: injuries.nullable().optional(),
   coachNotes: z.string().max(5000).optional().describe("Replaces ALL coach notes. Prefer appendCoachNote."),
   appendCoachNote: z
@@ -180,22 +208,35 @@ export const updateProfileSchema = z.object({
 });
 export type UpdateProfileInput = z.input<typeof updateProfileSchema>;
 
-/** First-run questionnaire. Everything except body fat and injuries is required. */
-export const onboardingSchema = z.object({
-  name: z.string().trim().min(1, "Dinos cómo te llamas").max(60),
-  birthYear,
-  sex,
-  heightCm,
-  bodyweightKg,
-  bodyFatPct: bodyFatPct.nullable().optional(),
-  activityLevel,
-  goal: z.enum(GOALS),
-  experience: z.enum(EXPERIENCE_LEVELS),
-  trainingDays,
-  sessionMinutes,
-  equipmentAccess,
-  injuries: injuries.optional().default(""),
-});
+/**
+ * First-run questionnaire. Name, body fat, target weight, motivations, focus areas and
+ * injuries are optional (an omitted name keeps the saved one). Equipment comes either as
+ * the `equipment` multi-select (preferred) or as the legacy `equipmentAccess` level.
+ */
+export const onboardingSchema = z
+  .object({
+    name: z.string().trim().max(60).optional(),
+    birthYear,
+    sex,
+    heightCm,
+    bodyweightKg,
+    bodyFatPct: bodyFatPct.nullable().optional(),
+    targetWeightKg: targetWeightKg.nullable().optional(),
+    activityLevel,
+    goal: z.enum(GOALS),
+    experience: z.enum(EXPERIENCE_LEVELS),
+    motivations: motivations.optional().default([]),
+    focusAreas: focusAreas.optional().default([]),
+    trainingDays,
+    sessionMinutes,
+    equipment: equipment.optional(),
+    equipmentAccess: equipmentAccess.optional(),
+    injuries: injuries.optional().default(""),
+  })
+  .refine((v) => v.equipment !== undefined || v.equipmentAccess !== undefined, {
+    message: "Elige el material que tienes",
+    path: ["equipment"],
+  });
 export type OnboardingInput = z.input<typeof onboardingSchema>;
 
 export const routineExerciseSchema = z

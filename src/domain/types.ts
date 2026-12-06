@@ -18,7 +18,11 @@ export type MuscleGroup = (typeof MUSCLE_GROUPS)[number];
 export const EXERCISE_TYPES = ["strength", "cardio"] as const;
 export type ExerciseType = (typeof EXERCISE_TYPES)[number];
 
-export const GOALS = ["hypertrophy", "strength", "fat_loss", "general"] as const;
+/**
+ * Training goals. `recomposition` ("verse mejor") = lose fat and gain muscle at the
+ * same time. New values are appended (Postgres enums only grow at the end).
+ */
+export const GOALS = ["hypertrophy", "strength", "fat_loss", "general", "recomposition"] as const;
 export type Goal = (typeof GOALS)[number];
 
 export const EXPERIENCE_LEVELS = ["beginner", "intermediate", "advanced"] as const;
@@ -42,6 +46,7 @@ export const GOAL_LABELS: Record<Goal, string> = {
   strength: "Fuerza",
   fat_loss: "Pérdida de grasa",
   general: "Salud general",
+  recomposition: "Recomposición corporal",
 };
 
 export const EXPERIENCE_LABELS: Record<Experience, string> = {
@@ -110,3 +115,60 @@ export const EQUIPMENT_DESCRIPTIONS: Record<EquipmentAccess, string> = {
 
 /** One-letter weekday chips, ISO order (index 1 = Monday … 7 = Sunday). */
 export const WEEKDAY_SHORT_ES = ["", "L", "M", "X", "J", "V", "S", "D"] as const;
+
+// ---------------------------------------------------------------------------
+// Onboarding v2: motivations, focus areas and equipment (stored as text[])
+// ---------------------------------------------------------------------------
+
+/** What drives the athlete. The coach uses it only for tone. */
+export const MOTIVATIONS = ["health", "weight_loss", "appearance", "stress_relief", "energy", "enjoyment"] as const;
+export type Motivation = (typeof MOTIVATIONS)[number];
+
+export const MOTIVATION_LABELS: Record<Motivation, string> = {
+  health: "Salud",
+  weight_loss: "Perder peso",
+  appearance: "Apariencia",
+  stress_relief: "Aliviar el estrés",
+  energy: "Más energía",
+  enjoyment: "Disfrutar",
+};
+
+/** Body areas the athlete wants to prioritize. `full_body` is exclusive with the rest. */
+export const FOCUS_AREAS = ["full_body", "chest", "back", "arms", "shoulders", "abs", "legs", "glutes"] as const;
+export type FocusArea = (typeof FOCUS_AREAS)[number];
+
+export const FOCUS_AREA_LABELS: Record<FocusArea, string> = {
+  full_body: "Cuerpo completo",
+  chest: "Pecho",
+  back: "Espalda",
+  arms: "Brazos",
+  shoulders: "Hombros",
+  abs: "Abdomen",
+  legs: "Piernas",
+  glutes: "Glúteos",
+};
+
+/** Muscle groups behind each focus area (`full_body` = no specific priority). */
+export const FOCUS_AREA_MUSCLES: Record<FocusArea, MuscleGroup[]> = {
+  full_body: [],
+  chest: ["chest"],
+  back: ["back"],
+  arms: ["biceps", "triceps"],
+  shoulders: ["shoulders"],
+  abs: ["core"],
+  legs: ["legs"],
+  glutes: ["glutes"],
+};
+
+/** Equipment the athlete has (multi-select). `full_gym` implies every other item. */
+export const EQUIPMENT_ITEMS = ["bodyweight", "dumbbells", "barbell", "kettlebells", "machines", "full_gym"] as const;
+export type EquipmentItem = (typeof EQUIPMENT_ITEMS)[number];
+
+export const EQUIPMENT_ITEM_LABELS: Record<EquipmentItem, string> = {
+  bodyweight: "Peso corporal",
+  dumbbells: "Mancuernas",
+  barbell: "Barra y discos",
+  kettlebells: "Kettlebells",
+  machines: "Máquinas y poleas",
+  full_gym: "Gimnasio completo",
+};

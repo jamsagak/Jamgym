@@ -5,7 +5,8 @@
  */
 import type { CardioGuidance, DayFocus, RepRanges, SplitRecommendation } from "./bodyMetrics";
 import { DAY_FOCUS_TITLES } from "./bodyMetrics";
-import type { EquipmentAccess, ExerciseType, MuscleGroup } from "./types";
+import { isAvailableWithEquipment, normalizeEquipmentName as normalize } from "./equipment";
+import { FOCUS_AREA_MUSCLES, type EquipmentAccess, type EquipmentItem, type ExerciseType, type FocusArea, type MuscleGroup } from "./types";
 
 export interface CatalogExercise {
   id: string;
@@ -29,13 +30,6 @@ export interface BuiltRoutine {
   days: { dayOfWeek: number; title: string; exercises: BuiltRoutineExercise[] }[];
 }
 
-const normalize = (s: string) =>
-  s
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .trim();
-
 const BODYWEIGHT = new Set(["", "peso corporal", "ninguno", "sin material"]);
 const DUMBBELLS = new Set(["mancuernas", "mancuerna"]);
 const FREE_WEIGHTS = new Set(["barra", "barra z", "banco", "kettlebell"]);
@@ -57,6 +51,21 @@ export function isEquipmentCompatible(equipment: string, access: EquipmentAccess
   }
 }
 
+const SPREAD_PATTERNS: Record<number, number[]> = {
+  1: [1],
+  2: [1, 4],
+  3: [1, 3, 5],
+  4: [1, 2, 4, 5],
+  5: [1, 2, 3, 4, 5],
+  6: [1, 2, 3, 4, 5, 6],
+  7: [1, 2, 3, 4, 5, 6, 7],
+};
+
+/** A well-spread set of N ISO weekdays (e.g. 3 → Monday, Wednesday, Friday). */
+export function spreadTrainingDays(daysPerWeek: number): number[] {
+  return [...(SPREAD_PATTERNS[Math.min(7, Math.max(1, Math.round(daysPerWeek)))] ?? [1, 3, 5])];
+}
+
 /** Muscle-group slots per day focus, most important (compound) first. */
 const FOCUS_SLOTS: Record<DayFocus, MuscleGroup[]> = {
   full_body: ["legs", "chest", "back", "shoulders", "glutes", "core", "biceps", "triceps"],
@@ -76,19 +85,40 @@ export interface BuildRoutineInput {
   split: SplitRecommendation;
   reps: RepRanges;
   cardio: CardioGuidance;
+  /** Legacy access level; used only when `equipment` is empty. */
   equipmentAccess: EquipmentAccess;
+  /** Equipment multi-select; when set it decides which exercises are available. */
+  equipment?: EquipmentItem[] | null;
+  /** Areas to prioritize with extra weekly volume; empty / `full_body` = balanced routine. */
+  focusAreas?: FocusArea[] | null;
   conservativeStart: boolean;
   catalog: CatalogExercise[];
 }
+
+/** Muscle groups that get extra volume from the chosen focus areas. */
+export function focusMuscles(focusAreas: readonly FocusArea[] | null | undefined): Set<MuscleGroup> {
+  return new Set((focusAreas ?? []).flatMap((a) => FOCUS_AREA_MUSCLES[a]));
+}
+
+/** Extra sets on a prioritized muscle's first exercise of the day. */
+const EXTRA_SETS = 1;
 
 /**
  * Builds the routine: one day per chosen weekday with the split's focus, exercises
  * compatible with the equipment (compounds first: lower catalog repMin ≈ heavier
  * lift), rep ranges from the guidelines and cardio on the first N days.
+ *
+ * Focus areas add volume on the days whose focus trains that muscle: one extra set on
+ * its existing exercise, or one extra exercise while the day is under the split's
+ * exercise budget (exercisesPerSession.max).
  */
 export function buildStarterRoutine(input: BuildRoutineInput): BuiltRoutine {
   const weekdays = [...new Set(input.trainingDays)].filter((d) => d >= 1 && d <= 7).sort((a, b) => a - b);
-  const available = input.catalog.filter((e) => isEquipmentCompatible(e.equipment, input.equipmentAccess));
+  const items = input.equipment?.length ? input.equipment : null;
+  const available = input.catalog.filter((e) =>
+    items ? isAvailableWithEquipment(e.equipment, items) : isEquipmentCompatible(e.equipment, input.equipmentAccess),
+  );
+  const priority = focusMuscles(input.focusAreas);
   const byMuscle = new Map<MuscleGroup, CatalogExercise[]>();
   for (const e of available.filter((x) => x.type === "strength")) {
     const list = byMuscle.get(e.muscleGroup) ?? [];
@@ -124,6 +154,30 @@ export function buildStarterRoutine(input: BuildRoutineInput): BuiltRoutine {
       const pick = candidates[(occurrence + repeat) % candidates.length]!;
       used.add(pick.id);
       exercises.push({ exerciseId: pick.id, sets: input.split.setsPerExercise, ...repRangeFor(pick, slotIndex, input.reps) });
+    }
+
+    // Focus areas: extra volume for prioritized muscles this day already trains. Muscles
+    // without an exercise yet get one while the day is under its exercise budget (rotating
+    // by day so each gets its turn across the week); muscles already trained get +1 set.
+    const muscleOf = (id: string) => input.catalog.find((c) => c.id === id)?.muscleGroup;
+    const dayLimit = focus === "cardio" ? limit : input.split.exercisesPerSession.max;
+    const focusHere = [...new Set(slots)].filter((m) => priority.has(m));
+    const trained = new Set(exercises.map((x) => muscleOf(x.exerciseId)));
+    const missing = focusHere.filter((m) => !trained.has(m));
+    for (let k = 0; k < missing.length && exercises.length < dayLimit; k++) {
+      const muscle = missing[(k + i) % missing.length]!;
+      const extra = (byMuscle.get(muscle) ?? []).find((e) => !used.has(e.id));
+      if (!extra) continue;
+      used.add(extra.id);
+      const item = { exerciseId: extra.id, sets: input.split.setsPerExercise, ...repRangeFor(extra, COMPOUND_SLOTS, input.reps) };
+      // Keep core work last: insert before the first core exercise unless the extra is core.
+      const coreAt = muscle === "core" ? -1 : exercises.findIndex((x) => muscleOf(x.exerciseId) === "core");
+      if (coreAt >= 0) exercises.splice(coreAt, 0, item);
+      else exercises.push(item);
+    }
+    for (const muscle of focusHere.filter((m) => trained.has(m))) {
+      const existing = exercises.find((x) => muscleOf(x.exerciseId) === muscle);
+      if (existing) existing.sets += EXTRA_SETS;
     }
 
     const addCardio = cardioExercise && (focus === "cardio" || i < strengthDaysWithCardio);

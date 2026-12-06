@@ -10,13 +10,17 @@ describe("coach tools", () => {
     const schema = update && "input_schema" in update ? (update.input_schema as { properties?: object }) : {};
     const props = Object.keys(schema.properties ?? {});
     expect(props).toEqual(
-      expect.arrayContaining(["birthYear", "sex", "heightCm", "bodyFatPct", "activityLevel", "trainingDays", "sessionMinutes", "equipmentAccess", "injuries"]),
+      expect.arrayContaining(["birthYear", "sex", "heightCm", "bodyFatPct", "activityLevel", "trainingDays", "sessionMinutes", "equipmentAccess", "injuries", "equipment", "motivations", "focusAreas", "targetWeightKg"]),
     );
   });
 
   it("the static system prompt covers routine design from the guidelines", () => {
     expect(COACH_SYSTEM_PROMPT).toContain("Designing routines");
     expect(COACH_SYSTEM_PROMPT).toContain("trainingDays");
+    expect(COACH_SYSTEM_PROMPT).toContain("focusAreas");
+    expect(COACH_SYSTEM_PROMPT).toContain("motivations");
+    expect(COACH_SYSTEM_PROMPT).toContain("weightGoal");
+    expect(COACH_SYSTEM_PROMPT).toContain("weightRecommendation");
     expect(COACH_SYSTEM_PROMPT).not.toMatch(/\$\{/);
   });
 

@@ -97,3 +97,36 @@ body {
     opacity: 1;
   }
 }
+
+/* Onboarding: full-screen navy flow (Jamgym identity). */
+.onb-shell {
+  background: linear-gradient(180deg, #0a0f1a 0%, #0e1a2e 100%);
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Subtle step transition: a short fade and lift. */
+/* Transform only (like the toasts): a throttled animation never leaves the step faded. */
+@keyframes onb-step-in {
+  from {
+    transform: translateY(8px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+.onb-step {
+  animation: onb-step-in 0.22s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onb-step {
+    animation: none;
+  }
+}

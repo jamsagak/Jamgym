@@ -3,6 +3,7 @@ import {
   ageFromBirthYear,
   bmi,
   bmiCategory,
+  bmiGauge,
   bmrKatchMcArdle,
   bmrMifflinStJeor,
   buildTrainingGuidelines,
@@ -46,6 +47,20 @@ describe("body metrics", () => {
   });
 });
 
+describe("BMI gauge (CDC bands)", () => {
+  it("band boundaries and marker position on a 15–40 scale", () => {
+    expect(bmiGauge(18.4)).toMatchObject({ band: "underweight", label: "Bajo peso" });
+    expect(bmiGauge(18.5).band).toBe("normal");
+    expect(bmiGauge(24.9).band).toBe("normal");
+    expect(bmiGauge(25).band).toBe("overweight");
+    expect(bmiGauge(29.9).band).toBe("overweight");
+    expect(bmiGauge(30)).toMatchObject({ band: "obesity", label: "Obesidad" });
+    expect(bmiGauge(27.5).positionPct).toBe(50);
+    expect(bmiGauge(12).positionPct).toBe(0);
+    expect(bmiGauge(52).positionPct).toBe(100);
+  });
+});
+
 describe("nutrition", () => {
   it("fat loss is a 15–20 % deficit", () => {
     expect(calorieTarget(2759, 1780, "fat_loss")).toMatchObject({ min: 2210, max: 2350, target: 2280 });
@@ -62,6 +77,11 @@ describe("nutrition", () => {
     expect(calorieTarget(2759, 1780, "strength")).toMatchObject({ min: 2620, max: 2900, target: 2760 });
   });
 
+  it("recomposition is ≈ maintenance −10 %, never below BMR", () => {
+    expect(calorieTarget(2759, 1780, "recomposition")).toMatchObject({ min: 2350, max: 2620, target: 2480 });
+    expect(calorieTarget(1900, 1780, "recomposition").min).toBe(1780);
+  });
+
   it("protein 1.6–2.2 g/kg by bodyweight", () => {
     expect(proteinTarget({ weightKg: 80, heightCm: 180, bodyFatPct: null, goal: "general" })).toMatchObject({
       min: 130,
@@ -70,6 +90,7 @@ describe("nutrition", () => {
       basis: "bodyweight",
     });
     expect(proteinTarget({ weightKg: 80, heightCm: 180, bodyFatPct: null, goal: "fat_loss" }).target).toBe(160);
+    expect(proteinTarget({ weightKg: 80, heightCm: 180, bodyFatPct: null, goal: "recomposition" }).target).toBe(160);
   });
 
   it("protein uses lean mass when body fat is known", () => {
@@ -137,6 +158,7 @@ describe("rep ranges and cardio", () => {
   it("rep ranges by goal", () => {
     expect(repRanges("strength").compound).toEqual({ min: 3, max: 6 });
     expect(repRanges("hypertrophy")).toMatchObject({ compound: { min: 6, max: 12 }, accessory: { min: 10, max: 15 } });
+    expect(repRanges("recomposition")).toMatchObject({ compound: { min: 6, max: 12 }, accessory: { min: 10, max: 15 } });
     const general = repRanges("general");
     expect(general.compound.min).toBeGreaterThanOrEqual(8);
     expect(general.accessory.max).toBeLessThanOrEqual(15);
@@ -150,6 +172,7 @@ describe("rep ranges and cardio", () => {
     expect(cardioGuidance("sedentary", "fat_loss").sessionsPerWeek).toEqual({ min: 3, max: 4 });
     expect(cardioGuidance("moderate", "fat_loss").sessionsPerWeek.max).toBe(4);
     expect(cardioGuidance("very_active", "hypertrophy").sessionsPerWeek).toEqual({ min: 1, max: 2 });
+    expect(cardioGuidance("moderate", "recomposition")).toEqual(cardioGuidance("moderate", "general"));
   });
 });
 
@@ -184,6 +207,24 @@ describe("buildTrainingGuidelines", () => {
     expect(g.split.code).toBe("upper_lower");
     expect(g.safety.conservativeStart).toBe(false);
     expect(g.missing).toEqual([]);
+    expect(g.body.bmiGauge?.band).toBe("normal");
+    expect(g.nutrition).toMatchObject({ waterL: 2.8, waterGlasses: 12 });
+    expect(g.nutrition?.macros.proteinG).toBe(g.nutrition?.proteinG.target);
+    expect(g.rest).toMatchObject({ min: 90, max: 120 });
+    expect(g.weightGoal).toBeNull();
+  });
+
+  it("adds the weight-goal timeline when a target weight is set", () => {
+    const g = buildTrainingGuidelines({ ...base, targetWeightKg: 84, startDate: "2026-01-05" }, 2026);
+    expect(g.weightGoal).toMatchObject({ kind: "gain", deltaKg: 4 });
+    expect(g.weightGoal?.dates?.from).toMatch(/^2026-/);
+  });
+
+  it("includes the recommended weight (age from the birth year, goal and body fat)", () => {
+    const g = buildTrainingGuidelines({ ...base, weightKg: 94, goal: "fat_loss", bodyFatPct: 28 }, 2026);
+    expect(g.weightRecommendation.healthy).toMatchObject({ min: 60, max: 81 });
+    expect(g.weightRecommendation.bodyFat).toMatchObject({ min: 80, max: 85 });
+    expect(g.weightRecommendation.suggestedTargetKg).toBe(87);
   });
 
   it("prefers Katch–McArdle when body fat is known", () => {

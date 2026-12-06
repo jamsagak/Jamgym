@@ -2,7 +2,9 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { athleteProfile, type AthleteProfileRow } from "@/db/schema";
 import type { TrainingGuidelines } from "@/domain/bodyMetrics";
-import { buildStarterRoutine } from "@/domain/routineBuilder";
+import { equipmentAccessFromItems, normalizeEquipment, normalizeFocusAreas } from "@/domain/equipment";
+import { buildStarterRoutine, spreadTrainingDays } from "@/domain/routineBuilder";
+import type { EquipmentItem, FocusArea } from "@/domain/types";
 import { ensureProfileRow } from "../athlete/repository";
 import { guidelinesForProfile, sortDays } from "../athlete/service";
 import { UserFacingError } from "../errors";
@@ -37,23 +39,30 @@ export async function completeOnboarding(
   const current = await ensureProfileRow(db);
   const trainingDays = sortDays(input.trainingDays);
   const injuries = input.injuries.trim();
+  const equipment = input.equipment ? normalizeEquipment(input.equipment) : null;
+  const equipmentAccess = equipment ? equipmentAccessFromItems(equipment) : input.equipmentAccess!;
+  const focusAreas = normalizeFocusAreas(input.focusAreas);
 
   const [profile] = await db
     .update(athleteProfile)
     .set({
-      name: input.name,
+      name: input.name || current.name,
       birthYear: input.birthYear,
       sex: input.sex,
       heightCm: input.heightCm,
       bodyweightKg: input.bodyweightKg,
       bodyFatPct: input.bodyFatPct ?? null,
+      targetWeightKg: input.targetWeightKg ?? null,
       activityLevel: input.activityLevel,
       goal: input.goal,
       experience: input.experience,
       trainingDays,
       daysPerWeek: trainingDays.length,
       sessionMinutes: input.sessionMinutes,
-      equipmentAccess: input.equipmentAccess,
+      equipmentAccess,
+      equipment,
+      motivations: input.motivations.length ? input.motivations : null,
+      focusAreas: focusAreas.length ? focusAreas : null,
       injuries: injuries || null,
       onboardingCompletedAt: new Date(),
       updatedAt: new Date(),
@@ -74,7 +83,7 @@ export async function createStarterRoutine(
 ): Promise<RoutineView> {
   const p = profile ?? (await ensureProfileRow(getDb()));
   const g = guidelines ?? guidelinesForProfile(p);
-  const trainingDays = p.trainingDays?.length ? p.trainingDays : defaultTrainingDays(p.daysPerWeek);
+  const trainingDays = p.trainingDays?.length ? p.trainingDays : spreadTrainingDays(p.daysPerWeek);
   const catalog = await listExercises();
   const built = buildStarterRoutine({
     trainingDays,
@@ -82,6 +91,8 @@ export async function createStarterRoutine(
     reps: g.reps,
     cardio: g.cardio,
     equipmentAccess: p.equipmentAccess ?? "full_gym",
+    equipment: (p.equipment as EquipmentItem[] | null) ?? null,
+    focusAreas: (p.focusAreas as FocusArea[] | null) ?? null,
     conservativeStart: g.safety.conservativeStart,
     catalog,
   });
@@ -89,18 +100,4 @@ export async function createStarterRoutine(
     throw new UserFacingError("No encontré ejercicios compatibles con tu equipamiento para crear la rutina.");
   }
   return createRoutine({ name: built.name, activate: true, days: built.days });
-}
-
-/** Spread N days across the week when the athlete never picked weekdays. */
-function defaultTrainingDays(daysPerWeek: number): number[] {
-  const patterns: Record<number, number[]> = {
-    1: [1],
-    2: [1, 4],
-    3: [1, 3, 5],
-    4: [1, 2, 4, 5],
-    5: [1, 2, 3, 4, 5],
-    6: [1, 2, 3, 4, 5, 6],
-    7: [1, 2, 3, 4, 5, 6, 7],
-  };
-  return patterns[Math.min(7, Math.max(1, daysPerWeek))] ?? [1, 3, 5];
 }

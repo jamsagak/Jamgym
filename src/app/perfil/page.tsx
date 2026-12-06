@@ -4,6 +4,7 @@ import { AchievementBadge } from "@/components/game/AchievementBadge";
 import { PlayerCard } from "@/components/game/PlayerCard";
 import { ProgressBar } from "@/components/game/ProgressBar";
 import { ProfileForm } from "@/components/profile/ProfileForm";
+import type { EquipmentItem, FocusArea, Motivation } from "@/domain/types";
 import { isAuthEnabled } from "@/lib/auth";
 import { getProfile } from "@/server/athlete/service";
 import { getPlayerLevel, getSkills, listAchievements } from "@/server/gamification/service";
@@ -85,6 +86,10 @@ export default async function ProfilePage() {
           trainingDays: profile.trainingDays,
           sessionMinutes: profile.sessionMinutes,
           equipmentAccess: profile.equipmentAccess,
+          equipment: profile.equipment as EquipmentItem[] | null,
+          motivations: profile.motivations as Motivation[] | null,
+          focusAreas: profile.focusAreas as FocusArea[] | null,
+          targetWeightKg: profile.targetWeightKg,
           injuries: profile.injuries,
         }}
       />

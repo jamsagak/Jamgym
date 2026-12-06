@@ -3,6 +3,17 @@
  * answers into energy estimates, a training split, rep ranges, cardio guidance and
  * safety notes. General fitness guidance only: never medical advice.
  */
+import {
+  macroTargets,
+  recommendWeight,
+  restBetweenSets,
+  waterGlasses,
+  weightGoalTimeline,
+  type MacroTargets,
+  type RestGuidance,
+  type WeightGoalTimeline,
+  type WeightRecommendation,
+} from "./plan";
 import type { ActivityLevel, Experience, Goal, Sex } from "./types";
 
 /** Rounds to a multiple of `step`, without float artifacts (24.700000000000003). */
@@ -41,6 +52,32 @@ export function bmiCategory(value: number): BmiCategory {
   if (value < 35) return "obesity_1";
   if (value < 40) return "obesity_2";
   return "obesity_3";
+}
+
+/** Simplified CDC adult categories, used by the summary gauge. */
+export type BmiBand = "underweight" | "normal" | "overweight" | "obesity";
+
+export const BMI_BANDS: { band: BmiBand; label: string; from: number; to: number }[] = [
+  { band: "underweight", label: "Bajo peso", from: 15, to: 18.5 },
+  { band: "normal", label: "Normal", from: 18.5, to: 25 },
+  { band: "overweight", label: "Sobrepeso", from: 25, to: 30 },
+  { band: "obesity", label: "Obesidad", from: 30, to: 40 },
+];
+
+export interface BmiGauge {
+  band: BmiBand;
+  label: string;
+  /** Marker position on a 15–40 scale, 0–100 (clamped). */
+  positionPct: number;
+}
+
+/** CDC adult BMI bands (< 18.5, 18.5–24.9, 25–29.9, ≥ 30) and where the value sits on the gauge. */
+export function bmiGauge(value: number): BmiGauge {
+  const first = BMI_BANDS[0]!;
+  const last = BMI_BANDS[BMI_BANDS.length - 1]!;
+  const found = BMI_BANDS.find((b) => value < b.to) ?? last;
+  const pct = ((value - first.from) / (last.to - first.from)) * 100;
+  return { band: found.band, label: found.label, positionPct: Math.min(100, Math.max(0, round(pct, 0.1))) };
 }
 
 /** Mifflin–St Jeor basal metabolic rate (kcal/day). */
@@ -85,8 +122,9 @@ export interface CalorieTarget extends Range {
 }
 
 /**
- * Daily calories by goal: fat loss ≈ TDEE −15–20 % (never below BMR), hypertrophy
- * ≈ +5–10 %, strength / general ≈ maintenance (±5 %). Rounded to 10 kcal.
+ * Daily calories by goal: fat loss ≈ TDEE −15–20 % (never below BMR), recomposition
+ * ≈ −10 % (never below BMR), hypertrophy ≈ +5–10 %, strength / general ≈ maintenance
+ * (±5 %). Rounded to 10 kcal.
  */
 export function calorieTarget(tdeeKcal: number, bmrKcal: number, goal: Goal): CalorieTarget {
   const r10 = (n: number) => round(n, 10);
@@ -102,6 +140,14 @@ export function calorieTarget(tdeeKcal: number, bmrKcal: number, goal: Goal): Ca
       explanation: floored
         ? "Déficit suave para perder grasa, sin bajar de tu metabolismo basal."
         : "Déficit del 15–20 % para perder grasa conservando músculo.",
+    };
+  }
+  if (goal === "recomposition") {
+    return {
+      min: r10(Math.max(bmrKcal, tdeeKcal * 0.85)),
+      max: r10(Math.max(bmrKcal, tdeeKcal * 0.95)),
+      target: r10(Math.max(bmrKcal, tdeeKcal * 0.9)),
+      explanation: "Déficit ligero (~10 %) para perder grasa mientras el entrenamiento de fuerza construye músculo.",
     };
   }
   if (goal === "hypertrophy") {
@@ -126,7 +172,13 @@ export interface ProteinTarget extends Range {
   explanation: string;
 }
 
-const PROTEIN_G_PER_KG: Record<Goal, number> = { fat_loss: 2.0, hypertrophy: 1.8, strength: 1.8, general: 1.6 };
+const PROTEIN_G_PER_KG: Record<Goal, number> = {
+  fat_loss: 2.0,
+  recomposition: 2.0,
+  hypertrophy: 1.8,
+  strength: 1.8,
+  general: 1.6,
+};
 
 /**
  * Protein 1.6–2.2 g per kg of bodyweight. With a known body-fat % the target is
@@ -289,7 +341,8 @@ export function repRanges(goal: Goal): RepRanges {
       explanation: "Básicos pesados a 3–6 repeticiones con descansos largos (2–3 min); accesorios a 6–10.",
     };
   }
-  if (goal === "hypertrophy") {
+  // Recomposition trains like hypertrophy (the deficit is small).
+  if (goal === "hypertrophy" || goal === "recomposition") {
     return {
       compound: { min: 6, max: 12 },
       accessory: { min: 10, max: 15 },
@@ -310,7 +363,9 @@ export interface CardioGuidance {
   explanation: string;
 }
 
-/** Cardio by activity level and goal. Sedentary starts with short walks (matches the cardio engine's 10-minute start). */
+/**
+ * Cardio by activity level and goal (recomposition is treated like general fitness).
+ * Sedentary starts with short walks (matches the cardio engine's 10-minute start). */
 export function cardioGuidance(activity: ActivityLevel, goal: Goal): CardioGuidance {
   const fatLoss = goal === "fat_loss";
   if (activity === "sedentary") {
@@ -419,6 +474,9 @@ export interface GuidelinesInput {
   daysPerWeek: number;
   sessionMinutes: number | null;
   injuries: string | null;
+  /** Optional weight goal; with `startDate` (YYYY-MM-DD) the timeline gets estimated dates. */
+  targetWeightKg?: number | null;
+  startDate?: string | null;
 }
 
 export interface BodySummary {
@@ -426,6 +484,7 @@ export interface BodySummary {
   bmi: number | null;
   bmiCategory: BmiCategory | null;
   bmiLabel: string | null;
+  bmiGauge: BmiGauge | null;
   leanMassKg: number | null;
   bmrMifflin: number | null;
   bmrKatchMcArdle: number | null;
@@ -437,7 +496,10 @@ export interface BodySummary {
 export interface NutritionGuidelines {
   calories: CalorieTarget;
   proteinG: ProteinTarget;
+  macros: MacroTargets;
   waterL: number;
+  /** 250 ml glasses. */
+  waterGlasses: number;
 }
 
 export interface TrainingGuidelines {
@@ -447,6 +509,11 @@ export interface TrainingGuidelines {
   split: SplitRecommendation;
   reps: RepRanges;
   cardio: CardioGuidance;
+  rest: RestGuidance;
+  /** Null when there is no target weight (or no current weight). */
+  weightGoal: WeightGoalTimeline | null;
+  /** Recommended weight in three levels (healthy BMI range, body-fat range, first milestone). */
+  weightRecommendation: WeightRecommendation;
   safety: { conservativeStart: boolean; startRpe: Range; flags: SafetyFlag[]; disclaimer: string };
   /** Profile fields that are missing and limit these guidelines. */
   missing: string[];
@@ -477,19 +544,42 @@ export function buildTrainingGuidelines(input: GuidelinesInput, currentYear: num
   const activity = input.activityLevel ?? "sedentary";
   const tdeeKcal = bmrKcal !== null ? tdee(bmrKcal, activity) : null;
 
-  const nutrition: NutritionGuidelines | null =
-    bmrKcal !== null && tdeeKcal !== null && input.weightKg !== null
-      ? {
-          calories: calorieTarget(tdeeKcal, bmrKcal, input.goal),
-          proteinG: proteinTarget({
-            weightKg: input.weightKg,
-            heightCm: input.heightCm,
-            bodyFatPct: input.bodyFatPct,
-            goal: input.goal,
-          }),
-          waterL: waterLiters(input.weightKg),
-        }
+  let nutrition: NutritionGuidelines | null = null;
+  if (bmrKcal !== null && tdeeKcal !== null && input.weightKg !== null) {
+    const calories = calorieTarget(tdeeKcal, bmrKcal, input.goal);
+    const proteinG = proteinTarget({
+      weightKg: input.weightKg,
+      heightCm: input.heightCm,
+      bodyFatPct: input.bodyFatPct,
+      goal: input.goal,
+    });
+    const waterL = waterLiters(input.weightKg);
+    nutrition = {
+      calories,
+      proteinG,
+      macros: macroTargets({ calories: calories.target, proteinG: proteinG.target, weightKg: input.weightKg }),
+      waterL,
+      waterGlasses: waterGlasses(waterL),
+    };
+  }
+  const weightGoal =
+    input.weightKg !== null && input.targetWeightKg != null
+      ? weightGoalTimeline({
+          currentKg: input.weightKg,
+          targetKg: input.targetWeightKg,
+          heightCm: input.heightCm,
+          startDate: input.startDate ?? null,
+        })
       : null;
+
+  const weightRecommendation = recommendWeight({
+    heightCm: input.heightCm,
+    weightKg: input.weightKg,
+    age,
+    sex: input.sex,
+    bodyFatPct: input.bodyFatPct,
+    goal: input.goal,
+  });
 
   const flags = safetyFlags({ age, bmi: bmiValue, activity: input.activityLevel, injuries: input.injuries });
   const conservativeStart = flags.length > 0 || input.experience === "beginner" || activity === "sedentary";
@@ -500,6 +590,7 @@ export function buildTrainingGuidelines(input: GuidelinesInput, currentYear: num
       bmi: bmiValue,
       bmiCategory: category,
       bmiLabel: category ? BMI_CATEGORY_LABELS[category] : null,
+      bmiGauge: bmiValue !== null ? bmiGauge(bmiValue) : null,
       leanMassKg: lean,
       bmrMifflin: mifflin,
       bmrKatchMcArdle: katch,
@@ -510,6 +601,9 @@ export function buildTrainingGuidelines(input: GuidelinesInput, currentYear: num
     split: recommendSplit(input.daysPerWeek, input.sessionMinutes ?? DEFAULT_SESSION_MINUTES, input.experience),
     reps: repRanges(input.goal),
     cardio: cardioGuidance(activity, input.goal),
+    rest: restBetweenSets(input.goal),
+    weightGoal,
+    weightRecommendation,
     safety: {
       conservativeStart,
       startRpe: conservativeStart ? { min: 6, max: 7 } : { min: 7, max: 8 },

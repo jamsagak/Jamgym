@@ -1,40 +1,50 @@
+import { isCoachEnabled } from "@/ai/coach";
 import { OnboardingWizard } from "@/components/onboarding/OnboardingWizard";
+import { equipmentItemsFromAccess } from "@/domain/equipment";
+import { spreadTrainingDays } from "@/domain/routineBuilder";
+import type { EquipmentItem, FocusArea, Motivation } from "@/domain/types";
 import { getProfile } from "@/server/athlete/service";
 import { today } from "@/server/clock";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Cuestionario · Jamgym" };
 
+const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
+
 export default async function OnboardingPage() {
   const profile = await getProfile();
+  const date = today();
+  const currentYear = Number(date.slice(0, 4));
+  // "Repetir cuestionario": pre-fill every answer from the saved profile.
   const repeat = profile.onboardingCompletedAt !== null;
-  const str = (n: number | null) => (n === null ? "" : String(n));
+  const daysPerWeek = profile.trainingDays?.length || profile.daysPerWeek || 3;
 
   return (
-    <main className="flex flex-col gap-4">
-      <header>
-        <p className="text-sm text-lime-300">{repeat ? "Actualiza tus datos" : "Bienvenido a Jamgym"}</p>
-        <h1 className="text-2xl font-bold">{repeat ? "Repetir cuestionario" : "Creemos tu plan"}</h1>
-        <p className="text-sm text-zinc-400">Unas preguntas rápidas y tu coach te arma la rutina.</p>
-      </header>
-      <OnboardingWizard
-        currentYear={Number(today().slice(0, 4))}
-        initial={{
-          name: profile.name,
-          birthYear: str(profile.birthYear),
-          sex: profile.sex ?? "",
-          heightCm: str(profile.heightCm),
-          bodyweightKg: str(profile.bodyweightKg),
-          bodyFatPct: str(profile.bodyFatPct),
-          activityLevel: profile.activityLevel ?? "",
-          goal: profile.goal,
-          experience: profile.experience,
-          trainingDays: profile.trainingDays ?? [],
-          sessionMinutes: profile.sessionMinutes ?? 60,
-          equipmentAccess: profile.equipmentAccess ?? "",
-          injuries: profile.injuries ?? "",
-        }}
-      />
-    </main>
+    <OnboardingWizard
+      currentYear={currentYear}
+      today={date}
+      coachEnabled={isCoachEnabled()}
+      repeat={repeat}
+      initial={{
+        goal: repeat ? profile.goal : "",
+        motivations: (profile.motivations ?? []) as Motivation[],
+        focusAreas: (profile.focusAreas ?? []) as FocusArea[],
+        experience: repeat ? profile.experience : "",
+        activityLevel: profile.activityLevel ?? "",
+        sex: profile.sex ?? "",
+        age: profile.birthYear !== null ? clamp(currentYear - profile.birthYear, 14, 90) : 30,
+        heightCm: profile.heightCm ?? 170,
+        heightUnit: "cm",
+        weightKg: profile.bodyweightKg ?? 70,
+        weightUnit: "kg",
+        targetWeightKg: profile.targetWeightKg,
+        bodyFatPct: profile.bodyFatPct === null ? "" : String(profile.bodyFatPct),
+        equipment: ((profile.equipment as EquipmentItem[] | null) ?? equipmentItemsFromAccess(profile.equipmentAccess)),
+        daysPerWeek,
+        trainingDays: profile.trainingDays?.length ? profile.trainingDays : spreadTrainingDays(daysPerWeek),
+        sessionMinutes: profile.sessionMinutes ?? 60,
+        injuries: profile.injuries ?? "",
+      }}
+    />
   );
 }

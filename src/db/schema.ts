@@ -59,6 +59,14 @@ export const athleteProfile = pgTable("athlete_profile", {
   sessionMinutes: integer("session_minutes"),
   equipmentAccess: equipmentAccessEnum("equipment_access"),
   injuries: text("injuries"),
+  // Onboarding v2 (nullable; text[] validated by the zod schemas, see domain/types.ts).
+  /** MOTIVATIONS values; the coach uses them for tone. */
+  motivations: text("motivations").array(),
+  /** FOCUS_AREAS values; `full_body` is exclusive. */
+  focusAreas: text("focus_areas").array(),
+  targetWeightKg: num("target_weight_kg", 5, 2),
+  /** EQUIPMENT_ITEMS values. `equipment_access` is derived from it (domain/equipment.ts). */
+  equipment: text("equipment").array(),
   onboardingCompletedAt: timestamp("onboarding_completed_at", { withTimezone: true }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

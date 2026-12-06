@@ -147,4 +147,80 @@ describe.skipIf(!TEST_URL)("onboarding (service layer, real database)", () => {
     await expect(athlete.updateProfile({ daysPerWeek: 5 })).rejects.toThrow(/trainingDays/);
     expect(await athlete.updateProfile({ daysPerWeek: 2, heightCm: 166 })).toMatchObject({ heightCm: 166, daysPerWeek: 2 });
   });
+
+  it("onboarding v2: equipment list, focus areas, motivations, target weight and the recomposition goal", async () => {
+    const result = await onboarding.completeOnboarding(
+      {
+        ...ANSWERS,
+        name: undefined,
+        equipmentAccess: undefined,
+        equipment: ["machines", "dumbbells"],
+        goal: "recomposition",
+        motivations: ["health", "stress_relief"],
+        focusAreas: ["chest", "glutes"],
+        targetWeightKg: 68,
+        trainingDays: [2, 4, 6],
+      },
+      { createStarterRoutine: true },
+    );
+    expect(result.profile).toMatchObject({
+      name: "Ana", // an omitted name keeps the saved one
+      goal: "recomposition",
+      equipment: ["dumbbells", "machines"],
+      equipmentAccess: "basic_gym",
+      motivations: ["health", "stress_relief"],
+      focusAreas: ["chest", "glutes"],
+      targetWeightKg: 68,
+    });
+    expect(result.guidelines.weightGoal).toMatchObject({ kind: "loss", deltaKg: -4 });
+    expect(result.guidelines.nutrition?.macros.fatG).toBeGreaterThan(0);
+
+    const routine = result.routine!;
+    expect(routine.days.map((d) => d.dayOfWeek)).toEqual([2, 4, 6]);
+    const catalog = new Map((await exercises.listExercises()).map((e) => [e.id, e]));
+    const used = routine.days.flatMap((d) => d.exercises.map((e) => catalog.get(e.exerciseId)!));
+    const { isAvailableWithEquipment } = await import("@/domain/equipment");
+    for (const e of used) expect(isAvailableWithEquipment(e.equipment, ["dumbbells", "machines"])).toBe(true);
+    // Machines count: a machine or cable exercise is in the routine.
+    expect(used.some((e) => ["Máquina", "Polea"].includes(e.equipment))).toBe(true);
+
+    const summary = await athlete.getAthleteSummary();
+    expect(summary.profile).toMatchObject({
+      motivations: ["health", "stress_relief"],
+      focusAreas: ["chest", "glutes"],
+      equipment: ["dumbbells", "machines"],
+      targetWeightKg: 68,
+    });
+    expect(summary.guidelines.weightGoal?.dates).not.toBeNull();
+    expect(summary.guidelines.rest).toMatchObject({ min: 60, max: 90 });
+  });
+
+  it("full body is exclusive and full gym implies everything", async () => {
+    const result = await onboarding.completeOnboarding({
+      ...ANSWERS,
+      equipmentAccess: undefined,
+      equipment: ["full_gym"],
+      focusAreas: ["full_body", "chest"],
+    });
+    expect(result.profile.focusAreas).toEqual(["full_body"]);
+    expect(result.profile.equipmentAccess).toBe("full_gym");
+    expect(result.profile.equipment).toHaveLength(6);
+  });
+
+  it("profile updates: the equipment list derives the access level; a different access level alone clears it", async () => {
+    expect(await athlete.updateProfile({ equipment: ["bodyweight", "kettlebells"] })).toMatchObject({
+      equipment: ["bodyweight", "kettlebells"],
+      equipmentAccess: "home_dumbbells",
+    });
+    expect(await athlete.updateProfile({ equipmentAccess: "home_dumbbells" })).toMatchObject({
+      equipment: ["bodyweight", "kettlebells"],
+    });
+    expect(await athlete.updateProfile({ equipmentAccess: "full_gym" })).toMatchObject({ equipment: null, equipmentAccess: "full_gym" });
+    expect(await athlete.updateProfile({ focusAreas: ["glutes", "full_body"], motivations: [], targetWeightKg: null })).toMatchObject({
+      focusAreas: ["full_body"],
+      motivations: null,
+      targetWeightKg: null,
+    });
+    await expect(athlete.updateProfile({ equipment: [] })).rejects.toThrow();
+  });
 });
