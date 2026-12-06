@@ -1,0 +1,96 @@
+/**
+ * Weekly missions, computed from the current ISO week (nothing is stored except
+ * the achievement granted when a mission is completed: `mission:<isoWeek>:<id>`).
+ */
+import type { AchievementCandidate } from "./achievements";
+
+export type MissionId = "train_days" | "set_pr" | "cardio_sessions" | "routine_today";
+
+export interface Mission {
+  id: MissionId;
+  title: string;
+  description: string;
+  progress: number;
+  target: number;
+  completed: boolean;
+  xp: number;
+}
+
+export interface MissionInput {
+  /** Planned training days per week from the athlete profile (defaults to 3). */
+  daysPerWeek: number | null;
+  /** Distinct dates trained during the ISO week. */
+  trainedDates: string[];
+  /** Personal-record achievements unlocked during the ISO week. */
+  prsThisWeek: number;
+  /** Cardio entries logged during the ISO week. */
+  cardioSessionsThisWeek: number;
+  /** Exercise ids planned for today in the active routine (empty → mission not shown). */
+  todayRoutineExerciseIds: string[];
+  /** Exercise ids logged today. */
+  todayLoggedExerciseIds: string[];
+}
+
+function mission(
+  id: MissionId,
+  title: string,
+  description: string,
+  progress: number,
+  target: number,
+  xp: number,
+): Mission {
+  const capped = Math.min(progress, target);
+  return { id, title, description, progress: capped, target, completed: capped >= target, xp };
+}
+
+export function computeWeeklyMissions(input: MissionInput): Mission[] {
+  const days = Math.max(1, input.daysPerWeek ?? 3);
+  const missions: Mission[] = [
+    mission(
+      "train_days",
+      `Entrena ${days} días`,
+      `Cumple tu plan de ${days} días de entrenamiento esta semana.`,
+      new Set(input.trainedDates).size,
+      days,
+      60,
+    ),
+    mission("set_pr", "Bate 1 récord", "Consigue al menos un récord personal esta semana.", input.prsThisWeek, 1, 30),
+    mission(
+      "cardio_sessions",
+      "2 sesiones de cardio",
+      "Registra dos sesiones de cardio esta semana.",
+      input.cardioSessionsThisWeek,
+      2,
+      30,
+    ),
+  ];
+
+  const planned = [...new Set(input.todayRoutineExerciseIds)];
+  if (planned.length > 0) {
+    const logged = new Set(input.todayLoggedExerciseIds);
+    missions.push(
+      mission(
+        "routine_today",
+        "Completa la rutina de hoy",
+        "Registra todos los ejercicios del día de tu rutina.",
+        planned.filter((id) => logged.has(id)).length,
+        planned.length,
+        40,
+      ),
+    );
+  }
+  return missions;
+}
+
+/** Achievements for every completed mission (idempotent per ISO week and mission id). */
+export function missionAchievements(weekKey: string, missions: Mission[]): AchievementCandidate[] {
+  return missions
+    .filter((m) => m.completed)
+    .map((m) => ({
+      code: `mission:${weekKey}:${m.id}`,
+      title: `Misión cumplida: ${m.title}`,
+      description: m.description,
+      xp: m.xp,
+      exerciseId: null,
+    }));
+}

@@ -1,0 +1,185 @@
+"use client";
+
+import { Minus, Plus, Save } from "lucide-react";
+import { useState, useTransition } from "react";
+import { logWorkoutAction } from "@/app/actions";
+import { useToast } from "@/components/ui/Toast";
+
+interface SetRow {
+  weightKg: string;
+  reps: string;
+  rpe: string;
+}
+
+export interface LogFormProps {
+  exercise: { id: string; name: string; type: "strength" | "cardio" };
+  today: string;
+  strengthDefaults?: { sets: number; weightKg: number | null; reps: number };
+  cardioDefaults?: { durationMin: number; speedKmh: number; inclinePct: number };
+}
+
+const toNum = (v: string) => (v.trim() === "" ? null : Number(v.replace(",", ".")));
+
+export function LogForm({ exercise, today, strengthDefaults, cardioDefaults }: LogFormProps) {
+  const { show, showAchievements } = useToast();
+  const [pending, startTransition] = useTransition();
+  const [date, setDate] = useState(today);
+
+  const initialRows = Array.from({ length: strengthDefaults?.sets ?? 3 }, () => ({
+    weightKg: strengthDefaults?.weightKg?.toString() ?? "",
+    reps: strengthDefaults?.reps.toString() ?? "",
+    rpe: "",
+  }));
+  const [rows, setRows] = useState<SetRow[]>(initialRows);
+  const [cardio, setCardio] = useState({
+    durationMin: cardioDefaults?.durationMin.toString() ?? "",
+    speedKmh: cardioDefaults?.speedKmh.toString() ?? "",
+    inclinePct: cardioDefaults?.inclinePct.toString() ?? "",
+    distanceKm: "",
+    rpe: "",
+  });
+
+  const updateRow = (i: number, patch: Partial<SetRow>) =>
+    setRows((r) => r.map((row, idx) => (idx === i ? { ...row, ...patch } : row)));
+
+  function submit(event: React.FormEvent) {
+    event.preventDefault();
+    const base = { performedOn: date };
+    const input =
+      exercise.type === "strength"
+        ? {
+            ...base,
+            strength: [
+              {
+                exerciseId: exercise.id,
+                sets: rows
+                  .filter((r) => r.reps.trim() !== "")
+                  .map((r) => ({ weightKg: toNum(r.weightKg) ?? 0, reps: Number(r.reps), rpe: toNum(r.rpe) })),
+              },
+            ],
+          }
+        : {
+            ...base,
+            cardio: [
+              {
+                exerciseId: exercise.id,
+                durationMin: toNum(cardio.durationMin) ?? 0,
+                speedKmh: toNum(cardio.speedKmh) ?? 0,
+                inclinePct: toNum(cardio.inclinePct) ?? 0,
+                distanceKm: toNum(cardio.distanceKm),
+                rpe: toNum(cardio.rpe),
+              },
+            ],
+          };
+
+    startTransition(async () => {
+      const result = await logWorkoutAction(input);
+      if (!result.ok) {
+        show({ variant: "error", title: "No se pudo guardar", description: result.error });
+        return;
+      }
+      show({ variant: "info", title: "Entrenamiento guardado", description: `+${result.data.xpGained} XP` });
+      showAchievements(result.data.unlocked);
+    });
+  }
+
+  return (
+    <form id="registrar" onSubmit={submit} className="card flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="section-title mb-0">Registrar</h2>
+        <input
+          type="date"
+          value={date}
+          max={today}
+          onChange={(e) => setDate(e.target.value)}
+          className="input w-auto py-1 text-sm"
+          aria-label="Fecha"
+        />
+      </div>
+
+      {exercise.type === "strength" ? (
+        <>
+          <div className="grid grid-cols-[2rem_1fr_1fr_1fr] gap-2 text-center">
+            <span className="label">#</span>
+            <span className="label">Kg</span>
+            <span className="label">Reps</span>
+            <span className="label">RPE</span>
+            {rows.map((row, i) => (
+              <Row key={i} index={i} row={row} onChange={(patch) => updateRow(i, patch)} />
+            ))}
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              className="btn-secondary flex-1"
+              onClick={() => setRows((r) => [...r, { ...(r[r.length - 1] ?? { weightKg: "", reps: "", rpe: "" }) }])}
+            >
+              <Plus className="size-4" /> Serie
+            </button>
+            <button
+              type="button"
+              className="btn-secondary flex-1"
+              disabled={rows.length <= 1}
+              onClick={() => setRows((r) => r.slice(0, -1))}
+            >
+              <Minus className="size-4" /> Quitar
+            </button>
+          </div>
+        </>
+      ) : (
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Minutos" value={cardio.durationMin} onChange={(v) => setCardio({ ...cardio, durationMin: v })} />
+          <Field label="Velocidad (km/h)" value={cardio.speedKmh} onChange={(v) => setCardio({ ...cardio, speedKmh: v })} />
+          <Field label="Inclinación (%)" value={cardio.inclinePct} onChange={(v) => setCardio({ ...cardio, inclinePct: v })} />
+          <Field label="Distancia (km)" value={cardio.distanceKm} onChange={(v) => setCardio({ ...cardio, distanceKm: v })} />
+          <Field label="RPE (1-10)" value={cardio.rpe} onChange={(v) => setCardio({ ...cardio, rpe: v })} />
+        </div>
+      )}
+
+      <button type="submit" disabled={pending} className="btn-primary">
+        <Save className="size-4" /> {pending ? "Guardando…" : "Guardar"}
+      </button>
+    </form>
+  );
+}
+
+function Row({ index, row, onChange }: { index: number; row: SetRow; onChange: (patch: Partial<SetRow>) => void }) {
+  return (
+    <>
+      <span className="self-center text-sm text-zinc-500">{index + 1}</span>
+      <input
+        inputMode="decimal"
+        className="input text-center"
+        value={row.weightKg}
+        placeholder="0"
+        aria-label={`Kg serie ${index + 1}`}
+        onChange={(e) => onChange({ weightKg: e.target.value })}
+      />
+      <input
+        inputMode="numeric"
+        className="input text-center"
+        value={row.reps}
+        placeholder="10"
+        aria-label={`Repeticiones serie ${index + 1}`}
+        onChange={(e) => onChange({ reps: e.target.value })}
+      />
+      <input
+        inputMode="decimal"
+        className="input text-center"
+        value={row.rpe}
+        placeholder="—"
+        aria-label={`RPE serie ${index + 1}`}
+        onChange={(e) => onChange({ rpe: e.target.value })}
+      />
+    </>
+  );
+}
+
+function Field({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <label className="flex flex-col gap-1">
+      <span className="label">{label}</span>
+      <input inputMode="decimal" className="input" value={value} onChange={(e) => onChange(e.target.value)} />
+    </label>
+  );
+}

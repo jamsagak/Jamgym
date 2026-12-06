@@ -1,0 +1,105 @@
+import { CalendarDays, CheckCircle2, ChevronRight, MessageCircle, Trophy } from "lucide-react";
+import Link from "next/link";
+import { AchievementBadge } from "@/components/game/AchievementBadge";
+import { MissionList } from "@/components/game/MissionList";
+import { PlayerCard } from "@/components/game/PlayerCard";
+import { RecommendationSummary } from "@/components/training/RecommendationCard";
+import { DAY_NAMES_ES, isoDayOfWeek } from "@/domain/dates";
+import { getProfile } from "@/server/athlete/service";
+import { today } from "@/server/clock";
+import { getPlayerLevel, getWeeklyMissions, listAchievements } from "@/server/gamification/service";
+import { getTodayPlan } from "@/server/routines/service";
+
+export const dynamic = "force-dynamic";
+
+export default async function HomePage() {
+  const date = today();
+  const [profile, player, weekly, plan, achievements] = await Promise.all([
+    getProfile(),
+    getPlayerLevel(),
+    getWeeklyMissions(date),
+    getTodayPlan(date),
+    listAchievements(4),
+  ]);
+
+  return (
+    <main className="flex flex-col gap-5">
+      <header>
+        <p className="text-sm text-zinc-500">
+          {DAY_NAMES_ES[isoDayOfWeek(date)]} · {date}
+        </p>
+        <h1 className="text-2xl font-bold">Hoy</h1>
+      </header>
+
+      <PlayerCard name={profile.name} progress={player} />
+
+      <section>
+        <h2 className="section-title">
+          <CalendarDays className="size-4 text-lime-300" /> Entrenamiento de hoy
+        </h2>
+        {plan ? (
+          <div className="card flex flex-col gap-1">
+            <p className="text-sm text-zinc-400">
+              {plan.routineName} · <span className="text-zinc-200">{plan.title}</span>
+            </p>
+            <ul className="mt-2 flex flex-col divide-y divide-zinc-800">
+              {plan.items.map((item) => (
+                <li key={item.exerciseId} className="flex items-center gap-3 py-3">
+                  <div className="flex-1">
+                    <p className="flex items-center gap-1.5 font-medium">
+                      {item.doneToday && <CheckCircle2 className="size-4 text-lime-300" />}
+                      {item.exerciseName}
+                    </p>
+                    <p className="text-sm text-lime-200">
+                      <RecommendationSummary rec={item.recommendation} />
+                    </p>
+                    <p className="text-xs text-zinc-500">{item.recommendation.recommendation.reason}</p>
+                  </div>
+                  <Link href={`/ejercicios/${item.exerciseId}#registrar`} className="btn-secondary px-3 py-2 text-sm">
+                    Registrar
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <div className="card flex flex-col gap-3">
+            <p className="text-sm text-zinc-300">
+              No tienes rutina para hoy. Pídele al coach que te arme una o registra un ejercicio suelto.
+            </p>
+            <div className="flex gap-2">
+              <Link href="/coach" className="btn-primary flex-1">
+                <MessageCircle className="size-4" /> Hablar con el coach
+              </Link>
+              <Link href="/ejercicios" className="btn-secondary flex-1">
+                Ejercicios
+              </Link>
+            </div>
+          </div>
+        )}
+      </section>
+
+      <MissionList missions={weekly.missions} />
+
+      <section>
+        <div className="flex items-center justify-between">
+          <h2 className="section-title">
+            <Trophy className="size-4 text-amber-300" /> Últimos logros
+          </h2>
+          <Link href="/perfil" className="flex items-center text-xs text-zinc-400 hover:text-zinc-200">
+            Ver todos <ChevronRight className="size-3" />
+          </Link>
+        </div>
+        {achievements.length ? (
+          <div className="flex flex-col gap-2">
+            {achievements.map((a) => (
+              <AchievementBadge key={a.id} code={a.code} title={a.title} xp={a.xp} />
+            ))}
+          </div>
+        ) : (
+          <p className="card text-sm text-zinc-400">Registra tu primer entrenamiento para desbloquear logros.</p>
+        )}
+      </section>
+    </main>
+  );
+}

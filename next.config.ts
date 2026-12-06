@@ -1,12 +1,8 @@
-import type { NextConfig } from 'next';
+import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  images: {
-    remotePatterns: [
-      { protocol: 'https', hostname: 'static.exercisedb.dev' },
-      { protocol: 'https', hostname: 'raw.githubusercontent.com' },
-    ],
-  },
+  output: "standalone",
+  poweredByHeader: false,
 };
 
 export default nextConfig;

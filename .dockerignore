@@ -1,0 +1,26 @@
+node_modules
+.next
+dist
+coverage
+.git
+.gitignore
+.env*
+!.env.example
+android
+.expo
+.atl
+.claude
+docker
+tests
+*.md
+Dockerfile
+.dockerignore
+npm-debug.log*
+
+# Legacy files from the previous app (pending deletion) - never ship them
+/app
+/components
+/lib
+/types
+/tailwind.config.ts
+.env.local.example

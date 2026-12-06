@@ -1,0 +1,23 @@
+# Local development database. Start with: docker compose up -d
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: jamgym
+      POSTGRES_PASSWORD: jamgym
+      POSTGRES_DB: jamgym
+    ports:
+      - "5433:5432"
+    volumes:
+      - jamgym_pg:/var/lib/postgresql/data
+      # Creates the jamgym_test database used by the integration tests (first start only).
+      - ./docker/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jamgym -d jamgym"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  jamgym_pg:

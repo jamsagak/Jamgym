@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  @apply bg-zinc-950 text-zinc-100 antialiased;
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl border border-zinc-800 bg-zinc-900/70 p-4 shadow-lg shadow-black/20;
+  }
+  .label {
+    @apply text-xs font-medium tracking-wide text-zinc-400 uppercase;
+  }
+  .input {
+    @apply w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-base text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-lime-400 focus:ring-2 focus:ring-lime-400/20;
+  }
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-lime-400 px-4 py-2.5 font-semibold text-zinc-950 transition hover:bg-lime-300 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-2.5 font-medium text-zinc-100 transition hover:bg-zinc-700 active:scale-[0.98] disabled:opacity-50;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-300;
+  }
+  .section-title {
+    @apply mb-2 flex items-center gap-2 text-sm font-semibold tracking-wide text-zinc-300 uppercase;
+  }
+}
+
+@keyframes toast-in {
+  /* Transform only: if the animation is throttled (background tab), the toast stays fully readable. */
+  from {
+    transform: translateY(-12px) scale(0.96);
+  }
+  to {
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-toast-in {
+  animation: toast-in 0.25s ease-out;
+}

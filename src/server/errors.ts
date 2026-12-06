@@ -1,0 +1,21 @@
+import { z } from "zod";
+
+/** An error whose message is safe (and meant) to show to the athlete, in Spanish. */
+export class UserFacingError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "UserFacingError";
+  }
+}
+
+/** Converts any thrown value into a Spanish message suitable for the UI or a tool result. */
+export function toUserMessage(error: unknown): string {
+  if (error instanceof UserFacingError) return error.message;
+  if (error instanceof z.ZodError) {
+    const issue = error.issues[0];
+    const path = issue?.path.length ? `${issue.path.join(".")}: ` : "";
+    return `Datos inválidos — ${path}${issue?.message ?? "revisa el formulario"}`;
+  }
+  console.error(error);
+  return "Algo salió mal. Inténtalo de nuevo.";
+}

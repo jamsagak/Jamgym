@@ -1,0 +1,128 @@
+/**
+ * Coach tools: thin wrappers over the application services. They never touch the
+ * database directly, so the coach and the manual UI share exactly the same rules.
+ */
+import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
+import { z } from "zod";
+import { getAthleteSummary, updateProfile } from "@/server/athlete/service";
+import { toUserMessage } from "@/server/errors";
+import { createExercise, findExercises, listExercises } from "@/server/exercises/service";
+import type { UnlockedAchievement } from "@/server/gamification/service";
+import { getRecommendation } from "@/server/progression/service";
+import { createRoutine, getActiveRoutine } from "@/server/routines/service";
+import { createExerciseSchema, createRoutineSchema, logWorkoutSchema, updateProfileSchema } from "@/server/schemas";
+import { deleteLastWorkout, getExerciseHistory, logWorkout } from "@/server/workouts/service";
+
+/** Collects side effects of a coach turn that the UI needs (e.g. achievement badges). */
+export interface CoachTurnContext {
+  unlocked: UnlockedAchievement[];
+}
+
+async function respond(fn: () => Promise<unknown>): Promise<string> {
+  try {
+    return JSON.stringify(await fn());
+  } catch (error) {
+    return JSON.stringify({ error: toUserMessage(error) });
+  }
+}
+
+const exerciseView = (e: { id: string; name: string; type: string; muscleGroup: string; equipment: string; repMin: number; repMax: number }) => ({
+  id: e.id,
+  name: e.name,
+  type: e.type,
+  muscleGroup: e.muscleGroup,
+  equipment: e.equipment,
+  repRange: `${e.repMin}-${e.repMax}`,
+});
+
+/** Tools are created per request so they can report into the turn context. Order is fixed (prompt caching). */
+export function createCoachTools(ctx: CoachTurnContext) {
+  return [
+    betaZodTool({
+      name: "get_athlete_summary",
+      description:
+        "Get the athlete's profile, coach_notes, skill levels, recent personal records, this week's missions, active routine and today's date. Call this at the start of every conversation and whenever you need fresh context.",
+      inputSchema: z.object({}),
+      run: () => respond(() => getAthleteSummary()),
+    }),
+    betaZodTool({
+      name: "list_exercises",
+      description: "List all available exercises (id, name, type, muscle group). Call when you need to browse the catalog or build a routine.",
+      inputSchema: z.object({}),
+      run: () => respond(async () => (await listExercises()).map(exerciseView)),
+    }),
+    betaZodTool({
+      name: "find_exercise",
+      description:
+        "Fuzzy, accent-insensitive search of exercises by name. Call this to resolve every exercise the athlete mentions before logging or recommending. Returns up to 5 matches, best first (empty if none).",
+      inputSchema: z.object({ query: z.string().min(1).describe("Exercise name as the athlete said it, e.g. 'press banca'") }),
+      run: ({ query }) => respond(async () => (await findExercises(query)).map(exerciseView)),
+    }),
+    betaZodTool({
+      name: "create_exercise",
+      description:
+        "Create a new exercise when find_exercise has no match. If an exercise with the same name exists it is returned instead (alreadyExisted = true).",
+      inputSchema: createExerciseSchema,
+      run: (input) =>
+        respond(async () => {
+          const { exercise, alreadyExisted } = await createExercise(input, "ai");
+          return { exercise: exerciseView(exercise), alreadyExisted };
+        }),
+    }),
+    betaZodTool({
+      name: "log_workout",
+      description:
+        "Save a workout session: strength sets and/or cardio entries, using exercise ids. Call once per session after resolving exercises. Returns what was saved, XP gained and newly unlocked achievements (celebrate them).",
+      inputSchema: logWorkoutSchema,
+      run: (input) =>
+        respond(async () => {
+          const result = await logWorkout(input);
+          ctx.unlocked.push(...result.unlocked);
+          return result;
+        }),
+    }),
+    betaZodTool({
+      name: "get_exercise_history",
+      description: "Recent sessions of one exercise, newest first (sets, top weight, e1RM, or cardio values). Call to review progress.",
+      inputSchema: z.object({
+        exerciseId: z.uuid(),
+        limit: z.number().int().min(1).max(50).default(10),
+      }),
+      run: ({ exerciseId, limit }) => respond(() => getExerciseHistory(exerciseId, limit)),
+    }),
+    betaZodTool({
+      name: "get_recommendation",
+      description:
+        "Progression engine output for the next session of an exercise (weightKg, targetReps, sets, reasonCode, reason; or cardio duration/speed/incline). Call this before recommending ANY number: never invent weights, reps or cardio values.",
+      inputSchema: z.object({ exerciseId: z.uuid() }),
+      run: ({ exerciseId }) => respond(() => getRecommendation(exerciseId)),
+    }),
+    betaZodTool({
+      name: "update_athlete_profile",
+      description:
+        "Update the athlete profile (name, goal, experience, bodyweightKg, daysPerWeek) and/or add a line to coach notes with appendCoachNote. Call when you learn durable facts: injuries, preferences, schedule, goals.",
+      inputSchema: updateProfileSchema,
+      run: (input) => respond(() => updateProfile(input)),
+    }),
+    betaZodTool({
+      name: "create_routine",
+      description:
+        "Create a weekly routine (days 1=Monday … 7=Sunday, each with exercises, sets and rep range) and by default make it the active one. Call only when the athlete asks for or accepts a routine.",
+      inputSchema: createRoutineSchema,
+      run: (input) => respond(() => createRoutine(input)),
+    }),
+    betaZodTool({
+      name: "get_active_routine",
+      description: "Get the active routine with exercise names per day (null if none).",
+      inputSchema: z.object({}),
+      run: () => respond(() => getActiveRoutine()),
+    }),
+    betaZodTool({
+      name: "delete_last_log",
+      description:
+        "Undo: delete the most recently logged workout (and the achievements it unlocked). Call only when the athlete says the last log was wrong or asks to undo it.",
+      inputSchema: z.object({}),
+      run: () => respond(async () => ({ deleted: await deleteLastWorkout() })),
+    }),
+  ];
+}

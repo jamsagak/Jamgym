@@ -1,0 +1,115 @@
+/**
+ * Input schemas shared by server actions (manual UI) and AI tools. Services parse
+ * their input with these, so both entry points get exactly the same validation.
+ */
+import { z } from "zod";
+import { EXERCISE_TYPES, EXPERIENCE_LEVELS, GOALS, MUSCLE_GROUPS } from "@/domain/types";
+
+z.config(z.locales.es());
+
+const dateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Usa el formato AAAA-MM-DD");
+const rpe = z.number().min(1).max(10).nullable().optional().describe("Rate of perceived exertion 1-10 (optional)");
+const exerciseId = z.uuid().describe("Exercise id (uuid) from list_exercises / find_exercise");
+
+export const createExerciseSchema = z
+  .object({
+    name: z.string().trim().min(2).max(80).describe("Exercise name in Spanish, e.g. 'Press de banca'"),
+    type: z.enum(EXERCISE_TYPES),
+    muscleGroup: z.enum(MUSCLE_GROUPS).describe("Primary muscle group; cardio exercises use 'cardio'"),
+    equipment: z.string().trim().max(60).optional(),
+    repMin: z.number().int().min(1).max(100).optional().describe("Bottom of the rep range (default 8)"),
+    repMax: z.number().int().min(1).max(100).optional().describe("Top of the rep range (default 12)"),
+    targetSets: z.number().int().min(1).max(10).optional().describe("Working sets per session (default 3)"),
+    incrementKg: z
+      .number()
+      .min(0)
+      .max(20)
+      .optional()
+      .describe("Weight jump when progressing (default 2.5; 1 for small muscles)"),
+    notes: z.string().trim().max(500).optional(),
+  })
+  .refine((v) => v.repMin === undefined || v.repMax === undefined || v.repMin <= v.repMax, {
+    message: "El mínimo de repeticiones no puede superar el máximo",
+    path: ["repMin"],
+  });
+export type CreateExerciseInput = z.input<typeof createExerciseSchema>;
+
+export const strengthEntrySchema = z.object({
+  exerciseId,
+  sets: z
+    .array(
+      z.object({
+        weightKg: z.number().min(0).max(1000).describe("Load in kg; 0 for bodyweight"),
+        reps: z.number().int().min(1).max(300),
+        rpe,
+      }),
+    )
+    .min(1)
+    .max(30),
+});
+
+export const cardioEntrySchema = z.object({
+  exerciseId,
+  durationMin: z.number().positive().max(600),
+  speedKmh: z.number().min(0).max(40).default(0),
+  inclinePct: z.number().min(0).max(40).default(0),
+  distanceKm: z.number().min(0).max(300).nullable().optional(),
+  rpe,
+});
+
+export const logWorkoutSchema = z
+  .object({
+    performedOn: dateString.optional().describe("Date YYYY-MM-DD; defaults to today"),
+    title: z.string().trim().max(80).optional(),
+    notes: z.string().trim().max(1000).optional(),
+    strength: z.array(strengthEntrySchema).max(30).default([]),
+    cardio: z.array(cardioEntrySchema).max(10).default([]),
+  })
+  .refine((v) => v.strength.length + v.cardio.length > 0, {
+    message: "Registra al menos un ejercicio",
+    path: ["strength"],
+  });
+export type LogWorkoutInput = z.input<typeof logWorkoutSchema>;
+
+export const updateProfileSchema = z.object({
+  name: z.string().trim().max(60).optional(),
+  goal: z.enum(GOALS).optional(),
+  experience: z.enum(EXPERIENCE_LEVELS).optional(),
+  bodyweightKg: z.number().min(20).max(400).nullable().optional(),
+  daysPerWeek: z.number().int().min(1).max(7).optional(),
+  coachNotes: z.string().max(5000).optional().describe("Replaces ALL coach notes. Prefer appendCoachNote."),
+  appendCoachNote: z
+    .string()
+    .trim()
+    .min(1)
+    .max(500)
+    .optional()
+    .describe("Adds one dated line to the coach notes (injuries, preferences, observations)"),
+});
+export type UpdateProfileInput = z.input<typeof updateProfileSchema>;
+
+export const routineExerciseSchema = z
+  .object({
+    exerciseId,
+    sets: z.number().int().min(1).max(10),
+    repMin: z.number().int().min(1).max(100),
+    repMax: z.number().int().min(1).max(100),
+  })
+  .refine((v) => v.repMin <= v.repMax, { message: "repMin debe ser ≤ repMax", path: ["repMin"] });
+
+export const createRoutineSchema = z.object({
+  name: z.string().trim().min(2).max(80),
+  activate: z.boolean().default(true).describe("Make it the active routine (only one can be active)"),
+  days: z
+    .array(
+      z.object({
+        dayOfWeek: z.number().int().min(1).max(7).describe("ISO day: 1 = Monday … 7 = Sunday"),
+        title: z.string().trim().min(1).max(60),
+        exercises: z.array(routineExerciseSchema).min(1).max(15),
+      }),
+    )
+    .min(1)
+    .max(7)
+    .refine((days) => new Set(days.map((d) => d.dayOfWeek)).size === days.length, "Cada día debe aparecer una vez"),
+});
+export type CreateRoutineInput = z.input<typeof createRoutineSchema>;
