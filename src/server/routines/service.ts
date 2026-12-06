@@ -1,7 +1,8 @@
 import { eq, inArray } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { exercises, routines, type RoutineDay } from "@/db/schema";
-import { DAY_NAMES_ES, isoDayOfWeek } from "@/domain/dates";
+import { addDays, DAY_NAMES_ES, isoDayOfWeek, isoWeekRange } from "@/domain/dates";
+import { weekDayStatus, type WeekDayStatus } from "@/domain/routineWeek";
 import { today } from "../clock";
 import { UserFacingError } from "../errors";
 import { getRecommendation, type Recommendation } from "../progression/service";
@@ -12,6 +13,8 @@ import { getActiveRoutineRow } from "./repository";
 export interface RoutineView {
   id: string;
   name: string;
+  /** Calendar date the routine was created (app time zone). */
+  startedOn: string;
   days: (Omit<RoutineDay, "exercises"> & {
     dayName: string;
     exercises: (RoutineDay["exercises"][number] & { exerciseName: string })[];
@@ -36,10 +39,20 @@ export async function createRoutine(raw: CreateRoutineInput): Promise<RoutineVie
     if (!row) throw new Error("Routine insert returned no row");
     return row;
   });
-  return toView(routine.id, routine.name, routine.days);
+  return toView(routine);
 }
 
-async function toView(id: string, name: string, days: RoutineDay[]): Promise<RoutineView> {
+async function toView({
+  id,
+  name,
+  days,
+  createdAt,
+}: {
+  id: string;
+  name: string;
+  days: RoutineDay[];
+  createdAt: Date;
+}): Promise<RoutineView> {
   const db = getDb();
   const ids = [...new Set(days.flatMap((d) => d.exercises.map((e) => e.exerciseId)))];
   const rows = ids.length
@@ -49,6 +62,7 @@ async function toView(id: string, name: string, days: RoutineDay[]): Promise<Rou
   return {
     id,
     name,
+    startedOn: today(createdAt),
     days: days.map((d) => ({
       ...d,
       dayName: DAY_NAMES_ES[d.dayOfWeek] ?? "",
@@ -59,7 +73,7 @@ async function toView(id: string, name: string, days: RoutineDay[]): Promise<Rou
 
 export async function getActiveRoutine(): Promise<RoutineView | null> {
   const row = await getActiveRoutineRow(getDb());
-  return row ? toView(row.id, row.name, row.days) : null;
+  return row ? toView(row) : null;
 }
 
 export interface TodayPlanItem {
@@ -99,4 +113,83 @@ export async function getTodayPlan(date: string = today()): Promise<TodayPlan | 
     })),
   );
   return { routineName: routine.name, date, dayName: day.dayName, title: day.title, items };
+}
+
+export interface WeekPlanDay {
+  dayOfWeek: number;
+  dayName: string;
+  date: string;
+  isToday: boolean;
+  status: WeekDayStatus;
+  /** Null on rest days. */
+  title: string | null;
+  items: TodayPlanItem[];
+}
+
+export interface WeekPlan {
+  routineName: string;
+  weekStart: string;
+  weekEnd: string;
+  days: WeekPlanDay[];
+}
+
+/**
+ * The active routine laid out on the ISO week (Monday → Sunday) that contains
+ * `weekOf`, with the engine's recommendation for every exercise and what was
+ * already logged each day. `date` is the real today, used for the day statuses.
+ */
+export async function getWeekPlan(date: string = today(), weekOf: string = date): Promise<WeekPlan | null> {
+  const routine = await getActiveRoutine();
+  if (!routine) return null;
+  const db = getDb();
+  const { start, end } = isoWeekRange(weekOf);
+
+  // One recommendation per distinct exercise + range, shared by every day that uses it.
+  const recommendations = new Map<string, Promise<Recommendation>>();
+  const recommend = (e: { exerciseId: string; sets: number; repMin: number; repMax: number }) => {
+    const key = `${e.exerciseId}:${e.sets}:${e.repMin}:${e.repMax}`;
+    let rec = recommendations.get(key);
+    if (!rec) {
+      rec = getRecommendation(e.exerciseId, { sets: e.sets, repMin: e.repMin, repMax: e.repMax });
+      recommendations.set(key, rec);
+    }
+    return rec;
+  };
+
+  const days = await Promise.all(
+    [1, 2, 3, 4, 5, 6, 7].map(async (dayOfWeek): Promise<WeekPlanDay> => {
+      const dayDate = addDays(start, dayOfWeek - 1);
+      const day = routine.days.find((d) => d.dayOfWeek === dayOfWeek);
+      const logged = day && dayDate <= date ? new Set(await getExerciseIdsLoggedOn(db, dayDate)) : new Set<string>();
+      const items = day
+        ? await Promise.all(
+            day.exercises.map(async (e) => ({
+              exerciseId: e.exerciseId,
+              exerciseName: e.exerciseName,
+              sets: e.sets,
+              repMin: e.repMin,
+              repMax: e.repMax,
+              doneToday: logged.has(e.exerciseId),
+              recommendation: await recommend(e),
+            })),
+          )
+        : [];
+      return {
+        dayOfWeek,
+        dayName: DAY_NAMES_ES[dayOfWeek] ?? "",
+        date: dayDate,
+        isToday: dayDate === date,
+        status: weekDayStatus({
+          date: dayDate,
+          today: date,
+          plannedExercises: items.length,
+          loggedExercises: items.filter((i) => i.doneToday).length,
+          routineStartedOn: routine.startedOn,
+        }),
+        title: day?.title ?? null,
+        items,
+      };
+    }),
+  );
+  return { routineName: routine.name, weekStart: start, weekEnd: end, days };
 }

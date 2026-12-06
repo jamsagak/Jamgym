@@ -64,9 +64,16 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       )}
 
       <section>
-        <h2 className="section-title">
-          <CalendarDays className="size-4 text-lime-300" /> Entrenamiento de hoy
-        </h2>
+        <div className="flex items-center justify-between">
+          <h2 className="section-title">
+            <CalendarDays className="size-4 text-lime-300" /> Entrenamiento de hoy
+          </h2>
+          {routine && (
+            <Link href="/rutina" className="mb-2 flex items-center text-xs text-zinc-400 hover:text-zinc-200">
+              Ver semana <ChevronRight className="size-3.5" />
+            </Link>
+          )}
+        </div>
         {plan ? (
           <div className="card flex flex-col gap-1">
             <p className="text-sm text-zinc-400">

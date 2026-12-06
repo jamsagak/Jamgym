@@ -35,6 +35,11 @@ export function isoWeekRange(date: string): { start: string; end: string } {
   return { start: format(start), end: format(end) };
 }
 
+/** `date` shifted by `days` (negative goes back). */
+export function addDays(date: string, days: number): string {
+  return format(new Date(parse(date).getTime() + days * DAY_MS));
+}
+
 /** ISO week key, e.g. `2026-W49`. */
 export function isoWeekKey(date: string): string {
   const d = parse(date);

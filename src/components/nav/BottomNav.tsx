@@ -1,11 +1,12 @@
 "use client";
 
-import { Dumbbell, Home, MessageCircle, User } from "lucide-react";
+import { CalendarDays, Dumbbell, Home, MessageCircle, User } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const TABS = [
   { href: "/", label: "Hoy", icon: Home },
+  { href: "/rutina", label: "Rutina", icon: CalendarDays },
   { href: "/coach", label: "Coach", icon: MessageCircle },
   { href: "/ejercicios", label: "Ejercicios", icon: Dumbbell },
   { href: "/perfil", label: "Perfil", icon: User },
@@ -23,7 +24,7 @@ export function BottomNav() {
             <li key={href}>
               <Link
                 href={href}
-                className={`flex flex-col items-center gap-1 px-4 py-3 text-xs font-medium transition ${
+                className={`flex flex-col items-center gap-1 px-2 py-3 text-xs font-medium transition ${
                   active ? "text-lime-300" : "text-zinc-500 hover:text-zinc-300"
                 }`}
               >
