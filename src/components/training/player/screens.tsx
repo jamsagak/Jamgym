@@ -10,6 +10,7 @@ import {
   Footprints,
   Gauge,
   Medal,
+  MoreHorizontal,
   Pause,
   Play,
   Plus,
@@ -27,6 +28,7 @@ import { MUSCLE_GROUP_LABELS } from "@/domain/types";
 import type { SessionSummary, TrainingItem, TrainingPlan } from "@/server/training/service";
 import { useNow } from "./hooks";
 import { fmtKg, formatClock, type CardioEntry, type ExerciseProgress, type SessionTotals, type TrainingSession } from "./session";
+import { ExerciseMenu, ReplacedNote, SkippedList, type TodayChangesApi } from "./TodayChanges";
 import { BottomBar, CompactGuide, EffortChips, GhostButton, PrimaryButton, Stepper } from "./ui";
 
 function prescription(item: TrainingItem): string {
@@ -67,15 +69,18 @@ function PhaseNote({ phase, compact = false }: { phase: PhaseTarget; compact?: b
 
 export function PreviewScreen({
   plan,
+  today,
   other,
   onStart,
   onResumeOther,
 }: {
   plan: TrainingPlan;
+  today: TodayChangesApi;
   other: TrainingSession | null;
   onStart: () => void;
   onResumeOther: () => void;
 }) {
+  const [menuFor, setMenuFor] = useState<TrainingItem | null>(null);
   const doneToday = plan.items.filter((i) => i.doneToday).length;
   return (
     <>
@@ -131,13 +136,25 @@ export function PreviewScreen({
                   {item.doneToday && <CheckCircle2 className="size-4 text-lime-300" aria-label="Hecho hoy" />}
                 </p>
                 <p className="text-sm text-lime-200">{prescription(item)}</p>
+                <ReplacedNote today={today} item={item} />
               </div>
+              <button
+                type="button"
+                onClick={() => setMenuFor(item)}
+                disabled={today.busy}
+                aria-label={`Opciones de ${item.name}`}
+                className="-mr-1 flex size-11 shrink-0 items-center justify-center rounded-full text-slate-400 transition hover:bg-white/5 hover:text-white focus-visible:ring-2 focus-visible:ring-lime-300/70 focus-visible:outline-none disabled:opacity-40"
+              >
+                <MoreHorizontal className="size-5" />
+              </button>
             </li>
           ))}
         </ol>
+        <SkippedList today={today} />
       </div>
+      {menuFor && <ExerciseMenu today={today} item={menuFor} onClose={() => setMenuFor(null)} />}
       <BottomBar>
-        <PrimaryButton onClick={onStart} disabled={plan.items.length === 0}>
+        <PrimaryButton onClick={onStart} disabled={plan.items.length === 0 || today.busy}>
           <Play className="size-5 fill-current" /> Empezar
         </PrimaryButton>
       </BottomBar>

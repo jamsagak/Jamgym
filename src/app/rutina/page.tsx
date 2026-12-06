@@ -1,4 +1,4 @@
-import { CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, Coffee, MessageCircle } from "lucide-react";
+import { CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, Coffee, MessageCircle, Pencil } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CycleCard } from "@/components/cycle/CycleCard";
@@ -135,6 +135,9 @@ export default async function RoutinePage({ searchParams }: { searchParams: Prom
         ))}
       </div>
 
+      <p className="text-center text-xs text-zinc-500">
+        Toca «Editar» en un día para cambiar, quitar, añadir u ordenar sus ejercicios.
+      </p>
       <Link href="/coach" className="btn-secondary">
         <MessageCircle className="size-4" /> Pedir cambios al coach
       </Link>
@@ -171,7 +174,16 @@ function DayCard({ day, today }: { day: WeekPlanDay; today: string }) {
           </h2>
           <p className="text-sm text-lime-200">{day.title}</p>
         </div>
-        <span className={`chip shrink-0 ${status.chip}`}>{status.label}</span>
+        <div className="flex shrink-0 items-center gap-1">
+          <span className={`chip ${status.chip}`}>{status.label}</span>
+          <Link
+            href={`/rutina/editar?dia=${day.dayOfWeek}`}
+            aria-label={`Editar ${day.dayName}`}
+            className="-mr-2 flex h-9 items-center gap-1 rounded-full px-2.5 text-xs font-semibold text-zinc-300 hover:bg-zinc-800 hover:text-white"
+          >
+            <Pencil className="size-3.5" /> Editar
+          </Link>
+        </div>
       </div>
       <ul className="mt-1 flex flex-col divide-y divide-zinc-800">
         {day.items.map((item) => (

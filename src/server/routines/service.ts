@@ -11,12 +11,31 @@ import {
   type MesocyclePhase,
   type MesocycleWeek,
 } from "@/domain/periodization";
+import {
+  addExercise,
+  indexOfExercise,
+  moveExercise,
+  removeExercise,
+  renameDay,
+  replaceExercise,
+  updatePrescription,
+  type EditableDay,
+  type ExerciseDefaults,
+} from "@/domain/routineEdit";
 import { weekDayStatus, type WeekDayStatus } from "@/domain/routineWeek";
+import type { ExerciseType } from "@/domain/types";
 import { today } from "../clock";
 import { UserFacingError } from "../errors";
 import { ensureProfileRow } from "../athlete/repository";
 import { getRecommendation, type CycleContext, type Recommendation } from "../progression/service";
-import { createRoutineSchema, type CreateRoutineInput } from "../schemas";
+import {
+  createRoutineSchema,
+  editRoutineSchema,
+  saveRoutineDaySchema,
+  type CreateRoutineInput,
+  type EditRoutineInput,
+  type SaveRoutineDayInput,
+} from "../schemas";
 import { getExerciseIdsLoggedOn } from "../workouts/repository";
 import { getActiveRoutineRow } from "./repository";
 
@@ -33,16 +52,21 @@ export interface RoutineView {
   })[];
 }
 
+async function assertExercisesExist(ids: string[]): Promise<void> {
+  const unique = [...new Set(ids)];
+  if (!unique.length) return;
+  const found = await getDb().select({ id: exercises.id }).from(exercises).where(inArray(exercises.id, unique));
+  if (found.length !== unique.length) {
+    const missing = unique.filter((id) => !found.some((f) => f.id === id));
+    throw new UserFacingError(`Algunos ejercicios no existen: ${missing.join(", ")}`);
+  }
+}
+
 /** Creates a routine. When `activate` is true (default) it becomes the only active routine. */
 export async function createRoutine(raw: CreateRoutineInput): Promise<RoutineView> {
   const input = createRoutineSchema.parse(raw);
   const db = getDb();
-  const ids = [...new Set(input.days.flatMap((d) => d.exercises.map((e) => e.exerciseId)))];
-  const found = await db.select({ id: exercises.id }).from(exercises).where(inArray(exercises.id, ids));
-  if (found.length !== ids.length) {
-    const missing = ids.filter((id) => !found.some((f) => f.id === id));
-    throw new UserFacingError(`Algunos ejercicios no existen: ${missing.join(", ")}`);
-  }
+  await assertExercisesExist(input.days.flatMap((d) => d.exercises.map((e) => e.exerciseId)));
 
   const days = [...input.days].sort((a, b) => a.dayOfWeek - b.dayOfWeek);
   const routine = await db.transaction(async (tx) => {
@@ -89,6 +113,109 @@ async function toView({
 export async function getActiveRoutine(): Promise<RoutineView | null> {
   const row = await getActiveRoutineRow(getDb());
   return row ? toView(row) : null;
+}
+
+// ---------------------------------------------------------------------------
+// Editing a day of the active routine (manual editor, guided player and coach)
+// ---------------------------------------------------------------------------
+
+export type RoutineDayView = RoutineView["days"][number];
+
+/**
+ * Saves one edited day of the active routine. Only that day's title and exercises
+ * change: the routine row (id, name, created_at, cycle_start_date) stays, so the
+ * mesocycle keeps its anchor and history keeps its context.
+ */
+export async function saveRoutineDay(raw: SaveRoutineDayInput): Promise<RoutineView> {
+  const input = saveRoutineDaySchema.parse(raw);
+  await assertExercisesExist(input.exercises.map((e) => e.exerciseId));
+  const row = await getDb().transaction(async (tx) => {
+    const routine = await getActiveRoutineRow(tx);
+    if (!routine) throw new UserFacingError("No hay una rutina activa: crea una antes de editarla.");
+    if (input.routineId && input.routineId !== routine.id) {
+      throw new UserFacingError("Tu rutina cambió mientras la editabas. Vuelve a abrirla y repite los cambios.");
+    }
+    if (!routine.days.some((d) => d.dayOfWeek === input.dayOfWeek)) {
+      throw new UserFacingError(`El ${DAY_NAMES_ES[input.dayOfWeek]?.toLowerCase() ?? "día"} no tiene entrenamiento en tu rutina.`);
+    }
+    const days = routine.days.map((d) =>
+      d.dayOfWeek === input.dayOfWeek ? { dayOfWeek: d.dayOfWeek, title: input.title, exercises: input.exercises } : d,
+    );
+    const [updated] = await tx.update(routines).set({ days }).where(eq(routines.id, routine.id)).returning();
+    if (!updated) throw new Error("Routine update returned no row");
+    return updated;
+  });
+  return toView(row);
+}
+
+export interface RoutineEditResult {
+  routineId: string;
+  day: RoutineDayView;
+}
+
+/** One coach edit (replace / remove / add / move / update / rename) on a day of the active routine. */
+export async function editRoutineDay(raw: EditRoutineInput): Promise<RoutineEditResult> {
+  const input = editRoutineSchema.parse(raw);
+  const db = getDb();
+  const routine = await getActiveRoutineRow(db);
+  if (!routine) throw new UserFacingError("No hay una rutina activa: crea una antes de editarla.");
+  const stored = routine.days.find((d) => d.dayOfWeek === input.dayOfWeek);
+  if (!stored) throw new UserFacingError(`El ${DAY_NAMES_ES[input.dayOfWeek]?.toLowerCase() ?? "día"} no tiene entrenamiento en tu rutina.`);
+
+  const ids = [input.exerciseId, input.newExerciseId].filter((id): id is string => !!id);
+  const rows = ids.length
+    ? await db
+        .select({
+          id: exercises.id,
+          type: exercises.type,
+          repMin: exercises.repMin,
+          repMax: exercises.repMax,
+          targetSets: exercises.targetSets,
+          archived: exercises.archived,
+        })
+        .from(exercises)
+        .where(inArray(exercises.id, ids))
+    : [];
+  const typeOf = (id: string): ExerciseType => rows.find((r) => r.id === id)?.type ?? "strength";
+  const incoming = (): ExerciseDefaults => {
+    const row = rows.find((r) => r.id === input.newExerciseId);
+    if (!row || row.archived) throw new UserFacingError("No encontré el ejercicio nuevo: búscalo con find_exercise.");
+    return row;
+  };
+  const prescription = { sets: input.sets, repMin: input.repMin, repMax: input.repMax };
+  const hasPrescription = Object.values(prescription).some((v) => v !== undefined);
+
+  let day: EditableDay = { dayOfWeek: stored.dayOfWeek, title: stored.title, exercises: stored.exercises };
+  switch (input.operation) {
+    case "replace": {
+      const index = indexOfExercise(day, input.exerciseId!);
+      day = replaceExercise(day, index, incoming(), typeOf(input.exerciseId!));
+      if (hasPrescription) day = updatePrescription(day, index, prescription);
+      break;
+    }
+    case "remove":
+      day = removeExercise(day, indexOfExercise(day, input.exerciseId!));
+      break;
+    case "add": {
+      const next = incoming();
+      const position = input.position === undefined ? day.exercises.length : input.position - 1;
+      day = addExercise(day, next, position);
+      if (hasPrescription) day = updatePrescription(day, indexOfExercise(day, next.id), prescription);
+      break;
+    }
+    case "move":
+      day = moveExercise(day, indexOfExercise(day, input.exerciseId!), input.position! - 1);
+      break;
+    case "update":
+      day = updatePrescription(day, indexOfExercise(day, input.exerciseId!), prescription);
+      break;
+    case "rename":
+      day = renameDay(day, input.title!);
+      break;
+  }
+
+  const view = await saveRoutineDay({ routineId: routine.id, dayOfWeek: day.dayOfWeek, title: day.title, exercises: day.exercises });
+  return { routineId: view.id, day: view.days.find((d) => d.dayOfWeek === day.dayOfWeek)! };
 }
 
 // ---------------------------------------------------------------------------

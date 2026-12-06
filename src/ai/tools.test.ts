@@ -41,9 +41,9 @@ describe("coach tools", () => {
     }
   });
 
-  it("expose the mesocycle restart tool last (stable order for prompt caching) and explain the phases", () => {
+  it("append new tools at the end (stable order for prompt caching) and explain the phases", () => {
     const names = createCoachTools({ unlocked: [] }).map((t) => t.name);
-    expect(names.at(-1)).toBe("restart_mesocycle");
+    expect(names.slice(-2)).toEqual(["restart_mesocycle", "edit_routine"]);
     expect(COACH_SYSTEM_PROMPT).toContain("Periodization");
     expect(COACH_SYSTEM_PROMPT).toContain("Descarga");
     expect(COACH_SYSTEM_PROMPT).toContain("Never push a beginner to failure");
@@ -53,5 +53,15 @@ describe("coach tools", () => {
     expect(COACH_SYSTEM_PROMPT).toContain("Markdown");
     expect(COACH_SYSTEM_PROMPT).toContain("find_exercise_guide");
     expect(COACH_SYSTEM_PROMPT).toContain("get_exercise_guide");
+  });
+
+  it("expose edit_routine over the routine service and tell the coach the athlete can edit on Rutina", () => {
+    const tool = createCoachTools({ unlocked: [] }).find((t) => t.name === "edit_routine");
+    const schema = (tool && "input_schema" in tool ? tool.input_schema : {}) as { properties?: Record<string, unknown> };
+    expect(Object.keys(schema.properties ?? {})).toEqual(
+      expect.arrayContaining(["dayOfWeek", "operation", "exerciseId", "newExerciseId", "position", "sets", "repMin", "repMax", "title"]),
+    );
+    expect(COACH_SYSTEM_PROMPT).toContain("edit_routine");
+    expect(COACH_SYSTEM_PROMPT).toContain("Editar");
   });
 });

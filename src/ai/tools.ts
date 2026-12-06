@@ -17,10 +17,11 @@ import {
 } from "@/server/exercises/service";
 import type { UnlockedAchievement } from "@/server/gamification/service";
 import { getRecommendation } from "@/server/progression/service";
-import { createRoutine, getActiveRoutine, restartCycle } from "@/server/routines/service";
+import { createRoutine, editRoutineDay, getActiveRoutine, restartCycle } from "@/server/routines/service";
 import {
   createExerciseSchema,
   createRoutineSchema,
+  editRoutineSchema,
   logWorkoutSchema,
   updateExerciseGuideSchema,
   updateProfileSchema,
@@ -178,6 +179,13 @@ export function createCoachTools(ctx: CoachTurnContext) {
         "Restart the active routine's 4-week cycle: the current week (from its Monday) becomes week 1 'Inicio'. Call only when the athlete asks for it or agrees (e.g. after a long break, illness or a trip). Returns the new current phase and the 4-week plan.",
       inputSchema: z.object({}),
       run: () => respond(() => restartCycle()),
+    }),
+    betaZodTool({
+      name: "edit_routine",
+      description:
+        "Make ONE change to a day of the ACTIVE routine without creating a new routine (the 4-week cycle keeps running): replace an exercise (keeps its sets and rep range unless you pass them), remove one (a day keeps at least one), add one (defaults to the exercise's own rep range and target sets; optional 1-based position), move one to a 1-based position, update its sets/repMin/repMax, or rename the day. Use exercise ids from get_active_routine and find_exercise. Call it once per change; it returns the updated day. Prefer it over create_routine for small changes the athlete asks for.",
+      inputSchema: editRoutineSchema,
+      run: (input) => respond(() => editRoutineDay(input)),
     }),
   ];
 }

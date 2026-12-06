@@ -4,6 +4,7 @@ import Link from "next/link";
 import { TrainingPlayer } from "@/components/training/player/TrainingPlayer";
 import { isoDayOfWeek } from "@/domain/dates";
 import { today } from "@/server/clock";
+import { getExercisePickerData } from "@/server/routines/editor";
 import { getTrainingPlan } from "@/server/training/service";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +19,7 @@ function parseDay(raw: string | undefined, fallback: number): number {
 export default async function TrainPage({ searchParams }: { searchParams: Promise<{ dia?: string }> }) {
   const date = today();
   const day = parseDay((await searchParams).dia, isoDayOfWeek(date));
-  const plan = await getTrainingPlan(day, date);
+  const [plan, picker] = await Promise.all([getTrainingPlan(day, date), getExercisePickerData()]);
 
   if (!plan) {
     return (
@@ -38,5 +39,5 @@ export default async function TrainPage({ searchParams }: { searchParams: Promis
     );
   }
 
-  return <TrainingPlayer plan={plan} />;
+  return <TrainingPlayer plan={plan} picker={picker} />;
 }

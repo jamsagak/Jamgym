@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { finishWorkoutSessionAction, getSessionSummaryAction } from "@/app/actions";
 import { useToast } from "@/components/ui/Toast";
+import type { ExercisePickerData } from "@/server/routines/editor";
 import type { SessionSummary, TrainingPlan } from "@/server/training/service";
 import { beep, unlockAudio, useNow, useWakeLock, vibrate } from "./hooks";
 import { CardioScreen, FinishScreen, PreviewScreen, RestScreen, StrengthScreen, WarmUpScreen } from "./screens";
@@ -25,6 +26,7 @@ import {
   type TrainingSession,
 } from "./session";
 import { syncSession } from "./sync";
+import { useTodayChanges } from "./TodayChanges";
 import { GhostButton, PrimaryButton } from "./ui";
 
 /**
@@ -32,8 +34,11 @@ import { GhostButton, PrimaryButton } from "./ui";
  * final summary. State lives in localStorage (per date) and every finished exercise
  * is saved on the server right away, into ONE workout for the whole session.
  */
-export function TrainingPlayer({ plan }: { plan: TrainingPlan }) {
+export function TrainingPlayer({ plan: initialPlan, picker }: { plan: TrainingPlan; picker: ExercisePickerData }) {
   const router = useRouter();
+  // Today-only replacements/skips from the preview; the session snapshots the resulting plan.
+  const today = useTodayChanges(initialPlan, picker);
+  const plan = today.plan;
   const { show, showAchievements } = useToast();
   const [loaded, setLoaded] = useState(false);
   const [session, setSession] = useState<TrainingSession | null>(null);
@@ -123,6 +128,7 @@ export function TrainingPlayer({ plan }: { plan: TrainingPlan }) {
   const start = () => {
     unlockAudio();
     const fresh = createSession(plan, Date.now());
+    today.clearStored();
     sessionRef.current = fresh;
     saveSession(fresh);
     setSession(fresh);
@@ -227,6 +233,7 @@ export function TrainingPlayer({ plan }: { plan: TrainingPlan }) {
       <Shell onClose={() => router.push("/")}>
         <PreviewScreen
           plan={plan}
+          today={today}
           other={other}
           onStart={start}
           onResumeOther={() => other && router.push(`/entrenar?dia=${other.dayOfWeek}`)}

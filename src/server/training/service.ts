@@ -5,7 +5,7 @@
  */
 import { desc, eq, inArray } from "drizzle-orm";
 import { getDb, type DbExecutor } from "@/db/client";
-import { achievements, cardioLogs, exercises, strengthSets, workouts, type WorkoutRow } from "@/db/schema";
+import { achievements, cardioLogs, exercises, strengthSets, workouts, type RoutineExercise, type WorkoutRow } from "@/db/schema";
 import { isPersonalRecordCode } from "@/domain/achievements";
 import { addDays, DAY_NAMES_ES, isoDayOfWeek } from "@/domain/dates";
 import { normalizeEquipment } from "@/domain/equipment";
@@ -27,7 +27,7 @@ import { UserFacingError } from "../errors";
 import { getTrainingStreak } from "../gamification/service";
 import { getRecommendation, type CycleContext } from "../progression/service";
 import { getActiveRoutine } from "../routines/service";
-import { finishSessionSchema, type FinishSessionInput } from "../schemas";
+import { finishSessionSchema, trainingDayOverrideSchema, type FinishSessionInput } from "../schemas";
 import { getExerciseIdsLoggedOn } from "../workouts/repository";
 
 export interface TrainingItem {
@@ -56,6 +56,12 @@ export interface TrainingItem {
 }
 
 export interface TrainingPlan {
+  /** Active routine the plan comes from (guards "Guardar el cambio en mi rutina"). */
+  routineId: string;
+  /** The routine day's exercises as saved (today-only changes never touch them). */
+  routineExercises: RoutineExercise[];
+  /** True when the exercises differ from the routine just for today. */
+  todayOnly: boolean;
   date: string;
   dayOfWeek: number;
   dayName: string;
@@ -75,14 +81,24 @@ export interface TrainingPlan {
 /**
  * The routine day `dayOfWeek` prepared for the guided player. It is always logged
  * as `date` (today), whatever weekday it belongs to. Null without that routine day.
+ *
+ * `todayExercises` replaces the day's exercises for this session only (replaced or
+ * skipped exercises in the preview); the routine itself is not changed.
  */
-export async function getTrainingPlan(dayOfWeek: number, date: string = today()): Promise<TrainingPlan | null> {
+export async function getTrainingPlan(
+  dayOfWeek: number,
+  date: string = today(),
+  todayExercises?: RoutineExercise[],
+): Promise<TrainingPlan | null> {
   const db = getDb();
+  const override = todayExercises ? trainingDayOverrideSchema.parse(todayExercises) : null;
   const [routine, profile] = await Promise.all([getActiveRoutine(), ensureProfileRow(db)]);
   const day = routine?.days.find((d) => d.dayOfWeek === dayOfWeek);
   if (!routine || !day) return null;
+  const routineExercises = day.exercises.map(({ exerciseId, sets, repMin, repMax }) => ({ exerciseId, sets, repMin, repMax }));
+  const planned = override ?? routineExercises;
 
-  const ids = day.exercises.map((e) => e.exerciseId);
+  const ids = planned.map((e) => e.exerciseId);
   const [rows, logged, streak] = await Promise.all([
     ids.length ? db.select().from(exercises).where(inArray(exercises.id, ids)) : Promise.resolve([]),
     getExerciseIdsLoggedOn(db, date),
@@ -93,7 +109,7 @@ export async function getTrainingPlan(dayOfWeek: number, date: string = today())
   const cycle: CycleContext = { anchorDate: routine.cycleAnchor, experience: profile.experience };
 
   const items = await Promise.all(
-    day.exercises
+    planned
       .filter((e) => byId.has(e.exerciseId))
       .map(async (e): Promise<TrainingItem> => {
         const row = byId.get(e.exerciseId)!;
@@ -158,7 +174,18 @@ export async function getTrainingPlan(dayOfWeek: number, date: string = today())
     warmUp.minutes,
   );
 
+  const todayOnly =
+    !!override &&
+    (override.length !== routineExercises.length ||
+      override.some((e, i) => {
+        const r = routineExercises[i]!;
+        return e.exerciseId !== r.exerciseId || e.sets !== r.sets || e.repMin !== r.repMin || e.repMax !== r.repMax;
+      }));
+
   return {
+    routineId: routine.id,
+    routineExercises,
+    todayOnly,
     date,
     dayOfWeek,
     dayName: day.dayName,

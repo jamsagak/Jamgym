@@ -287,3 +287,62 @@ export const createRoutineSchema = z.object({
     .refine((days) => new Set(days.map((d) => d.dayOfWeek)).size === days.length, "Cada día debe aparecer una vez"),
 });
 export type CreateRoutineInput = z.input<typeof createRoutineSchema>;
+
+const dayOfWeek = z.number().int().min(1).max(7).describe("ISO day: 1 = Monday … 7 = Sunday");
+const dayExercises = z
+  .array(routineExerciseSchema)
+  .min(1, "Un día necesita al menos un ejercicio")
+  .max(15)
+  .refine((list) => new Set(list.map((e) => e.exerciseId)).size === list.length, "Cada ejercicio debe aparecer una vez en el día");
+
+/**
+ * Saves one edited day of the active routine (the routine row, its id and its
+ * mesocycle stay the same). `routineId` guards against saving over a routine that
+ * was replaced while the editor was open.
+ */
+export const saveRoutineDaySchema = z.object({
+  routineId: z.uuid().optional().describe("Active routine id the edit was based on"),
+  dayOfWeek,
+  title: z.string().trim().min(1, "Ponle un nombre al día").max(60),
+  exercises: dayExercises,
+});
+export type SaveRoutineDayInput = z.input<typeof saveRoutineDaySchema>;
+
+export const ROUTINE_EDIT_OPERATIONS = ["replace", "remove", "add", "move", "update", "rename"] as const;
+
+/** One edit of a day of the active routine (coach tool). */
+export const editRoutineSchema = z
+  .object({
+    dayOfWeek,
+    operation: z
+      .enum(ROUTINE_EDIT_OPERATIONS)
+      .describe(
+        "replace: swap exerciseId for newExerciseId (keeps sets/rep range unless given). remove: drop exerciseId (a day keeps at least one). add: add newExerciseId (defaults to its own rep range/target sets) at position or at the end. move: move exerciseId to position. update: change sets/repMin/repMax of exerciseId. rename: set the day title.",
+      ),
+    exerciseId: exerciseId.optional().describe("Exercise already in that day (replace, remove, move, update)"),
+    newExerciseId: exerciseId.optional().describe("Exercise to put in the day (replace, add)"),
+    position: z.number().int().min(1).max(15).optional().describe("1-based position in the day (add, move)"),
+    sets: z.number().int().min(1).max(10).optional(),
+    repMin: z.number().int().min(1).max(100).optional(),
+    repMax: z.number().int().min(1).max(100).optional(),
+    title: z.string().trim().min(1).max(60).optional().describe("New day title (rename)"),
+  })
+  .superRefine((v, ctx) => {
+    const need = (field: "exerciseId" | "newExerciseId" | "position" | "title") => {
+      if (v[field] === undefined) ctx.addIssue({ code: "custom", message: `${field} es obligatorio para ${v.operation}`, path: [field] });
+    };
+    if (["replace", "remove", "move", "update"].includes(v.operation)) need("exerciseId");
+    if (v.operation === "replace" || v.operation === "add") need("newExerciseId");
+    if (v.operation === "move") need("position");
+    if (v.operation === "rename") need("title");
+    if (v.operation === "update" && v.sets === undefined && v.repMin === undefined && v.repMax === undefined) {
+      ctx.addIssue({ code: "custom", message: "Indica sets, repMin o repMax", path: ["sets"] });
+    }
+    if (v.repMin !== undefined && v.repMax !== undefined && v.repMin > v.repMax) {
+      ctx.addIssue({ code: "custom", message: "repMin debe ser ≤ repMax", path: ["repMin"] });
+    }
+  });
+export type EditRoutineInput = z.input<typeof editRoutineSchema>;
+
+/** Today-only exercise list for the guided player (replacements/skips not saved to the routine). */
+export const trainingDayOverrideSchema = dayExercises;

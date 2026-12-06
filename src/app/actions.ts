@@ -11,15 +11,25 @@ import { toUserMessage } from "@/server/errors";
 import { createExercise } from "@/server/exercises/service";
 import type { UnlockedAchievement } from "@/server/gamification/service";
 import { completeOnboarding } from "@/server/onboarding/service";
+import { saveRoutineDay, type RoutineDayView } from "@/server/routines/service";
 import type {
   CreateExerciseInput,
   FinishSessionInput,
   LogWorkoutInput,
   OnboardingInput,
+  SaveRoutineDayInput,
   SessionExerciseInput,
   UpdateProfileInput,
 } from "@/server/schemas";
-import { finishWorkoutSession, getSessionSummary, type SessionSummary } from "@/server/training/service";
+import type { RoutineExercise } from "@/db/schema";
+import { today } from "@/server/clock";
+import {
+  finishWorkoutSession,
+  getSessionSummary,
+  getTrainingPlan,
+  type SessionSummary,
+  type TrainingPlan,
+} from "@/server/training/service";
 import { deleteLastWorkout, logSessionExercise, logWorkout } from "@/server/workouts/service";
 
 export type ActionResult<T = undefined> = { ok: true; data: T } | { ok: false; error: string };
@@ -121,6 +131,33 @@ export async function completeOnboardingAction(input: OnboardingInput): Promise<
     await completeOnboarding(input, { createStarterRoutine: true });
     refresh();
     return { ok: true, data: { next: coach ? "/coach?start=onboarding" : "/?rutina=nueva" } };
+  } catch (error) {
+    return { ok: false, error: toUserMessage(error) };
+  }
+}
+
+/** Routine editor (and "Guardar el cambio en mi rutina"): saves one day of the active routine. */
+export async function saveRoutineDayAction(input: SaveRoutineDayInput): Promise<ActionResult<RoutineDayView>> {
+  try {
+    const routine = await saveRoutineDay(input);
+    refresh();
+    const day = routine.days.find((d) => d.dayOfWeek === input.dayOfWeek);
+    if (!day) throw new Error("Saved day missing from the routine");
+    return { ok: true, data: day };
+  } catch (error) {
+    return { ok: false, error: toUserMessage(error) };
+  }
+}
+
+/** Guided player preview: the day's plan with today-only exercises (nothing is saved). */
+export async function getTodayTrainingPlanAction(
+  dayOfWeek: number,
+  exercises: RoutineExercise[],
+): Promise<ActionResult<TrainingPlan>> {
+  try {
+    const plan = await getTrainingPlan(dayOfWeek, today(), exercises);
+    if (!plan) return { ok: false, error: "Ese día ya no está en tu rutina." };
+    return { ok: true, data: plan };
   } catch (error) {
     return { ok: false, error: toUserMessage(error) };
   }

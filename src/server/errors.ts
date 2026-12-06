@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { RoutineEditError } from "@/domain/routineEdit";
 
 /** An error whose message is safe (and meant) to show to the athlete, in Spanish. */
 export class UserFacingError extends Error {
@@ -10,7 +11,7 @@ export class UserFacingError extends Error {
 
 /** Converts any thrown value into a Spanish message suitable for the UI or a tool result. */
 export function toUserMessage(error: unknown): string {
-  if (error instanceof UserFacingError) return error.message;
+  if (error instanceof UserFacingError || error instanceof RoutineEditError) return error.message;
   if (error instanceof z.ZodError) {
     const issue = error.issues[0];
     const path = issue?.path.length ? `${issue.path.join(".")}: ` : "";
