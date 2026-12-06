@@ -21,6 +21,7 @@ export default async function ExercisesPage() {
           type: e.type,
           muscleGroup: e.muscleGroup,
           equipment: e.equipment,
+          thumbnail: e.guideImages?.[0] ?? null,
         }))}
       />
     </main>

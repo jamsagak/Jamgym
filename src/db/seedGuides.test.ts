@@ -1,18 +1,21 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { GUIDE_IMAGE_PATH_RE, imagesBelongToRef, parseGuideCatalog } from "../domain/exerciseGuide";
+import { GUIDE_IMAGE_PATH_RE, imagesBelongToRef } from "../domain/exerciseGuide";
+import { guideCatalogSnapshot } from "../server/exercises/guideSnapshot";
+import { slugify } from "../server/exercises/slug";
 import { SEED_EXERCISES } from "./seed";
 import { SEED_GUIDES } from "./seedGuides";
 
-// Real free-exercise-db entries (trimmed) used to prove every ref and image path exists.
-const catalog = parseGuideCatalog(
-  JSON.parse(readFileSync(new URL("../../tests/fixtures/free-exercise-db.sample.json", import.meta.url), "utf8")),
-);
-const byId = new Map(catalog.map((e) => [e.id, e]));
+// The bundled free-exercise-db catalog proves every ref and image path exists.
+const byId = new Map(guideCatalogSnapshot().map((e) => [e.id, e]));
 
 describe("seed guides", () => {
   it("cover every seeded exercise, and nothing else", () => {
     expect(Object.keys(SEED_GUIDES).sort()).toEqual(SEED_EXERCISES.map((e) => e.name).sort());
+  });
+
+  it("have unique slugs", () => {
+    const slugs = SEED_EXERCISES.map((e) => slugify(e.name));
+    expect(new Set(slugs).size).toBe(slugs.length);
   });
 
   it.each(Object.entries(SEED_GUIDES))("%s has a valid guide", (_name, guide) => {

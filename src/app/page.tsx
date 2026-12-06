@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AchievementBadge } from "@/components/game/AchievementBadge";
 import { MissionList } from "@/components/game/MissionList";
+import { ExerciseThumb } from "@/components/exercises/ExerciseThumb";
 import { PlayerCard } from "@/components/game/PlayerCard";
 import { RecommendationSummary } from "@/components/training/RecommendationCard";
 import { StaleSessionBanner, StartTrainingButton } from "@/components/training/TrainingEntry";
@@ -99,8 +100,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             <ul className="mt-2 flex flex-col divide-y divide-zinc-800">
               {plan.items.map((item) => (
                 <li key={item.exerciseId} className="flex items-center gap-3 py-3">
-                  <div className="flex-1">
-                    <p className="flex items-center gap-1.5 font-medium">
+                  <Link href={`/ejercicios/${item.exerciseId}`} className="shrink-0" aria-hidden="true" tabIndex={-1}>
+                    <ExerciseThumb image={item.thumbnail} cardio={item.recommendation.type === "cardio"} />
+                  </Link>
+                  <div className="min-w-0 flex-1">
+                    <p className="flex items-center gap-1.5 leading-snug font-medium">
                       {item.doneToday && <CheckCircle2 className="size-4 text-lime-300" />}
                       {item.exerciseName}
                     </p>

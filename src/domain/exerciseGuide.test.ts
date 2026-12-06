@@ -19,15 +19,15 @@ const ids = (query: string, limit?: number) => searchGuideCatalog(catalog, query
 describe("parseGuideCatalog", () => {
   it("keeps well-formed entries and drops invalid ids and image paths", () => {
     const parsed = parseGuideCatalog([
-      { id: "Good_One", name: "Good One", primaryMuscles: ["chest"], equipment: "barbell", images: ["Good_One/0.jpg", "../etc/passwd", "https://evil.example/x.jpg", "Other/0.jpg"] },
+      { id: "Good_One", name: "Good One", primaryMuscles: ["chest"], equipment: "barbell", category: "strength", images: ["Good_One/0.jpg", "../etc/passwd", "https://evil.example/x.jpg", "Other/0.jpg"] },
       { id: "bad id/../", name: "Bad", images: [] },
       { id: "No_Name" },
       null,
       { id: "Null_Equipment", name: "Null Equipment", primaryMuscles: "nope", equipment: null, images: null },
     ]);
     expect(parsed).toEqual([
-      { id: "Good_One", name: "Good One", primaryMuscles: ["chest"], equipment: "barbell", images: ["Good_One/0.jpg"] },
-      { id: "Null_Equipment", name: "Null Equipment", primaryMuscles: [], equipment: null, images: [] },
+      { id: "Good_One", name: "Good One", primaryMuscles: ["chest"], equipment: "barbell", category: "strength", images: ["Good_One/0.jpg"] },
+      { id: "Null_Equipment", name: "Null Equipment", primaryMuscles: [], equipment: null, category: null, images: [] },
     ]);
   });
 

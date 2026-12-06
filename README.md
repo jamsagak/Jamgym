@@ -49,7 +49,7 @@ Then:
 
 ```bash
 npm run db:migrate
-npm run db:seed               # ~30 exercises (Spanish names) + empty profile; safe to re-run
+npm run db:seed               # ~95 exercises with Spanish guides + empty profile; safe to re-run
 npm run dev                   # http://localhost:3000
 ```
 

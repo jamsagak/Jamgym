@@ -2,6 +2,7 @@ import { eq, inArray } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { exercises, routines, type RoutineDay } from "@/db/schema";
 import { addDays, DAY_NAMES_ES, isoDayOfWeek, isoWeekRange } from "@/domain/dates";
+import { GUIDE_IMAGE_PATH_RE } from "@/domain/exerciseGuide";
 import { weekDayStatus, type WeekDayStatus } from "@/domain/routineWeek";
 import { today } from "../clock";
 import { UserFacingError } from "../errors";
@@ -79,6 +80,8 @@ export async function getActiveRoutine(): Promise<RoutineView | null> {
 export interface TodayPlanItem {
   exerciseId: string;
   exerciseName: string;
+  /** First guide image path (dataset-relative) for the list thumbnail, or null. */
+  thumbnail: string | null;
   sets: number;
   repMin: number;
   repMax: number;
@@ -94,17 +97,37 @@ export interface TodayPlan {
   items: TodayPlanItem[];
 }
 
+/** First valid guide image per exercise, for list thumbnails (UI only; not sent to the coach). */
+async function thumbnailsFor(ids: string[]): Promise<Map<string, string>> {
+  if (!ids.length) return new Map();
+  const rows = await getDb()
+    .select({ id: exercises.id, guideImages: exercises.guideImages })
+    .from(exercises)
+    .where(inArray(exercises.id, [...new Set(ids)]));
+  const map = new Map<string, string>();
+  for (const row of rows) {
+    const first = row.guideImages?.find((path) => GUIDE_IMAGE_PATH_RE.test(path));
+    if (first) map.set(row.id, first);
+  }
+  return map;
+}
+
 /** Today's routine day with a recommendation per exercise, or null on rest days / no routine. */
 export async function getTodayPlan(date: string = today()): Promise<TodayPlan | null> {
   const routine = await getActiveRoutine();
   if (!routine) return null;
   const day = routine.days.find((d) => d.dayOfWeek === isoDayOfWeek(date));
   if (!day) return null;
-  const logged = new Set(await getExerciseIdsLoggedOn(getDb(), date));
+  const [loggedIds, thumbnails] = await Promise.all([
+    getExerciseIdsLoggedOn(getDb(), date),
+    thumbnailsFor(day.exercises.map((e) => e.exerciseId)),
+  ]);
+  const logged = new Set(loggedIds);
   const items = await Promise.all(
     day.exercises.map(async (e) => ({
       exerciseId: e.exerciseId,
       exerciseName: e.exerciseName,
+      thumbnail: thumbnails.get(e.exerciseId) ?? null,
       sets: e.sets,
       repMin: e.repMin,
       repMax: e.repMax,
@@ -143,6 +166,7 @@ export async function getWeekPlan(date: string = today(), weekOf: string = date)
   if (!routine) return null;
   const db = getDb();
   const { start, end } = isoWeekRange(weekOf);
+  const thumbnails = await thumbnailsFor(routine.days.flatMap((d) => d.exercises.map((e) => e.exerciseId)));
 
   // One recommendation per distinct exercise + range, shared by every day that uses it.
   const recommendations = new Map<string, Promise<Recommendation>>();
@@ -166,6 +190,7 @@ export async function getWeekPlan(date: string = today(), weekOf: string = date)
             day.exercises.map(async (e) => ({
               exerciseId: e.exerciseId,
               exerciseName: e.exerciseName,
+              thumbnail: thumbnails.get(e.exerciseId) ?? null,
               sets: e.sets,
               repMin: e.repMin,
               repMax: e.repMax,

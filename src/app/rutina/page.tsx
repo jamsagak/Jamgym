@@ -1,6 +1,7 @@
 import { CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, Coffee, MessageCircle } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ExerciseThumb } from "@/components/exercises/ExerciseThumb";
 import { RecommendationSummary } from "@/components/training/RecommendationCard";
 import { StartTrainingButton, TrainThisDayButton } from "@/components/training/TrainingEntry";
 import { addDays } from "@/domain/dates";
@@ -176,8 +177,9 @@ function DayCard({ day, today }: { day: WeekPlanDay; today: string }) {
               href={`/ejercicios/${item.exerciseId}${day.isToday ? "#registrar" : ""}`}
               className="flex items-center gap-3 py-2.5"
             >
-              <div className="flex-1">
-                <p className="flex items-center gap-1.5 text-sm font-medium">
+              <ExerciseThumb image={item.thumbnail} cardio={item.recommendation.type === "cardio"} />
+              <div className="min-w-0 flex-1">
+                <p className="flex items-center gap-1.5 text-sm leading-snug font-medium">
                   {item.doneToday && <CheckCircle2 className="size-4 text-lime-300" />}
                   {item.exerciseName}
                 </p>

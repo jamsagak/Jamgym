@@ -79,14 +79,14 @@ export function createCoachTools(ctx: CoachTurnContext) {
     betaZodTool({
       name: "find_exercise",
       description:
-        "Fuzzy, accent-insensitive search of exercises by name. Call this to resolve every exercise the athlete mentions before logging or recommending. Returns up to 5 matches, best first (empty if none).",
+        "Fuzzy, accent-insensitive search of exercises by name. Call this to resolve every exercise the athlete mentions before logging or recommending, and before creating any exercise (the library already covers most gym exercises with full guides). Returns up to 5 matches, best first (empty if none).",
       inputSchema: z.object({ query: z.string().min(1).describe("Exercise name as the athlete said it, e.g. 'press banca'") }),
       run: ({ query }) => respond(async () => (await findExercises(query)).map(exerciseView)),
     }),
     betaZodTool({
       name: "create_exercise",
       description:
-        "Create a new exercise when find_exercise has no match. Before calling it, search illustrations with find_exercise_guide and include the guide: guideRef and guideImages from the best candidate (omit both if none fits or the catalog is unavailable) plus instructions, tips and commonMistakes you write in Spanish. If an exercise with the same name exists it is returned unchanged instead (alreadyExisted = true); use update_exercise_guide to add its guide.",
+        "Create a new exercise only when find_exercise (also tried with a synonym) has no suitable match. Before calling it, search illustrations with find_exercise_guide and include the guide: guideRef and guideImages from the best candidate (omit both if none fits or the catalog is unavailable; the app then tries to attach a matching illustration itself) plus instructions, tips and commonMistakes you write in Spanish. If an exercise with the same name exists it is returned unchanged instead (alreadyExisted = true); use update_exercise_guide to add its guide.",
       inputSchema: createExerciseSchema,
       run: (input) =>
         respond(async () => {

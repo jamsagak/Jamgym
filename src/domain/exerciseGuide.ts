@@ -67,6 +67,8 @@ export interface GuideCatalogEntry {
   primaryMuscles: string[];
   equipment: string | null;
   images: string[];
+  /** Dataset category: strength, stretching, cardio, plyometrics, powerlifting… */
+  category?: string | null;
 }
 
 const isStringArray = (value: unknown): value is string[] =>
@@ -78,7 +80,7 @@ export function parseGuideCatalog(raw: unknown): GuideCatalogEntry[] {
   const entries: GuideCatalogEntry[] = [];
   for (const item of raw) {
     if (!item || typeof item !== "object") continue;
-    const { id, name, primaryMuscles, equipment, images } = item as Record<string, unknown>;
+    const { id, name, primaryMuscles, equipment, images, category } = item as Record<string, unknown>;
     if (typeof id !== "string" || !GUIDE_REF_RE.test(id) || typeof name !== "string") continue;
     entries.push({
       id,
@@ -86,6 +88,7 @@ export function parseGuideCatalog(raw: unknown): GuideCatalogEntry[] {
       primaryMuscles: isStringArray(primaryMuscles) ? primaryMuscles : [],
       equipment: typeof equipment === "string" ? equipment : null,
       images: isStringArray(images) ? images.filter((p) => GUIDE_IMAGE_PATH_RE.test(p) && p.startsWith(`${id}/`)) : [],
+      category: typeof category === "string" ? category : null,
     });
   }
   return entries;

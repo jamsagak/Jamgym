@@ -20,6 +20,7 @@ import {
   VolumeX,
 } from "lucide-react";
 import { useState } from "react";
+import { ExerciseThumb } from "@/components/exercises/ExerciseThumb";
 import { MUSCLE_GROUP_LABELS } from "@/domain/types";
 import type { SessionSummary, TrainingItem, TrainingPlan } from "@/server/training/service";
 import { useNow } from "./hooks";
@@ -98,9 +99,12 @@ export function PreviewScreen({
             </div>
           </li>
           {plan.items.map((item, i) => (
-            <li key={item.exerciseId} className="flex items-center gap-3 rounded-2xl border border-[#1f3157] bg-[#111c33] px-4 py-3">
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#1a2a4a] text-sm font-semibold text-slate-300">
-                {i + 1}
+            <li key={item.exerciseId} className="flex items-center gap-3 rounded-2xl border border-[#1f3157] bg-[#111c33] px-3 py-2.5">
+              <span className="relative block shrink-0">
+                <ExerciseThumb image={item.guide.images[0]} cardio={item.type === "cardio"} placeholderClassName="bg-[#1a2a4a] text-slate-400" />
+                <span className="absolute -top-1.5 -left-1.5 flex size-5 items-center justify-center rounded-full bg-[#1a2a4a] text-[11px] font-semibold text-slate-200 ring-2 ring-[#111c33]">
+                  {i + 1}
+                </span>
               </span>
               <div className="min-w-0 flex-1">
                 <p className="flex items-center gap-1.5 font-semibold">

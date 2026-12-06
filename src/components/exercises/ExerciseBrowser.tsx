@@ -4,6 +4,7 @@ import { ChevronRight, Search } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { MUSCLE_GROUP_LABELS, MUSCLE_GROUPS, type MuscleGroup } from "@/domain/types";
+import { ExerciseThumb } from "./ExerciseThumb";
 
 interface ExerciseItem {
   id: string;
@@ -11,6 +12,8 @@ interface ExerciseItem {
   type: "strength" | "cardio";
   muscleGroup: MuscleGroup;
   equipment: string;
+  /** First guide image path, or null. */
+  thumbnail: string | null;
 }
 
 const normalize = (s: string) =>
@@ -50,9 +53,10 @@ export function ExerciseBrowser({ exercises }: { exercises: ExerciseItem[] }) {
           <ul className="card divide-y divide-zinc-800 p-0">
             {g.items.map((e) => (
               <li key={e.id}>
-                <Link href={`/ejercicios/${e.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-zinc-800/50">
-                  <div className="flex-1">
-                    <p className="font-medium">{e.name}</p>
+                <Link href={`/ejercicios/${e.id}`} className="flex items-center gap-3 px-3 py-2.5 hover:bg-zinc-800/50">
+                  <ExerciseThumb image={e.thumbnail} cardio={e.type === "cardio"} />
+                  <div className="min-w-0 flex-1">
+                    <p className="leading-snug font-medium">{e.name}</p>
                     {e.equipment && <p className="text-xs text-zinc-500">{e.equipment}</p>}
                   </div>
                   <ChevronRight className="size-4 text-zinc-600" />

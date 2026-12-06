@@ -74,7 +74,14 @@ export function ExerciseGuide({ name, guide }: { name: string; guide: Guide }) {
             </li>
           ))}
         </ol>
-      ) : null}
+      ) : (
+        <p className="text-sm text-zinc-400">
+          Aún no hay pasos escritos.{" "}
+          <Link href="/coach" className="font-medium text-lime-300 underline-offset-2 hover:underline">
+            Pídele al coach que los agregue.
+          </Link>
+        </p>
+      )}
 
       <GuideList title="Consejos clave" items={guide.tips} icon={<Lightbulb className="size-4 text-sky-300" />} />
       <GuideList title="Errores comunes" items={guide.commonMistakes} icon={<AlertTriangle className="size-4 text-amber-300" />} />

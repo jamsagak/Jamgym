@@ -14,7 +14,7 @@ import type { EquipmentItem, ExerciseType, Goal, MuscleGroup } from "./types";
 const COMPOUND_GROUPS: ReadonlySet<MuscleGroup> = new Set(["chest", "back", "legs", "glutes", "shoulders"]);
 /** Name fragments of single-joint movements inside the big muscle groups. */
 const ISOLATION_RE =
-  /\b(extensi[oó]n|curl|apertura|aperturas|elevaci[oó]n|elevaciones|crunch|plancha|face pull|patada|pull-?over|cruce|contractor|abductor|aductor|pec deck)\b/i;
+  /\b(extensi[oó]n|curl|apertura|aperturas|elevaci[oó]n|elevaciones|crunch|plancha|face pull|patada|pull-?over|cruce|contractor|abductor|aductor|pec deck|p[aá]jaros|encogimientos?)\b/i;
 
 export interface ExerciseShape {
   name: string;

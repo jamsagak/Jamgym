@@ -10,6 +10,7 @@ import {
   type CreateExerciseInput,
   type UpdateExerciseGuideInput,
 } from "../schemas";
+import { autoGuideImages } from "./autoGuide";
 import { normalizeText, slugify } from "./slug";
 
 export type CreatedBy = "seed" | "manual" | "ai";
@@ -91,22 +92,29 @@ export async function createExercise(
   }
 
   const isCardio = input.type === "cardio";
+  const muscleGroup = isCardio ? "cardio" : input.muscleGroup;
+  const equipment = input.equipment ?? "";
+  // No illustrations given (manual form, or the coach skipped them): attach a confident
+  // catalog match automatically. Spanish instructions are left as provided.
+  const auto = input.guideImages?.length
+    ? null
+    : autoGuideImages({ name: input.name, equipment, muscleGroup, type: input.type, guideRef: input.guideRef });
   const [created] = await db
     .insert(exercises)
     .values({
       name: input.name,
       slug,
       type: input.type,
-      muscleGroup: isCardio ? "cardio" : input.muscleGroup,
-      equipment: input.equipment ?? "",
+      muscleGroup,
+      equipment,
       repMin: input.repMin ?? (isCardio ? 1 : 8),
       repMax: input.repMax ?? (isCardio ? 1 : 12),
       targetSets: input.targetSets ?? (isCardio ? 1 : 3),
       incrementKg: input.incrementKg ?? (isCardio ? 0 : defaultIncrementKg(input.muscleGroup)),
       notes: input.notes ?? "",
       createdBy,
-      guideRef: input.guideRef ?? null,
-      guideImages: input.guideImages?.length ? input.guideImages : null,
+      guideRef: input.guideRef ?? auto?.guideRef ?? null,
+      guideImages: input.guideImages?.length ? input.guideImages : (auto?.guideImages ?? null),
       instructions: input.instructions?.length ? input.instructions : null,
       tips: input.tips?.length ? input.tips : null,
       commonMistakes: input.commonMistakes?.length ? input.commonMistakes : null,

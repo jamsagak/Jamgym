@@ -105,4 +105,57 @@ describe.skipIf(!TEST_URL)("exercise guides (seed + service, real database)", ()
     await expect(service.updateExerciseGuide({ exerciseId: exercise.id })).rejects.toThrow(/No hay cambios/);
     expect((await service.getExerciseGuide(exercise.id)).guideRef).toBe("One-Arm_Dumbbell_Row");
   });
+
+  it("create_exercise without a guide attaches matched images and leaves the text empty", async () => {
+    const { exercise } = await service.createExercise(
+      { name: "Curl de pierna acostado", type: "strength", muscleGroup: "legs", equipment: "Máquina" },
+      "manual",
+    );
+    expect(exercise.guideRef).toBe("Lying_Leg_Curls");
+    expect(exercise.guideImages).toEqual(["Lying_Leg_Curls/0.jpg", "Lying_Leg_Curls/1.jpg"]);
+    expect(exercise.instructions).toBeNull();
+
+    // A ref without images gets that entry's images, never another entry's.
+    const { exercise: withRef } = await service.createExercise(
+      { name: "Mi press de pecho", type: "strength", muscleGroup: "chest", guideRef: "Machine_Bench_Press" },
+      "ai",
+    );
+    expect(withRef.guideImages).toEqual(["Machine_Bench_Press/0.jpg", "Machine_Bench_Press/1.jpg"]);
+
+    // No confident match: no image rather than a wrong one.
+    const { exercise: unknown } = await service.createExercise(
+      { name: "Ejercicio inventado del coach", type: "strength", muscleGroup: "legs" },
+      "ai",
+    );
+    expect(unknown.guideRef).toBeNull();
+    expect(unknown.guideImages).toBeNull();
+  });
+
+  it("the startup backfill fills missing images only, never overwriting, and is idempotent", async () => {
+    const insert = (values: { name: string; slug: string; muscleGroup: "back" | "legs" | "chest"; equipment?: string; guideRef?: string | null; guideImages?: string[] | null }) =>
+      db.insert(schema.exercises).values({ type: "strength", createdBy: "ai", ...values }).returning();
+    // Created before guides existed (NULL) or with an empty list.
+    await insert({ name: "Remo con mancuerna", slug: "remo-con-mancuerna", muscleGroup: "back", equipment: "Mancuernas" });
+    await insert({ name: "Press de pecho máquina", slug: "press-de-pecho-maquina", muscleGroup: "chest", equipment: "Máquina", guideImages: [] });
+    // A coach ref whose images were dropped: its own entry's images are used.
+    await insert({ name: "Remo unilateral", slug: "remo-unilateral", muscleGroup: "back", guideRef: "One-Arm_Dumbbell_Row" });
+    // Already illustrated by the coach: untouched even though the matcher would pick another entry.
+    await insert({ name: "Sentadilla con pausa", slug: "sentadilla-con-pausa", muscleGroup: "legs", guideRef: "Box_Squat", guideImages: ["Box_Squat/0.jpg"] });
+
+    const first = await seedModule.seed();
+    // The three above plus the earlier exercise whose ref changed and lost its images.
+    expect(first.imagesMatched).toBe(4);
+    expect((await bySlug("remo-con-mancuernas-inclinado")).guideImages).toEqual(["One-Arm_Dumbbell_Row/0.jpg", "One-Arm_Dumbbell_Row/1.jpg"]);
+    expect(first.imagesUnmatched).toContain("Ejercicio inventado del coach");
+    expect((await bySlug("remo-con-mancuerna")).guideImages).toEqual(["Bent_Over_Two-Dumbbell_Row/0.jpg", "Bent_Over_Two-Dumbbell_Row/1.jpg"]);
+    expect((await bySlug("press-de-pecho-maquina")).guideRef).toBe("Leverage_Chest_Press");
+    expect((await bySlug("remo-unilateral")).guideImages).toEqual(["One-Arm_Dumbbell_Row/0.jpg", "One-Arm_Dumbbell_Row/1.jpg"]);
+    const kept = await bySlug("sentadilla-con-pausa");
+    expect([kept.guideRef, kept.guideImages]).toEqual(["Box_Squat", ["Box_Squat/0.jpg"]]);
+
+    const second = await seedModule.seed();
+    expect(second.imagesMatched).toBe(0);
+    expect(second.guidesBackfilled).toBe(0);
+    expect(second.imagesUnmatched).toEqual(first.imagesUnmatched);
+  });
 });

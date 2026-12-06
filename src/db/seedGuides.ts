@@ -715,4 +715,959 @@ export const SEED_GUIDES: Record<string, ExerciseGuide> = {
       "Encorvarse hacia delante.",
     ],
   }),
+
+  // -------------------------------------------------------------------------
+  // Library: machines, cables and common variations
+  // -------------------------------------------------------------------------
+
+  // Chest
+  "Press de pecho en máquina": guide("Leverage_Chest_Press", {
+    steps: [
+      "Ajusta el asiento para que las asas queden a la altura de la mitad del pecho.",
+      "Siéntate con la espalda apoyada en el respaldo y los pies firmes en el suelo.",
+      "Agarra las asas y empuja hacia delante hasta extender los brazos sin bloquear los codos.",
+      "Vuelve despacio hasta sentir el estiramiento en el pecho, sin que las placas choquen.",
+    ],
+    tips: [
+      "Mantén las escápulas juntas y el pecho alto durante toda la serie.",
+      "Es una buena opción para acercarte al fallo con seguridad, sin necesidad de compañero.",
+    ],
+    mistakes: [
+      "Despegar la espalda del respaldo para empujar.",
+      "Colocar el asiento tan bajo que las asas quedan a la altura del cuello.",
+      "Dejar caer el peso de golpe en la vuelta.",
+    ],
+  }),
+  "Press inclinado en máquina": guide("Leverage_Incline_Chest_Press", {
+    steps: [
+      "Ajusta el asiento para que las asas queden a la altura de la parte alta del pecho.",
+      "Apoya la espalda en el respaldo inclinado y agarra las asas.",
+      "Empuja hacia arriba y al frente hasta casi extender los brazos.",
+      "Baja controlando hasta notar el estiramiento en el pecho y repite.",
+    ],
+    tips: [
+      "Lleva los codos un poco por debajo de la línea de los hombros.",
+      "Exhala al empujar y toma aire al bajar.",
+    ],
+    mistakes: [
+      "Encoger los hombros hacia las orejas.",
+      "Bloquear los codos de golpe arriba.",
+      "Hacer medio recorrido con demasiado peso.",
+    ],
+  }),
+  "Press inclinado con barra": guide("Barbell_Incline_Bench_Press_-_Medium_Grip", {
+    steps: [
+      "Ajusta el banco a 30–45° y túmbate con los ojos bajo la barra.",
+      "Agarra la barra algo más ancho que los hombros y junta las escápulas.",
+      "Saca la barra y colócala sobre la parte alta del pecho con los brazos extendidos.",
+      "Baja controlando hasta rozar la parte alta del pecho.",
+      "Empuja hacia arriba hasta extender los brazos sin despegar la espalda del banco.",
+    ],
+    tips: [
+      "Mantén los pies firmes y las muñecas rectas.",
+      "Usa topes de seguridad o un compañero cuando vayas pesado.",
+    ],
+    mistakes: [
+      "Rebotar la barra en el pecho.",
+      "Bajar la barra hacia el abdomen, como en el press plano.",
+      "Arquear tanto la espalda que el ejercicio se vuelve plano.",
+    ],
+  }),
+  "Press de banca con mancuernas": guide("Dumbbell_Bench_Press", {
+    steps: [
+      "Siéntate en el banco con una mancuerna sobre cada muslo.",
+      "Túmbate llevando las mancuernas a los lados del pecho, con las palmas hacia delante.",
+      "Empuja hacia arriba hasta extender los brazos, acercando un poco las mancuernas.",
+      "Baja despacio hasta sentir el estiramiento en el pecho y repite.",
+    ],
+    tips: [
+      "Junta las escápulas y mantén los pies firmes en el suelo.",
+      "Para terminar, apoya las mancuernas en los muslos al incorporarte, no las sueltes a los lados.",
+    ],
+    mistakes: [
+      "Abrir los codos a 90°, que carga de más el hombro.",
+      "Chocar las mancuernas arriba y perder la tensión.",
+      "Bajar sin control.",
+    ],
+  }),
+  "Aperturas con mancuernas": guide("Dumbbell_Flyes", {
+    steps: [
+      "Túmbate en un banco plano con las mancuernas sobre el pecho y las palmas enfrentadas.",
+      "Flexiona ligeramente los codos y mantén ese ángulo todo el ejercicio.",
+      "Abre los brazos en arco hasta sentir el estiramiento en el pecho.",
+      "Vuelve a juntar las mancuernas sobre el pecho con el mismo arco.",
+    ],
+    tips: [
+      "Piensa en abrazar un árbol: el movimiento sale del hombro, no del codo.",
+      "Usa un peso moderado; aquí importa el control.",
+    ],
+    mistakes: [
+      "Estirar del todo los codos, que carga la articulación.",
+      "Bajar demasiado y forzar el hombro.",
+      "Convertirlo en un press doblando y estirando los codos.",
+    ],
+  }),
+  Contractora: guide("Butterfly", {
+    steps: [
+      "Ajusta el asiento para que los brazos queden paralelos al suelo al agarrar las asas.",
+      "Siéntate con la espalda apoyada y los codos ligeramente flexionados.",
+      "Junta las asas delante del pecho apretando el pecho un segundo.",
+      "Vuelve despacio hasta sentir el estiramiento, sin dejar que el peso descanse.",
+    ],
+    tips: [
+      "Mantén los hombros bajos y el pecho alto.",
+      "Controla la vuelta: es la parte que más estira el pecho.",
+    ],
+    mistakes: [
+      "Despegar la espalda del respaldo.",
+      "Abrir demasiado y forzar el hombro.",
+      "Hacer el movimiento con impulso.",
+    ],
+  }),
+
+  // Back
+  "Remo sentado en máquina": guide("Leverage_Iso_Row", {
+    steps: [
+      "Ajusta el asiento para que las asas queden a la altura del pecho y apoya el pecho en el soporte.",
+      "Agarra las asas con los brazos estirados.",
+      "Tira de las asas hacia el torso llevando los codos hacia atrás y juntando las escápulas.",
+      "Haz una breve pausa y vuelve despacio hasta estirar los brazos.",
+    ],
+    tips: [
+      "Inicia el movimiento juntando las escápulas, no doblando los brazos.",
+      "Mantén el pecho pegado al soporte durante toda la serie.",
+    ],
+    mistakes: [
+      "Echar el torso hacia atrás para mover más peso.",
+      "Encoger los hombros hacia las orejas.",
+      "Soltar el peso de golpe en la vuelta.",
+    ],
+  }),
+  "Jalón agarre cerrado": guide("Close-Grip_Front_Lat_Pulldown", {
+    steps: [
+      "Ajusta el rodillo para fijar los muslos y agarra la barra con las manos a la anchura de los hombros o algo menos.",
+      "Siéntate con el pecho alto y una ligera inclinación hacia atrás.",
+      "Tira de la barra hacia la parte alta del pecho llevando los codos hacia abajo.",
+      "Aprieta la espalda un segundo y sube despacio hasta estirar los brazos.",
+    ],
+    tips: [
+      "Piensa en llevar los codos a los bolsillos.",
+      "Con agarre de triángulo (V) el movimiento es el mismo.",
+    ],
+    mistakes: [
+      "Balancear el torso hacia atrás para bajar la barra.",
+      "Tirar solo con los brazos.",
+      "Subir de golpe y perder la tensión.",
+    ],
+  }),
+  "Jalón con brazos rectos": guide("Straight-Arm_Pulldown", {
+    steps: [
+      "Coloca una barra recta en la polea alta y agárrala con las manos a la anchura de los hombros.",
+      "Da un paso atrás e inclina un poco el torso con los brazos casi estirados.",
+      "Baja la barra en arco hasta los muslos sin doblar los codos.",
+      "Aprieta los dorsales y vuelve despacio hasta la altura de la cabeza.",
+    ],
+    tips: [
+      "Mantén el abdomen firme para que el torso no se mueva.",
+      "También puedes hacerlo con cuerda.",
+    ],
+    mistakes: [
+      "Doblar los codos y convertirlo en un jalón de tríceps.",
+      "Balancear el cuerpo para bajar la barra.",
+      "Encoger los hombros.",
+    ],
+  }),
+  "Dominada asistida": guide("Band_Assisted_Pull-Up", {
+    steps: [
+      "Pasa una banda elástica por la barra de dominadas y apoya una rodilla o un pie en el lazo (en la máquina, arrodíllate en la plataforma).",
+      "Agarra la barra algo más ancho que los hombros con las palmas hacia delante.",
+      "Tira hacia arriba llevando los codos hacia el cuerpo hasta pasar la barbilla por encima de la barra.",
+      "Baja despacio hasta estirar los brazos y repite.",
+    ],
+    tips: [
+      "Progresa usando una banda más fina o menos contrapeso en la máquina.",
+      "Empieza cada repetición bajando los hombros, lejos de las orejas.",
+    ],
+    mistakes: [
+      "Dejarse caer de golpe al bajar.",
+      "Hacer medio recorrido.",
+      "Balancear las piernas para subir.",
+    ],
+  }),
+  "Dominadas supinas": guide("Chin-Up", {
+    steps: [
+      "Cuélgate de la barra con las palmas hacia ti y las manos a la anchura de los hombros.",
+      "Aprieta el abdomen y baja los hombros, lejos de las orejas.",
+      "Tira hasta pasar la barbilla por encima de la barra, llevando los codos hacia el cuerpo.",
+      "Baja controlando hasta estirar los brazos.",
+    ],
+    tips: [
+      "Este agarre implica más el bíceps que la dominada prona.",
+      "Si aún no llegas a las repeticiones, usa una banda de asistencia.",
+    ],
+    mistakes: [
+      "Balancearse o patalear para subir.",
+      "No estirar los brazos abajo.",
+      "Adelantar la cabeza para llegar a la barra.",
+    ],
+  }),
+  "Remo con mancuernas en banco inclinado": guide("Dumbbell_Incline_Row", {
+    steps: [
+      "Ajusta un banco a unos 30–45° y túmbate boca abajo con el pecho apoyado.",
+      "Deja colgar una mancuerna en cada mano con las palmas enfrentadas.",
+      "Tira de las mancuernas hacia los lados del cuerpo juntando las escápulas.",
+      "Haz una pausa arriba y baja despacio hasta estirar los brazos.",
+    ],
+    tips: [
+      "El banco sostiene el torso, así que no carga la zona lumbar.",
+      "Mantén el cuello neutro, mirando hacia abajo.",
+    ],
+    mistakes: [
+      "Despegar el pecho del banco para subir más peso.",
+      "Encoger los hombros en lugar de llevar los codos atrás.",
+      "Bajar de golpe.",
+    ],
+  }),
+  "Remo en T": guide("T-Bar_Row_with_Handle", {
+    steps: [
+      "Fija un extremo de la barra en una esquina o soporte y carga el otro extremo.",
+      "Colócate sobre la barra, flexiona rodillas y cadera y agarra el asa con la espalda recta.",
+      "Con el torso inclinado y fijo, tira del peso hacia la parte alta del abdomen.",
+      "Aprieta las escápulas y baja controlando hasta estirar los brazos.",
+    ],
+    tips: [
+      "Usa discos pequeños para que el recorrido sea más largo.",
+      "Mantén el pecho arriba y el abdomen firme.",
+    ],
+    mistakes: [
+      "Redondear la espalda.",
+      "Usar impulso de piernas y cadera para subir el peso.",
+      "Incorporarse cada vez más durante la serie.",
+    ],
+  }),
+  Hiperextensiones: guide("Hyperextensions_Back_Extensions", {
+    steps: [
+      "Colócate boca abajo en el banco de hiperextensiones con los tobillos bajo los rodillos.",
+      "Ajusta el apoyo para que la cadera quede libre y puedas doblarte por la cintura.",
+      "Cruza los brazos sobre el pecho y baja el torso con la espalda recta.",
+      "Sube contrayendo glúteos y zona lumbar hasta quedar en línea con las piernas.",
+    ],
+    tips: [
+      "Para progresar, sujeta un disco contra el pecho.",
+      "Haz el movimiento lento y controlado.",
+    ],
+    mistakes: [
+      "Subir por encima de la línea del cuerpo y arquear la espalda.",
+      "Hacerlo con impulso.",
+      "Redondear la espalda al bajar.",
+    ],
+  }),
+  "Encogimientos con mancuernas": guide("Dumbbell_Shrug", {
+    steps: [
+      "De pie, sujeta una mancuerna en cada mano a los lados del cuerpo.",
+      "Con los brazos estirados, sube los hombros hacia las orejas lo más alto que puedas.",
+      "Aguanta un segundo arriba.",
+      "Baja despacio hasta estirar los trapecios.",
+    ],
+    tips: [
+      "Sube en vertical; no hace falta girar los hombros.",
+      "Mantén la cabeza neutra, sin adelantar el cuello.",
+    ],
+    mistakes: [
+      "Doblar los codos para ayudarte.",
+      "Rotar los hombros en círculo.",
+      "Hacer repeticiones cortas y rápidas.",
+    ],
+  }),
+
+  // Shoulders
+  "Press de hombros en máquina": guide("Leverage_Shoulder_Press", {
+    steps: [
+      "Ajusta el asiento para que las asas queden a la altura de los hombros.",
+      "Siéntate con la espalda apoyada y agarra las asas con las palmas hacia delante.",
+      "Empuja hacia arriba hasta casi extender los brazos.",
+      "Baja controlando hasta la altura de los hombros y repite.",
+    ],
+    tips: [
+      "Mantén el abdomen firme y la espalda pegada al respaldo.",
+      "No hace falta bloquear los codos arriba.",
+    ],
+    mistakes: [
+      "Arquear la zona lumbar para empujar.",
+      "Bajar tan poco que el recorrido queda a medias.",
+      "Encoger los hombros.",
+    ],
+  }),
+  "Pájaros con mancuernas": guide("Reverse_Flyes", {
+    steps: [
+      "Sujeta una mancuerna en cada mano e inclina el torso hacia delante con la espalda recta.",
+      "Deja colgar las mancuernas bajo el pecho con los codos ligeramente flexionados.",
+      "Abre los brazos hacia los lados hasta la altura de los hombros.",
+      "Baja despacio a la posición inicial.",
+    ],
+    tips: [
+      "Usa poco peso: trabaja el deltoides posterior, un músculo pequeño.",
+      "Puedes apoyar el pecho en un banco inclinado para no cargar la espalda.",
+    ],
+    mistakes: [
+      "Juntar las escápulas de más y convertirlo en un remo.",
+      "Balancear el torso para subir las mancuernas.",
+      "Redondear la espalda.",
+    ],
+  }),
+  "Pájaros en máquina": guide("Reverse_Machine_Flyes", {
+    steps: [
+      "Coloca las asas en la posición trasera y ajusta el asiento para que queden a la altura de los hombros.",
+      "Siéntate mirando al respaldo, con el pecho apoyado, y agarra las asas.",
+      "Abre los brazos hacia atrás en arco, con los codos ligeramente flexionados.",
+      "Vuelve despacio hasta que las asas casi se junten.",
+    ],
+    tips: [
+      "El movimiento sale del hombro; los brazos no se doblan.",
+      "Haz una pausa breve atrás para notar el deltoides posterior.",
+    ],
+    mistakes: [
+      "Despegar el pecho del soporte.",
+      "Usar demasiado peso y encoger los hombros.",
+      "Dejar que el peso vuelva de golpe.",
+    ],
+  }),
+  "Elevaciones frontales": guide("Front_Dumbbell_Raise", {
+    steps: [
+      "De pie, sujeta una mancuerna en cada mano delante de los muslos.",
+      "Con los codos ligeramente flexionados, sube los brazos al frente hasta la altura de los hombros.",
+      "Aguanta un instante arriba.",
+      "Baja despacio a la posición inicial.",
+    ],
+    tips: [
+      "Puedes alternar brazos para controlar mejor el movimiento.",
+      "Mantén el abdomen firme para no balancear el cuerpo.",
+    ],
+    mistakes: [
+      "Subir por encima de los hombros.",
+      "Echarse hacia atrás para subir el peso.",
+      "Bajar los brazos de golpe.",
+    ],
+  }),
+  "Remo al mentón": guide("Upright_Barbell_Row", {
+    steps: [
+      "De pie, agarra la barra con las palmas hacia ti y las manos a la anchura de los hombros.",
+      "Con la barra pegada al cuerpo, súbela llevando los codos hacia arriba y hacia fuera.",
+      "Para cuando los codos lleguen a la altura de los hombros.",
+      "Baja despacio hasta estirar los brazos.",
+    ],
+    tips: [
+      "Un agarre algo más ancho suele ser más cómodo para el hombro.",
+      "Los codos siempre van por encima de las muñecas.",
+    ],
+    mistakes: [
+      "Subir los codos por encima de los hombros si notas molestias.",
+      "Balancear el cuerpo.",
+      "Agarrar la barra demasiado estrecho.",
+    ],
+  }),
+  "Press Arnold": guide("Arnold_Dumbbell_Press", {
+    steps: [
+      "Siéntate con la espalda apoyada y sujeta las mancuernas delante del pecho con las palmas hacia ti.",
+      "Empuja hacia arriba mientras giras las muñecas para que las palmas acaben mirando al frente.",
+      "Extiende los brazos sobre la cabeza sin bloquear los codos.",
+      "Baja deshaciendo el giro hasta la posición inicial.",
+    ],
+    tips: [
+      "Haz el giro de forma fluida durante la subida.",
+      "Usa algo menos de peso que en el press de hombros normal.",
+    ],
+    mistakes: [
+      "Arquear la zona lumbar.",
+      "Girar las muñecas de golpe al final.",
+      "Bajar demasiado rápido.",
+    ],
+  }),
+
+  // Arms
+  "Curl en polea": guide("Standing_Biceps_Cable_Curl", {
+    steps: [
+      "Coloca una barra en la polea baja y agárrala con las palmas hacia arriba a la anchura de los hombros.",
+      "De pie, con el torso erguido, pega los codos a los costados.",
+      "Sube la barra doblando los codos hasta contraer el bíceps.",
+      "Baja despacio hasta estirar los brazos.",
+    ],
+    tips: [
+      "La polea mantiene la tensión en todo el recorrido: controla la bajada.",
+      "Solo se mueven los antebrazos.",
+    ],
+    mistakes: [
+      "Adelantar los codos al subir.",
+      "Balancear el torso.",
+      "No estirar del todo los brazos abajo.",
+    ],
+  }),
+  "Curl predicador": guide("Preacher_Curl", {
+    steps: [
+      "Siéntate en el banco Scott con la parte trasera de los brazos apoyada en el cojín.",
+      "Agarra la barra con las palmas hacia arriba y los brazos casi estirados.",
+      "Sube la barra doblando los codos hasta que los antebrazos queden casi verticales.",
+      "Baja despacio hasta casi estirar los brazos.",
+    ],
+    tips: [
+      "La barra Z suele ser más cómoda para las muñecas.",
+      "No bloquees del todo los codos abajo para proteger la articulación.",
+    ],
+    mistakes: [
+      "Despegar los brazos del cojín.",
+      "Dejar caer el peso al bajar.",
+      "Levantar los hombros para ayudarte.",
+    ],
+  }),
+  "Curl concentrado": guide("Concentration_Curls", {
+    steps: [
+      "Siéntate en un banco con las piernas abiertas y una mancuerna en una mano.",
+      "Apoya la parte trasera del brazo en la cara interna del muslo, con el brazo estirado.",
+      "Sube la mancuerna hacia el hombro doblando solo el codo.",
+      "Aprieta el bíceps arriba y baja despacio. Termina las repeticiones y cambia de brazo.",
+    ],
+    tips: [
+      "Mantén el brazo fijo contra el muslo durante todo el movimiento.",
+      "Gira un poco el meñique hacia arriba al final para contraer más.",
+    ],
+    mistakes: [
+      "Mover el torso para subir la mancuerna.",
+      "Hacer medio recorrido.",
+      "Bajar de golpe.",
+    ],
+  }),
+  "Curl inclinado con mancuernas": guide("Incline_Dumbbell_Curl", {
+    steps: [
+      "Ajusta un banco a unos 45° y siéntate con la espalda apoyada.",
+      "Deja colgar los brazos con una mancuerna en cada mano y las palmas hacia delante.",
+      "Sube las mancuernas doblando los codos, sin moverlos hacia delante.",
+      "Baja despacio hasta estirar del todo los brazos.",
+    ],
+    tips: [
+      "La inclinación estira más el bíceps: usa menos peso que de pie.",
+      "Mantén los hombros apoyados en el respaldo.",
+    ],
+    mistakes: [
+      "Adelantar los codos al subir.",
+      "Despegar la cabeza y los hombros del banco.",
+      "Recortar el recorrido abajo.",
+    ],
+  }),
+  "Curl con mancuernas": guide("Dumbbell_Bicep_Curl", {
+    steps: [
+      "De pie, sujeta una mancuerna en cada mano con los brazos estirados y las palmas hacia delante.",
+      "Pega los codos a los costados.",
+      "Sube las mancuernas doblando los codos hasta contraer el bíceps.",
+      "Baja despacio hasta estirar los brazos.",
+    ],
+    tips: [
+      "Puedes alternar brazos si te cuesta mantener la técnica.",
+      "Exhala al subir y toma aire al bajar.",
+    ],
+    mistakes: [
+      "Balancear el cuerpo para subir el peso.",
+      "Separar los codos del cuerpo.",
+      "Bajar sin control.",
+    ],
+  }),
+  "Extensión de tríceps con barra": guide("Triceps_Pushdown", {
+    steps: [
+      "Coloca una barra recta o en V en la polea alta y agárrala con las palmas hacia abajo.",
+      "Pega los codos a los costados con el torso ligeramente inclinado.",
+      "Empuja la barra hacia abajo hasta estirar los brazos.",
+      "Sube despacio hasta que los antebrazos queden paralelos al suelo.",
+    ],
+    tips: [
+      "Solo se mueven los antebrazos; los codos no se despegan.",
+      "Aprieta el tríceps un segundo abajo.",
+    ],
+    mistakes: [
+      "Separar los codos del cuerpo.",
+      "Echar el cuerpo encima de la barra para bajar más peso.",
+      "Subir las manos por encima del pecho.",
+    ],
+  }),
+  "Extensión de tríceps sobre la cabeza": guide("Standing_Dumbbell_Triceps_Extension", {
+    steps: [
+      "De pie o sentado, sujeta una mancuerna con las dos manos por encima de la cabeza.",
+      "Con los codos apuntando al frente, baja la mancuerna por detrás de la cabeza.",
+      "Baja hasta sentir el estiramiento del tríceps.",
+      "Extiende los brazos para volver arriba, moviendo solo los antebrazos.",
+    ],
+    tips: [
+      "Mantén el abdomen firme para no arquear la espalda.",
+      "Sujeta la mancuerna por el disco superior, con las palmas hacia arriba.",
+    ],
+    mistakes: [
+      "Abrir mucho los codos.",
+      "Arquear la zona lumbar.",
+      "Bajar tan rápido que la mancuerna rebota.",
+    ],
+  }),
+  "Patada de tríceps": guide("Tricep_Dumbbell_Kickback", {
+    steps: [
+      "Apoya una mano y una rodilla en un banco, con la espalda recta y una mancuerna en la otra mano.",
+      "Sube el codo hasta que el brazo quede pegado al cuerpo y paralelo al suelo.",
+      "Extiende el codo llevando la mancuerna hacia atrás hasta estirar el brazo.",
+      "Vuelve despacio hasta que el antebrazo cuelgue en vertical. Al terminar, cambia de brazo.",
+    ],
+    tips: [
+      "El brazo queda fijo; solo se mueve el antebrazo.",
+      "Usa poco peso y aprieta arriba.",
+    ],
+    mistakes: [
+      "Balancear la mancuerna con impulso.",
+      "Dejar caer el codo durante la serie.",
+      "Redondear la espalda.",
+    ],
+  }),
+  "Press de banca agarre cerrado": guide("Close-Grip_Barbell_Bench_Press", {
+    steps: [
+      "Túmbate en el banco y agarra la barra con las manos a la anchura de los hombros.",
+      "Saca la barra y colócala sobre el pecho con los brazos extendidos.",
+      "Baja la barra hacia la parte baja del pecho con los codos pegados al cuerpo.",
+      "Empuja hasta extender los brazos.",
+    ],
+    tips: [
+      "No hace falta juntar mucho las manos: a la anchura de los hombros basta.",
+      "Mantén las muñecas rectas sobre los codos.",
+    ],
+    mistakes: [
+      "Agarrar la barra demasiado estrecho, que fuerza las muñecas.",
+      "Abrir los codos hacia fuera.",
+      "Rebotar la barra en el pecho.",
+    ],
+  }),
+  "Fondos en máquina": guide("Dip_Machine", {
+    steps: [
+      "Siéntate en la máquina, elige el peso y agarra las asas.",
+      "Pega los codos a los costados, flexionados a unos 90°.",
+      "Empuja las asas hacia abajo hasta casi extender los brazos.",
+      "Sube despacio hasta la posición inicial.",
+    ],
+    tips: [
+      "Mantén una ligera flexión abajo para no perder la tensión del tríceps.",
+      "Exhala al empujar.",
+    ],
+    mistakes: [
+      "Separar los codos del cuerpo.",
+      "Encoger los hombros.",
+      "Dejar que el peso suba de golpe.",
+    ],
+  }),
+
+  // Legs & glutes
+  "Sentadilla búlgara": guide("Split_Squat_with_Dumbbells", {
+    steps: [
+      "Colócate de espaldas a un banco y apoya el empeine de un pie sobre él.",
+      "Sujeta una mancuerna en cada mano a los lados del cuerpo.",
+      "Baja flexionando la rodilla delantera hasta que el muslo quede casi paralelo al suelo.",
+      "Empuja con el talón delantero para subir. Termina las repeticiones y cambia de pierna.",
+    ],
+    tips: [
+      "Deja el pie delantero lo bastante adelantado para que la rodilla no se vaya muy por delante.",
+      "Inclinar un poco el torso hacia delante implica más el glúteo.",
+    ],
+    mistakes: [
+      "Dejar que la rodilla delantera se meta hacia dentro.",
+      "Empujar con la pierna de atrás.",
+      "Poner el pie delantero demasiado cerca del banco.",
+    ],
+  }),
+  "Sentadilla frontal": guide("Front_Barbell_Squat", {
+    steps: [
+      "Apoya la barra sobre la parte delantera de los hombros, con los codos altos.",
+      "Separa los pies a la anchura de los hombros con las puntas algo abiertas.",
+      "Baja flexionando rodillas y cadera, con el torso lo más vertical posible.",
+      "Baja hasta que los muslos queden al menos paralelos al suelo.",
+      "Sube empujando el suelo y manteniendo los codos altos.",
+    ],
+    tips: [
+      "Si te falta movilidad de muñeca, cruza los brazos sobre la barra.",
+      "Mantén el pecho alto durante todo el movimiento.",
+    ],
+    mistakes: [
+      "Dejar caer los codos y que la barra ruede hacia delante.",
+      "Redondear la espalda alta.",
+      "Levantar los talones.",
+    ],
+  }),
+  "Sentadilla hack": guide("Hack_Squat", {
+    steps: [
+      "Colócate en la máquina con la espalda apoyada y los hombros bajo las almohadillas.",
+      "Pon los pies en la plataforma a la anchura de los hombros.",
+      "Quita los seguros y baja flexionando las rodillas hasta unos 90° o algo más.",
+      "Empuja la plataforma con todo el pie para subir sin bloquear las rodillas.",
+    ],
+    tips: [
+      "Pies más altos implican más glúteo; más bajos, más cuádriceps.",
+      "Pon los seguros al terminar la serie.",
+    ],
+    mistakes: [
+      "Despegar los talones de la plataforma.",
+      "Dejar que las rodillas se metan hacia dentro.",
+      "Bloquear las rodillas de golpe arriba.",
+    ],
+  }),
+  "Zancadas hacia atrás": guide("Dumbbell_Rear_Lunge", {
+    steps: [
+      "De pie, sujeta una mancuerna en cada mano a los lados del cuerpo.",
+      "Da un paso largo hacia atrás con una pierna.",
+      "Baja hasta que la rodilla de atrás casi toque el suelo.",
+      "Empuja con el talón delantero para volver a la posición inicial y alterna las piernas.",
+    ],
+    tips: [
+      "Suele ser más cómoda para las rodillas que la zancada hacia delante.",
+      "Mantén el torso erguido y el abdomen firme.",
+    ],
+    mistakes: [
+      "Dar un paso demasiado corto.",
+      "Dejar que la rodilla delantera se meta hacia dentro.",
+      "Inclinar el torso en exceso.",
+    ],
+  }),
+  "Step-up con mancuernas": guide("Dumbbell_Step_Ups", {
+    steps: [
+      "Colócate frente a un banco o cajón estable con una mancuerna en cada mano.",
+      "Apoya un pie entero sobre el banco.",
+      "Sube empujando con el talón de esa pierna hasta quedar de pie sobre el banco.",
+      "Baja controlando con la misma pierna. Termina las repeticiones y cambia.",
+    ],
+    tips: [
+      "Elige una altura en la que la rodilla quede a unos 90° al apoyar el pie.",
+      "Evita impulsarte con la pierna de abajo.",
+    ],
+    mistakes: [
+      "Usar un banco demasiado alto.",
+      "Apoyar solo la punta del pie.",
+      "Dejar caer el cuerpo al bajar.",
+    ],
+  }),
+  "Curl femoral sentado": guide("Seated_Leg_Curl", {
+    steps: [
+      "Ajusta la máquina para que las rodillas queden alineadas con el eje de giro.",
+      "Siéntate con la espalda apoyada, el rodillo bajo los gemelos y la almohadilla sobre los muslos.",
+      "Lleva los talones hacia abajo y atrás doblando las rodillas todo lo que puedas.",
+      "Vuelve despacio hasta casi estirar las piernas.",
+    ],
+    tips: [
+      "Haz una pausa breve en la contracción.",
+      "Agarra las asas para mantener la cadera fija.",
+    ],
+    mistakes: [
+      "Despegar la cadera del asiento.",
+      "Dejar que el peso vuelva de golpe.",
+      "Hacer medio recorrido.",
+    ],
+  }),
+  "Aductores en máquina": guide("Thigh_Adductor", {
+    steps: [
+      "Siéntate en la máquina con las piernas abiertas y la cara interna de las rodillas contra los apoyos.",
+      "Apoya la espalda y agarra las asas.",
+      "Junta las piernas apretando la cara interna de los muslos.",
+      "Vuelve despacio a la apertura inicial.",
+    ],
+    tips: [
+      "Empieza con una apertura cómoda y amplíala poco a poco.",
+      "Mantén el torso quieto.",
+    ],
+    mistakes: [
+      "Abrir más de lo que te permite la movilidad.",
+      "Soltar el peso de golpe al abrir.",
+      "Inclinarse hacia delante para ayudarte.",
+    ],
+  }),
+  "Elevación de talones sentado": guide("Seated_Calf_Raise", {
+    steps: [
+      "Siéntate en la máquina con la parte delantera de los pies sobre el escalón y las rodillas bajo la almohadilla.",
+      "Quita el seguro y baja los talones hasta notar el estiramiento.",
+      "Sube los talones lo más alto que puedas.",
+      "Aguanta un segundo arriba y baja despacio.",
+    ],
+    tips: [
+      "Sentado trabajas más el sóleo, la parte profunda del gemelo.",
+      "Usa todo el recorrido, abajo y arriba.",
+    ],
+    mistakes: [
+      "Rebotar abajo.",
+      "Hacer repeticiones muy cortas.",
+      "Empujar con los brazos.",
+    ],
+  }),
+  "Buenos días": guide("Good_Morning", {
+    steps: [
+      "Coloca la barra sobre la parte alta de la espalda, como en una sentadilla.",
+      "Separa los pies a la anchura de la cadera y flexiona un poco las rodillas.",
+      "Echa la cadera hacia atrás e inclina el torso con la espalda recta hasta casi quedar paralelo al suelo.",
+      "Sube extendiendo la cadera hasta quedar de pie.",
+    ],
+    tips: [
+      "Empieza con poco peso: es un ejercicio de técnica.",
+      "Baja solo hasta donde puedas mantener la espalda recta.",
+    ],
+    mistakes: [
+      "Redondear la espalda.",
+      "Doblar demasiado las rodillas y convertirlo en una sentadilla.",
+      "Usar demasiado peso.",
+    ],
+  }),
+  "Abductores en máquina": guide("Thigh_Abductor", {
+    steps: [
+      "Siéntate en la máquina con la cara externa de las rodillas contra los apoyos.",
+      "Apoya la espalda y agarra las asas.",
+      "Abre las piernas empujando hacia fuera.",
+      "Aguanta un segundo y vuelve despacio sin que las placas choquen.",
+    ],
+    tips: [
+      "Inclinar un poco el torso hacia delante implica más el glúteo.",
+      "Controla la vuelta.",
+    ],
+    mistakes: [
+      "Hacerlo con impulso.",
+      "Usar tanto peso que el recorrido es mínimo.",
+      "Despegar la cadera del asiento.",
+    ],
+  }),
+  "Patada de glúteo en polea": guide("One-Legged_Cable_Kickback", {
+    steps: [
+      "Coloca una tobillera en la polea baja y ajústala a un tobillo.",
+      "Ponte de cara a la máquina, agarrado al soporte, con el abdomen firme.",
+      "Lleva la pierna hacia atrás apretando el glúteo, sin arquear la espalda.",
+      "Vuelve despacio. Termina las repeticiones y cambia de pierna.",
+    ],
+    tips: [
+      "Mantén la rodilla ligeramente flexionada.",
+      "Aprieta el glúteo un segundo atrás.",
+    ],
+    mistakes: [
+      "Arquear la zona lumbar para subir más la pierna.",
+      "Balancear la pierna con impulso.",
+      "Girar la cadera.",
+    ],
+  }),
+  "Swing con kettlebell": guide("One-Arm_Kettlebell_Swings", {
+    steps: [
+      "Coloca la kettlebell un poco por delante de los pies, separados algo más que la cadera.",
+      "Agárrala con una o dos manos, echa la cadera atrás y llévala entre las piernas.",
+      "Extiende la cadera con fuerza para impulsar la kettlebell hasta la altura del pecho.",
+      "Deja que baje entre las piernas echando la cadera atrás y encadena la siguiente repetición.",
+    ],
+    tips: [
+      "La fuerza sale de la cadera y los glúteos; los brazos solo guían.",
+      "Aprieta glúteos y abdomen arriba.",
+    ],
+    mistakes: [
+      "Convertirlo en una sentadilla doblando mucho las rodillas.",
+      "Subir la kettlebell con los brazos.",
+      "Redondear la espalda al bajar.",
+    ],
+  }),
+  "Puente de glúteo a una pierna": guide("Single_Leg_Glute_Bridge", {
+    steps: [
+      "Túmbate boca arriba con una rodilla flexionada y el pie apoyado; estira la otra pierna.",
+      "Pon los brazos a los lados del cuerpo.",
+      "Empuja con el talón apoyado y sube la cadera hasta alinearla con el muslo.",
+      "Aguanta un segundo y baja despacio. Termina las repeticiones y cambia de pierna.",
+    ],
+    tips: [
+      "Mantén la cadera nivelada, sin que se incline hacia un lado.",
+      "Si es muy difícil, empieza con el puente a dos piernas.",
+    ],
+    mistakes: [
+      "Arquear la zona lumbar arriba.",
+      "Empujar con la punta del pie.",
+      "Dejar caer la cadera de un lado.",
+    ],
+  }),
+
+  // Core
+  "Elevación de piernas colgado": guide("Hanging_Leg_Raise", {
+    steps: [
+      "Cuélgate de una barra con los brazos estirados y el cuerpo quieto.",
+      "Aprieta el abdomen.",
+      "Sube las piernas estiradas hasta que queden paralelas al suelo o más.",
+      "Baja despacio sin balancearte.",
+    ],
+    tips: [
+      "Si aún no puedes con las piernas estiradas, sube las rodillas al pecho.",
+      "Inclina un poco la pelvis hacia arriba al final para implicar más el abdomen.",
+    ],
+    mistakes: [
+      "Balancearse para subir las piernas.",
+      "Bajar de golpe.",
+      "Tirar solo con la cadera sin activar el abdomen.",
+    ],
+  }),
+  "Elevación de piernas tumbado": guide("Flat_Bench_Lying_Leg_Raise", {
+    steps: [
+      "Túmbate boca arriba en un banco o en el suelo con las piernas estiradas.",
+      "Pon las manos bajo los glúteos o agárrate al banco.",
+      "Sube las piernas casi estiradas hasta que formen 90° con el suelo.",
+      "Baja despacio sin que los pies toquen el suelo.",
+    ],
+    tips: [
+      "Mantén la zona lumbar pegada al banco durante todo el movimiento.",
+      "Flexiona un poco las rodillas si notas tensión en la espalda baja.",
+    ],
+    mistakes: [
+      "Arquear la espalda al bajar las piernas.",
+      "Hacerlo rápido con impulso.",
+      "Dejar caer las piernas.",
+    ],
+  }),
+  "Crunch abdominal": guide("Crunches", {
+    steps: [
+      "Túmbate boca arriba con las rodillas flexionadas y los pies apoyados.",
+      "Coloca las manos a los lados de la cabeza o cruzadas sobre el pecho.",
+      "Despega los hombros del suelo contrayendo el abdomen.",
+      "Aguanta un instante y baja despacio.",
+    ],
+    tips: [
+      "Piensa en acercar las costillas a la cadera; no hace falta subir mucho.",
+      "Exhala al subir.",
+    ],
+    mistakes: [
+      "Tirar del cuello con las manos.",
+      "Subir con impulso.",
+      "Despegar la zona lumbar del suelo.",
+    ],
+  }),
+  "Crunch inverso": guide("Reverse_Crunch", {
+    steps: [
+      "Túmbate boca arriba con las manos a los lados o bajo los glúteos.",
+      "Sube las piernas con las rodillas flexionadas a 90°.",
+      "Lleva las rodillas hacia el pecho despegando la cadera del suelo.",
+      "Baja despacio hasta la posición inicial.",
+    ],
+    tips: [
+      "El movimiento es corto: la clave es enrollar la pelvis.",
+      "Exhala al subir las rodillas.",
+    ],
+    mistakes: [
+      "Balancear las piernas con impulso.",
+      "Dejar caer la cadera de golpe.",
+      "Empujar con las manos.",
+    ],
+  }),
+  "Plancha lateral": guide("Side_Bridge", {
+    steps: [
+      "Túmbate de lado apoyado en el antebrazo, con el codo bajo el hombro.",
+      "Estira las piernas y apoya un pie sobre el otro.",
+      "Sube la cadera hasta formar una línea recta de la cabeza a los pies.",
+      "Aguanta el tiempo indicado y cambia de lado.",
+    ],
+    tips: [
+      "Si es muy difícil, apoya la rodilla de abajo.",
+      "Aprieta glúteos y abdomen para no hundir la cadera.",
+    ],
+    mistakes: [
+      "Dejar caer la cadera.",
+      "Girar el torso hacia el suelo.",
+      "Apoyar el codo lejos del hombro.",
+    ],
+  }),
+  "Rueda abdominal": guide("Ab_Roller", {
+    steps: [
+      "Arrodíllate en el suelo y apoya la rueda delante de ti con las dos manos.",
+      "Aprieta el abdomen y los glúteos.",
+      "Rueda hacia delante despacio, estirando el cuerpo hasta donde puedas mantener la espalda recta.",
+      "Vuelve contrayendo el abdomen hasta la posición inicial.",
+    ],
+    tips: [
+      "Empieza con recorridos cortos y alárgalos poco a poco.",
+      "Toma aire al ir hacia delante y exhala al volver.",
+    ],
+    mistakes: [
+      "Arquear la zona lumbar.",
+      "Ir más lejos de lo que puedes controlar.",
+      "Volver tirando con los brazos o la cadera.",
+    ],
+  }),
+  "Giros rusos": guide("Russian_Twist", {
+    steps: [
+      "Siéntate en el suelo con las rodillas flexionadas y los pies apoyados o sujetos.",
+      "Inclina el torso hacia atrás con la espalda recta, formando una V con los muslos.",
+      "Junta las manos delante del pecho con los brazos estirados.",
+      "Gira el torso hacia un lado y luego hacia el otro de forma controlada.",
+    ],
+    tips: [
+      "Para hacerlo más difícil, sujeta un disco o despega los pies del suelo.",
+      "El giro sale del torso, no solo de los brazos.",
+    ],
+    mistakes: [
+      "Redondear la espalda.",
+      "Mover solo los brazos.",
+      "Girar demasiado rápido.",
+    ],
+  }),
+  "Pallof press": guide("Pallof_Press", {
+    steps: [
+      "Coloca un estribo en la polea a la altura del pecho y ponte de lado a la máquina.",
+      "Agarra el estribo con las dos manos y aléjate hasta notar la tensión del cable.",
+      "Con los pies a la anchura de la cadera, lleva las manos al centro del pecho.",
+      "Extiende los brazos al frente sin dejar que el cable te gire, aguanta y vuelve.",
+    ],
+    tips: [
+      "Es un ejercicio de anti-rotación: el torso no se mueve.",
+      "Haz las mismas repeticiones con cada lado.",
+    ],
+    mistakes: [
+      "Dejar que el cable gire el torso.",
+      "Usar tanto peso que pierdes la postura.",
+      "Arquear la espalda.",
+    ],
+  }),
+
+  // Cardio
+  "Remo ergómetro": guide("Rowing_Stationary", {
+    steps: [
+      "Siéntate en el remo, sujeta los pies con las cintas y agarra el mango.",
+      "Empuja primero con las piernas, manteniendo los brazos estirados.",
+      "Cuando las piernas casi se estiren, inclina un poco el torso atrás y tira del mango hacia el abdomen.",
+      "Vuelve en orden inverso: brazos, torso y por último piernas.",
+    ],
+    tips: [
+      "La mayor parte de la fuerza sale de las piernas.",
+      "Mantén un ritmo constante, unas 20–28 paladas por minuto.",
+    ],
+    mistakes: [
+      "Tirar solo con los brazos.",
+      "Redondear la espalda.",
+      "Doblar las rodillas antes de que el mango pase sobre ellas al volver.",
+    ],
+  }),
+  "Saltar la comba": guide("Rope_Jumping", {
+    steps: [
+      "Sujeta la comba por las asas con los codos cerca del cuerpo.",
+      "Gira la comba con las muñecas, no con los brazos.",
+      "Salta lo justo para que pase la cuerda, aterrizando sobre la parte delantera del pie.",
+      "Mantén un ritmo cómodo y descansa cuando lo necesites.",
+    ],
+    tips: [
+      "Ajusta la cuerda: las asas deben llegar a las axilas al pisar el centro.",
+      "Empieza con intervalos cortos, por ejemplo 30 segundos saltando y 30 de descanso.",
+    ],
+    mistakes: [
+      "Saltar demasiado alto.",
+      "Aterrizar con los talones.",
+      "Girar la comba con los hombros.",
+    ],
+  }),
+  Escaladora: guide("Stairmaster", {
+    steps: [
+      "Súbete a la máquina y agarra las asas solo para mantener el equilibrio.",
+      "Elige un nivel suave para empezar.",
+      "Sube los escalones apoyando todo el pie, con el torso erguido.",
+      "Ajusta la velocidad para mantener el esfuerzo y termina con unos minutos suaves.",
+    ],
+    tips: [
+      "Es exigente: unos minutos equivalen a mucho más tiempo caminando.",
+      "Mantén las rodillas alineadas con los pies.",
+    ],
+    mistakes: [
+      "Apoyar el peso del cuerpo en las asas.",
+      "Encorvarse hacia delante.",
+      "Ir de puntillas.",
+    ],
+  }),
 };
