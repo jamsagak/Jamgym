@@ -1,0 +1,184 @@
+{
+  "dataPoints": [
+    {
+      "dataPointName": "users/me/dataTypes/sleep/dataPoints/a1b2c3d4-0000-0000-0000-000000000003",
+      "sleep": {
+        "interval": {
+          "startTime": "2026-12-06T00:30:00Z",
+          "startUtcOffset": "0s",
+          "endTime": "2026-12-06T06:30:00Z",
+          "endUtcOffset": "0s",
+          "civilStartTime": {
+            "date": {
+              "year": 2026,
+              "month": 12,
+              "day": 6
+            },
+            "time": {
+              "minutes": 30
+            }
+          },
+          "civilEndTime": {
+            "date": {
+              "year": 2026,
+              "month": 12,
+              "day": 6
+            },
+            "time": {
+              "hours": 6,
+              "minutes": 30
+            }
+          }
+        },
+        "type": "STAGES",
+        "stages": [
+          {
+            "startTime": "2026-12-06T00:30:00Z",
+            "startUtcOffset": "0s",
+            "endTime": "2026-12-06T06:30:00Z",
+            "endUtcOffset": "0s",
+            "type": "LIGHT"
+          }
+        ],
+        "metadata": {
+          "nap": false,
+          "processed": true,
+          "mainSleep": true,
+          "stagesStatus": "SUCCEEDED"
+        },
+        "summary": {
+          "minutesInSleepPeriod": "360",
+          "minutesAsleep": "330",
+          "minutesAwake": "30",
+          "stagesSummary": [
+            {
+              "type": "LIGHT",
+              "minutes": "330",
+              "count": "10"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "dataPointName": "users/me/dataTypes/sleep/dataPoints/a1b2c3d4-0000-0000-0000-000000000002",
+      "sleep": {
+        "interval": {
+          "startTime": "2026-12-05T15:00:00Z",
+          "startUtcOffset": "0s",
+          "endTime": "2026-12-05T15:50:00Z",
+          "endUtcOffset": "0s",
+          "civilStartTime": {
+            "date": {
+              "year": 2026,
+              "month": 12,
+              "day": 5
+            },
+            "time": {
+              "hours": 15
+            }
+          },
+          "civilEndTime": {
+            "date": {
+              "year": 2026,
+              "month": 12,
+              "day": 5
+            },
+            "time": {
+              "hours": 15,
+              "minutes": 50
+            }
+          }
+        },
+        "type": "STAGES",
+        "stages": [
+          {
+            "startTime": "2026-12-05T15:00:00Z",
+            "startUtcOffset": "0s",
+            "endTime": "2026-12-05T15:50:00Z",
+            "endUtcOffset": "0s",
+            "type": "LIGHT"
+          }
+        ],
+        "metadata": {
+          "nap": true,
+          "processed": true,
+          "mainSleep": false,
+          "stagesStatus": "SUCCEEDED"
+        },
+        "summary": {
+          "minutesInSleepPeriod": "50",
+          "minutesAsleep": "45",
+          "minutesAwake": "5",
+          "stagesSummary": [
+            {
+              "type": "LIGHT",
+              "minutes": "45",
+              "count": "10"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "dataPointName": "users/me/dataTypes/sleep/dataPoints/a1b2c3d4-0000-0000-0000-000000000001",
+      "sleep": {
+        "interval": {
+          "startTime": "2026-12-04T23:00:00Z",
+          "startUtcOffset": "0s",
+          "endTime": "2026-12-05T07:00:00Z",
+          "endUtcOffset": "0s",
+          "civilStartTime": {
+            "date": {
+              "year": 2026,
+              "month": 12,
+              "day": 4
+            },
+            "time": {
+              "hours": 23
+            }
+          },
+          "civilEndTime": {
+            "date": {
+              "year": 2026,
+              "month": 12,
+              "day": 5
+            },
+            "time": {
+              "hours": 7
+            }
+          }
+        },
+        "type": "STAGES",
+        "stages": [
+          {
+            "startTime": "2026-12-04T23:00:00Z",
+            "startUtcOffset": "0s",
+            "endTime": "2026-12-05T07:00:00Z",
+            "endUtcOffset": "0s",
+            "type": "LIGHT"
+          }
+        ],
+        "metadata": {
+          "nap": false,
+          "processed": true,
+          "mainSleep": true,
+          "stagesStatus": "SUCCEEDED"
+        },
+        "summary": {
+          "minutesInSleepPeriod": "480",
+          "minutesAsleep": "432",
+          "minutesAwake": "48",
+          "stagesSummary": [
+            {
+              "type": "LIGHT",
+              "minutes": "432",
+              "count": "10"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "nextPageToken": ""
+}

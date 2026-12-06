@@ -4,7 +4,11 @@
  */
 import type { AchievementCandidate } from "./achievements";
 
-export type MissionId = "train_days" | "set_pr" | "cardio_sessions" | "routine_today";
+export type MissionId = "train_days" | "set_pr" | "cardio_sessions" | "routine_today" | "steps";
+
+/** Steps mission: STEPS_GOAL+ steps on STEPS_DAYS_TARGET days of the week. */
+export const STEPS_GOAL = 7000;
+export const STEPS_DAYS_TARGET = 4;
 
 export interface Mission {
   id: MissionId;
@@ -29,6 +33,11 @@ export interface MissionInput {
   todayRoutineExerciseIds: string[];
   /** Exercise ids logged today. */
   todayLoggedExerciseIds: string[];
+  /**
+   * Steps per day of the ISO week (watch data). Null/omitted when the athlete has no steps
+   * data: the mission is only shown to people who sync steps.
+   */
+  stepsThisWeek?: number[] | null;
 }
 
 function mission(
@@ -76,6 +85,19 @@ export function computeWeeklyMissions(input: MissionInput): Mission[] {
         planned.filter((id) => logged.has(id)).length,
         planned.length,
         40,
+      ),
+    );
+  }
+
+  if (input.stepsThisWeek) {
+    missions.push(
+      mission(
+        "steps",
+        "7.000 pasos 4 días",
+        "Camina al menos 7.000 pasos en 4 días de esta semana (datos del reloj).",
+        input.stepsThisWeek.filter((n) => n >= STEPS_GOAL).length,
+        STEPS_DAYS_TARGET,
+        30,
       ),
     );
   }

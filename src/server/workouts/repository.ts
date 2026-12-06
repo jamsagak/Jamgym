@@ -21,6 +21,8 @@ export interface CardioSessionDetail extends CardioSession {
   workoutId: string;
   performedOn: string;
   distanceKm: number | null;
+  avgHeartRate: number | null;
+  source: "app" | "google_health";
 }
 
 export interface SessionQueryOptions {
@@ -112,6 +114,8 @@ export async function getCardioSessions(
       inclinePct: cardioLogs.inclinePct,
       distanceKm: cardioLogs.distanceKm,
       rpe: cardioLogs.rpe,
+      avgHeartRate: cardioLogs.avgHeartRate,
+      source: cardioLogs.source,
     })
     .from(cardioLogs)
     .innerJoin(workouts, eq(workouts.id, cardioLogs.workoutId))
@@ -224,4 +228,54 @@ export async function getLastWorkoutDate(db: DbExecutor, userId: string): Promis
     .orderBy(desc(workouts.performedOn))
     .limit(1);
   return row?.performedOn ?? null;
+}
+
+/** Google Health ids already imported or linked for this user (workouts and cardio logs). */
+export async function getKnownExternalIds(db: DbExecutor, userId: string): Promise<Set<string>> {
+  const rows = await db.execute<{ external_id: string }>(sql`
+    select w.external_id from ${workouts} w where w.user_id = ${userId} and w.external_id is not null
+    union
+    select c.external_id from ${cardioLogs} c join ${workouts} w on w.id = c.workout_id
+      where w.user_id = ${userId} and c.external_id is not null
+  `);
+  return new Set(Array.from(rows, (r) => r.external_id));
+}
+
+/** App-logged entries between two dates that a watch session could duplicate. */
+export async function getAppLogCandidates(db: DbExecutor, userId: string, start: string, end: string) {
+  const cardio = await db
+    .select({
+      id: cardioLogs.id,
+      workoutId: cardioLogs.workoutId,
+      exerciseSlug: exercises.slug,
+      loggedAt: cardioLogs.loggedAt,
+      performedOn: workouts.performedOn,
+    })
+    .from(cardioLogs)
+    .innerJoin(workouts, eq(workouts.id, cardioLogs.workoutId))
+    .innerJoin(exercises, eq(exercises.id, cardioLogs.exerciseId))
+    .where(
+      and(
+        eq(workouts.userId, userId),
+        eq(cardioLogs.source, "app"),
+        sql`${cardioLogs.externalId} is null`,
+        between(workouts.performedOn, start, end),
+      ),
+    );
+  const strength = await db
+    .selectDistinct({ workoutId: workouts.id, performedOn: workouts.performedOn, loggedAt: workouts.createdAt })
+    .from(workouts)
+    .innerJoin(strengthSets, eq(strengthSets.workoutId, workouts.id))
+    .where(
+      and(
+        eq(workouts.userId, userId),
+        eq(workouts.source, "app"),
+        sql`${workouts.externalId} is null`,
+        between(workouts.performedOn, start, end),
+      ),
+    );
+  return [
+    ...cardio.map((c) => ({ ...c, kind: "cardio" as const })),
+    ...strength.map((w) => ({ id: w.workoutId, workoutId: w.workoutId, exerciseSlug: null, loggedAt: w.loggedAt, performedOn: w.performedOn, kind: "strength" as const })),
+  ];
 }

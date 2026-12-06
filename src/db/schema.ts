@@ -24,6 +24,7 @@ import {
   MUSCLE_GROUPS,
   SEXES,
 } from "../domain/types";
+import type { HealthDataType, HealthTypeSummary } from "../domain/health";
 
 export const goalEnum = pgEnum("goal", GOALS);
 export const experienceEnum = pgEnum("experience", EXPERIENCE_LEVELS);
@@ -34,6 +35,11 @@ export const chatRoleEnum = pgEnum("chat_role", ["user", "assistant"]);
 export const sexEnum = pgEnum("sex", SEXES);
 export const activityLevelEnum = pgEnum("activity_level", ACTIVITY_LEVELS);
 export const equipmentAccessEnum = pgEnum("equipment_access", EQUIPMENT_ACCESS);
+/** Where a workout / cardio log came from: logged in the app or imported from Google Health (watch). */
+export const activitySourceEnum = pgEnum("activity_source", ["app", "google_health"]);
+/** Where a body measurement came from: typed by the user or imported from Google Health. */
+export const measurementSourceEnum = pgEnum("measurement_source", ["manual", "google_health"]);
+export const healthConnectionStatusEnum = pgEnum("health_connection_status", ["connected", "reconnect"]);
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -236,9 +242,20 @@ export const workouts = pgTable(
     performedOn: date("performed_on", { mode: "string" }).notNull(),
     title: text("title").notNull().default(""),
     notes: text("notes").notNull().default(""),
+    source: activitySourceEnum("source").notNull().default("app"),
+    /**
+     * Google Health data point id of the imported session (source google_health), or of a
+     * watch session linked to this app workout instead of being imported (source app).
+     */
+    externalId: text("external_id"),
     createdAt: createdAt(),
   },
-  (t) => [index("workouts_performed_on_idx").on(t.performedOn), index("workouts_user_date_idx").on(t.userId, t.performedOn)],
+  (t) => [
+    index("workouts_performed_on_idx").on(t.performedOn),
+    index("workouts_user_date_idx").on(t.userId, t.performedOn),
+    // Re-syncing never duplicates a session (NULLs are distinct: app workouts are unaffected).
+    uniqueIndex("workouts_user_source_external_idx").on(t.userId, t.source, t.externalId),
+  ],
 );
 
 /**
@@ -281,10 +298,20 @@ export const cardioLogs = pgTable(
     inclinePct: num("incline_pct", 4, 1).notNull().default(0),
     distanceKm: num("distance_km", 6, 2),
     rpe: num("rpe", 3, 1),
-    /** See strength_sets.logged_at. */
+    /** Average heart rate (bpm) when the watch recorded it. */
+    avgHeartRate: integer("avg_heart_rate"),
+    source: activitySourceEnum("source").notNull().default("app"),
+    /** Google Health data point id: imported (source google_health) or linked to this app log (source app). */
+    externalId: text("external_id"),
+    /** See strength_sets.logged_at. Imported logs use the session's end time. */
     loggedAt: timestamp("logged_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("cardio_logs_exercise_idx").on(t.exerciseId), index("cardio_logs_workout_idx").on(t.workoutId)],
+  (t) => [
+    index("cardio_logs_exercise_idx").on(t.exerciseId),
+    index("cardio_logs_workout_idx").on(t.workoutId),
+    // Per user through the workout (cardio_logs has no user_id); the service also checks per user.
+    uniqueIndex("cardio_logs_workout_external_idx").on(t.workoutId, t.externalId),
+  ],
 );
 
 export const achievements = pgTable(
@@ -354,6 +381,65 @@ export const chatMessages = pgTable(
   (t) => [index("chat_messages_user_created_idx").on(t.userId, t.createdAt)],
 );
 
+// ---------------------------------------------------------------------------
+// Body and watch data (Google Health sync + manual weight)
+// ---------------------------------------------------------------------------
+
+export const bodyWeightLogs = pgTable(
+  "body_weight_logs",
+  {
+    id: id(),
+    userId: ownedBy(),
+    measuredOn: date("measured_on", { mode: "string" }).notNull(),
+    weightKg: num("weight_kg", 5, 2).notNull(),
+    source: measurementSourceEnum("source").notNull().default("manual"),
+    /** Google Health data point id (NULL for manual entries). */
+    externalId: text("external_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("body_weight_logs_user_date_idx").on(t.userId, t.measuredOn),
+    uniqueIndex("body_weight_logs_user_source_external_idx").on(t.userId, t.source, t.externalId),
+  ],
+);
+
+/** One row per user and day: totals from the watch (NULL = no data that day). */
+export const dailyMetrics = pgTable(
+  "daily_metrics",
+  {
+    id: id(),
+    userId: ownedBy(),
+    date: date("date", { mode: "string" }).notNull(),
+    steps: integer("steps"),
+    restingHr: integer("resting_hr"),
+    sleepMinutes: integer("sleep_minutes"),
+    activeMinutes: integer("active_minutes"),
+    source: measurementSourceEnum("source").notNull().default("google_health"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("daily_metrics_user_date_idx").on(t.userId, t.date)],
+);
+
+/**
+ * Google Health connection state per user (the tokens live in oauth_tokens). `cursors`
+ * holds, per data type, the date (YYYY-MM-DD) the next sync starts from: a failing type
+ * keeps its cursor while the others advance.
+ */
+export const healthConnections = pgTable("health_connections", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  status: healthConnectionStatusEnum("status").notNull().default("connected"),
+  lastSyncAt: timestamp("last_sync_at", { withTimezone: true }),
+  /** Claimed atomically by each sync (throttle + no concurrent syncs). */
+  lastAttemptAt: timestamp("last_attempt_at", { withTimezone: true }),
+  cursors: jsonb("cursors").$type<Partial<Record<HealthDataType, string>>>().notNull().default(sql`'{}'::jsonb`),
+  summary: jsonb("summary").$type<Partial<Record<HealthDataType, HealthTypeSummary>>>().notNull().default(sql`'{}'::jsonb`),
+  lastError: text("last_error"),
+  createdAt: createdAt(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export type UserRow = typeof users.$inferSelect;
 export type InviteRow = typeof invites.$inferSelect;
 export type AthleteProfileRow = typeof athleteProfile.$inferSelect;
@@ -362,3 +448,6 @@ export type WorkoutRow = typeof workouts.$inferSelect;
 export type AchievementRow = typeof achievements.$inferSelect;
 export type RoutineRow = typeof routines.$inferSelect;
 export type ChatMessageRow = typeof chatMessages.$inferSelect;
+export type BodyWeightLogRow = typeof bodyWeightLogs.$inferSelect;
+export type DailyMetricsRow = typeof dailyMetrics.$inferSelect;
+export type HealthConnectionRow = typeof healthConnections.$inferSelect;

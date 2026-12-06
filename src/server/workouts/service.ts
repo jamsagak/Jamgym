@@ -73,6 +73,11 @@ type CardioEntry = {
   inclinePct: number;
   distanceKm?: number | null;
   rpe?: number | null;
+  /** Watch imports only. */
+  avgHeartRate?: number | null;
+  source?: "app" | "google_health";
+  externalId?: string | null;
+  loggedAt?: Date;
 };
 
 interface ResolvedEntries {
@@ -91,10 +96,12 @@ async function resolveEntries(
   input: { strength: StrengthEntry[]; cardio: CardioEntry[] },
 ): Promise<ResolvedEntries> {
   const ids = [...new Set([...input.strength.map((s) => s.exerciseId), ...input.cardio.map((c) => c.exerciseId)])];
-  const rows = await tx
-    .select()
-    .from(exercises)
-    .where(and(inArray(exercises.id, ids), exerciseVisibleTo(userId)));
+  const rows = ids.length
+    ? await tx
+        .select()
+        .from(exercises)
+        .where(and(inArray(exercises.id, ids), exerciseVisibleTo(userId)))
+    : [];
   const byId = new Map<string, ExerciseRow>(rows.map((r) => [r.id, r]));
   const get = (id: string, type: "strength" | "cardio") => {
     const exercise = byId.get(id);
@@ -158,6 +165,10 @@ async function writeEntries(
         inclinePct: c.inclinePct,
         distanceKm: c.distanceKm ?? null,
         rpe: c.rpe ?? null,
+        avgHeartRate: c.avgHeartRate ?? null,
+        source: c.source ?? "app",
+        externalId: c.externalId ?? null,
+        ...(c.loggedAt ? { loggedAt: c.loggedAt } : {}),
       })),
     );
   }
@@ -321,10 +332,11 @@ export async function deleteLastWorkout(userId: string): Promise<DeletedWorkout 
         union all
         select ${cardioLogs.workoutId}, ${cardioLogs.loggedAt} from ${cardioLogs}
       ) logs join ${workouts} w on w.id = logs.workout_id
-      where w.user_id = ${userId}
+      where w.user_id = ${userId} and w.source = 'app'
       order by logs.logged_at desc limit 1
     `);
-    const mine = eq(workouts.userId, userId);
+    // Watch imports are never undone here: the next sync would bring them back.
+    const mine = and(eq(workouts.userId, userId), eq(workouts.source, "app"));
     const [workout] = last
       ? await tx.select().from(workouts).where(and(eq(workouts.id, last.workout_id), mine))
       : await tx.select().from(workouts).where(mine).orderBy(desc(workouts.createdAt)).limit(1);
@@ -391,6 +403,9 @@ export type ExerciseHistory =
         inclinePct: number;
         distanceKm: number | null;
         rpe: number | null;
+        avgHeartRate: number | null;
+        /** "google_health" = imported from the watch. */
+        source: "app" | "google_health";
       }[];
     };
 
@@ -416,4 +431,94 @@ export async function getExerciseHistory(userId: string, exerciseId: string, lim
       sets: s.sets,
     })),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Watch imports (Google Health sync)
+// ---------------------------------------------------------------------------
+
+export interface WatchWorkoutImport {
+  /** Google Health data point id of the session. */
+  externalId: string;
+  performedOn: string;
+  title: string;
+  notes: string;
+  /** Cardio session; omitted for a note-only (strength) workout. */
+  cardio?: {
+    exerciseId: string;
+    durationMin: number;
+    speedKmh: number;
+    distanceKm: number | null;
+    avgHeartRate: number | null;
+    /** Session end time. */
+    loggedAt: Date;
+  };
+}
+
+/**
+ * Imports one watch session as a workout (source google_health) through the same game
+ * path as app logs: XP, achievements, weekly missions and the streak. Idempotent: an
+ * already imported session (same user and external id) returns null and writes nothing.
+ */
+export async function importWatchWorkout(userId: string, input: WatchWorkoutImport): Promise<LogWorkoutResult | null> {
+  const db = getDb();
+  return db.transaction(async (tx) => {
+    const entries = await resolveEntries(tx, userId, {
+      strength: [],
+      cardio: input.cardio
+        ? [
+            {
+              exerciseId: input.cardio.exerciseId,
+              durationMin: input.cardio.durationMin,
+              speedKmh: input.cardio.speedKmh,
+              inclinePct: 0,
+              distanceKm: input.cardio.distanceKm,
+              avgHeartRate: input.cardio.avgHeartRate,
+              source: "google_health",
+              externalId: input.externalId,
+              loggedAt: input.cardio.loggedAt,
+            },
+          ]
+        : [],
+    });
+    const snapshot = await snapshotBefore(tx, userId, entries.ids);
+    const [workout] = await tx
+      .insert(workouts)
+      .values({
+        userId,
+        performedOn: input.performedOn,
+        title: input.title || titleFor(entries),
+        notes: input.notes,
+        source: "google_health",
+        externalId: input.externalId,
+      })
+      .onConflictDoNothing({ target: [workouts.userId, workouts.source, workouts.externalId] })
+      .returning();
+    if (!workout) return null;
+    return writeEntries(tx, userId, workout, entries, snapshot);
+  });
+}
+
+/**
+ * Links a watch session to the app log that already records it (instead of importing it),
+ * so later syncs recognise it. Only rows of this user without a link are touched.
+ */
+export async function linkWatchSession(
+  userId: string,
+  target: { kind: "cardio"; cardioLogId: string } | { kind: "workout"; workoutId: string },
+  externalId: string,
+): Promise<void> {
+  const db = getDb();
+  if (target.kind === "workout") {
+    await db
+      .update(workouts)
+      .set({ externalId })
+      .where(and(eq(workouts.id, target.workoutId), eq(workouts.userId, userId), sql`${workouts.externalId} is null`));
+    return;
+  }
+  await db.execute(sql`
+    update ${cardioLogs} c set external_id = ${externalId}
+    from ${workouts} w
+    where c.id = ${target.cardioLogId} and w.id = c.workout_id and w.user_id = ${userId} and c.external_id is null
+  `);
 }

@@ -1,0 +1,106 @@
+{
+  "dataPoints": [
+    {
+      "dataPointName": "users/me/dataTypes/exercise/dataPoints/5000000000000001004",
+      "exercise": {
+        "interval": {
+          "startTime": "2026-12-03T18:00:00Z",
+          "startUtcOffset": "0s",
+          "endTime": "2026-12-03T18:40:00Z",
+          "endUtcOffset": "0s",
+          "civilStartTime": {
+            "date": {
+              "year": 2026,
+              "month": 12,
+              "day": 3
+            },
+            "time": {
+              "hours": 18
+            }
+          },
+          "civilEndTime": {
+            "date": {
+              "year": 2026,
+              "month": 12,
+              "day": 3
+            },
+            "time": {
+              "hours": 18,
+              "minutes": 40
+            }
+          }
+        },
+        "exerciseType": "TREADMILL_WALK",
+        "displayName": "Treadmill walk",
+        "activeDuration": "2400s",
+        "metricsSummary": {
+          "caloriesKcal": 180,
+          "distanceMillimeters": 3600000,
+          "steps": "4700",
+          "averageHeartRateBeatsPerMinute": "104"
+        },
+        "exerciseMetadata": {},
+        "createTime": "2026-12-03T18:40:00.123456Z",
+        "updateTime": "2026-12-03T18:40:00.123456Z"
+      }
+    },
+    {
+      "dataPointName": "users/me/dataTypes/exercise/dataPoints/5000000000000001005",
+      "exercise": {
+        "interval": {
+          "startTime": "2026-12-02T07:00:00Z",
+          "startUtcOffset": "0s",
+          "endTime": "2026-12-02T07:35:00Z",
+          "endUtcOffset": "0s",
+          "civilStartTime": {
+            "date": {
+              "year": 2026,
+              "month": 12,
+              "day": 2
+            },
+            "time": {
+              "hours": 7
+            }
+          },
+          "civilEndTime": {
+            "date": {
+              "year": 2026,
+              "month": 12,
+              "day": 2
+            },
+            "time": {
+              "hours": 7,
+              "minutes": 35
+            }
+          }
+        },
+        "exerciseType": "RUNNING",
+        "displayName": "Run",
+        "activeDuration": "1800s",
+        "metricsSummary": {
+          "caloriesKcal": 380,
+          "distanceMillimeters": 5000000,
+          "steps": "6200",
+          "averagePaceSecondsPerMeter": 0.36,
+          "averageHeartRateBeatsPerMinute": "148"
+        },
+        "exerciseMetadata": {},
+        "exerciseEvents": [
+          {
+            "eventTime": "2026-12-02T07:15:00Z",
+            "eventUtcOffset": "0s",
+            "exerciseEventType": "PAUSE"
+          },
+          {
+            "eventTime": "2026-12-02T07:20:00Z",
+            "eventUtcOffset": "0s",
+            "exerciseEventType": "RESUME"
+          }
+        ],
+        "createTime": "2026-12-02T07:35:00.123456Z",
+        "updateTime": "2026-12-02T07:35:00.123456Z"
+      }
+    }
+  ],
+  "nextPageToken": ""
+}

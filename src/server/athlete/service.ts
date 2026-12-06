@@ -10,6 +10,7 @@ import type { Mission } from "@/domain/missions";
 import { today } from "../clock";
 import { UserFacingError } from "../errors";
 import { getPlayerLevel, getSkills, getTrainingStreak, getWeeklyMissions, listRecentRecords } from "../gamification/service";
+import { getWatchSummary, type WatchSummaryForCoach } from "../body/metrics";
 import { getActiveRoutine, getCycleStatus, type RoutineView } from "../routines/service";
 import { updateProfileSchema, type UpdateProfileInput } from "../schemas";
 import { getLastSessionDigest, type WorkoutDigest } from "../training/service";
@@ -170,13 +171,18 @@ export interface AthleteSummary {
   activeRoutine: RoutineView | null;
   /** Current week of the active routine's 4-week mesocycle and when the next phase starts. Null without a routine. */
   mesocycle: (MesocyclePhase & { effort: string }) | null;
+  /**
+   * Body and watch data (Google Health sync + manual weigh-ins): weight trend, the last 7 days
+   * of steps / sleep / resting HR / active minutes (null = no data) and today's recovery hint.
+   */
+  body: WatchSummaryForCoach;
 }
 
 /** Everything the coach (and the home screen) needs to know about the athlete right now. */
 export async function getAthleteSummary(userId: string): Promise<AthleteSummary> {
   const db = getDb();
   const date = today();
-  const [profile, player, skills, totalWorkouts, lastWorkoutDate, records, weeklyMissions, activeRoutine, streak, lastSession, cycle] =
+  const [profile, player, skills, totalWorkouts, lastWorkoutDate, records, weeklyMissions, activeRoutine, streak, lastSession, cycle, body] =
     await Promise.all([
       ensureProfileRow(db, userId),
       getPlayerLevel(userId, db),
@@ -189,6 +195,7 @@ export async function getAthleteSummary(userId: string): Promise<AthleteSummary>
       getTrainingStreak(userId, date, db),
       getLastSessionDigest(userId, db),
       getCycleStatus(userId, date),
+      getWatchSummary(userId, date, db),
     ]);
   return {
     today: date,
@@ -227,5 +234,6 @@ export async function getAthleteSummary(userId: string): Promise<AthleteSummary>
     weeklyMissions,
     activeRoutine,
     mesocycle: cycle ? { ...cycle.current, effort: effortText(cycle.current) } : null,
+    body,
   };
 }

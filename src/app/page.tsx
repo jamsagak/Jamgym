@@ -1,6 +1,7 @@
-import { CalendarDays, CheckCircle2, ChevronRight, Flame, MessageCircle, Sparkles, Trophy } from "lucide-react";
+import { CalendarDays, CheckCircle2, ChevronRight, Flame, MessageCircle, Scale, Sparkles, Trophy } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { RecoveryCard } from "@/components/body/RecoveryCard";
 import { PhaseChip } from "@/components/cycle/PhaseChip";
 import { AchievementBadge } from "@/components/game/AchievementBadge";
 import { MissionList } from "@/components/game/MissionList";
@@ -10,6 +11,7 @@ import { RecommendationSummary } from "@/components/training/RecommendationCard"
 import { StaleSessionBanner, StartTrainingButton } from "@/components/training/TrainingEntry";
 import { DAY_NAMES_ES, isoDayOfWeek } from "@/domain/dates";
 import { getProfile } from "@/server/athlete/service";
+import { getRecoveryHint } from "@/server/body/metrics";
 import { today } from "@/server/clock";
 import { getPlayerLevel, getTrainingStreak, getWeeklyMissions, listAchievements } from "@/server/gamification/service";
 import { getActiveRoutine, getCycleStatus, getTodayPlan } from "@/server/routines/service";
@@ -24,7 +26,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   if (!profile.onboardingCompletedAt) redirect("/onboarding");
 
   const date = today();
-  const [{ rutina }, player, weekly, plan, achievements, routine, streak, cycle] = await Promise.all([
+  const [{ rutina }, player, weekly, plan, achievements, routine, streak, cycle, recovery] = await Promise.all([
     searchParams,
     getPlayerLevel(user.id),
     getWeeklyMissions(user.id, date),
@@ -33,6 +35,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     getActiveRoutine(user.id),
     getTrainingStreak(user.id, date),
     getCycleStatus(user.id, date),
+    getRecoveryHint(user.id, date),
   ]);
   const phase = cycle?.current ?? null;
 
@@ -63,6 +66,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <StaleSessionBanner date={date} />
 
       <PlayerCard name={profile.name || user.name || ""} progress={player} />
+
+      {recovery && <RecoveryCard hint={recovery} link />}
 
       {rutina === "nueva" && routine && (
         <section className="card flex flex-col gap-2 border-lime-400/40">
@@ -162,6 +167,15 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       </section>
 
       <MissionList missions={weekly.missions} />
+
+      <Link href="/cuerpo" className="card flex items-center gap-3 py-3 hover:border-zinc-700">
+        <Scale className="size-5 text-lime-300" aria-hidden="true" />
+        <span className="flex-1 text-sm">
+          <span className="font-medium">Cuerpo</span>
+          <span className="text-zinc-400"> · peso, pasos y sueño</span>
+        </span>
+        <ChevronRight className="size-4 text-zinc-500" aria-hidden="true" />
+      </Link>
 
       <section>
         <div className="flex items-center justify-between">

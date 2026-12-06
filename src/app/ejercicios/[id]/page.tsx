@@ -12,6 +12,7 @@ import { getExercise, guideOf } from "@/server/exercises/service";
 import { getRecommendation } from "@/server/progression/service";
 import { requireUser } from "@/server/users/currentUser";
 import { getExerciseHistory } from "@/server/workouts/service";
+import { WatchBadge } from "@/components/health/WatchBadge";
 
 export const dynamic = "force-dynamic";
 
@@ -115,13 +116,17 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
                 ))
               : history.sessions.map((s, i) => (
                   <li key={`${s.workoutId}-${i}`} className="px-4 py-3 text-sm">
-                    <div className="flex justify-between">
-                      <span className="font-medium">{s.performedOn}</span>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-2 font-medium">
+                        {s.performedOn}
+                        {s.source === "google_health" && <WatchBadge />}
+                      </span>
                       {s.rpe && <span className="text-zinc-400">RPE {s.rpe}</span>}
                     </div>
                     <p className="mt-1 text-zinc-300">
                       {s.durationMin} min · {s.speedKmh} km/h · {s.inclinePct} %
                       {s.distanceKm ? ` · ${s.distanceKm} km` : ""}
+                      {s.avgHeartRate ? ` · FC ${s.avgHeartRate} lpm` : ""}
                     </p>
                   </li>
                 ))}

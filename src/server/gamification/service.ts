@@ -2,7 +2,7 @@ import { and, between, count, desc, eq, like, or, sum } from "drizzle-orm";
 import { getDb, type DbExecutor } from "@/db/client";
 import { achievements, workouts, type AchievementRow } from "@/db/schema";
 import type { AchievementCandidate } from "@/domain/achievements";
-import { isoWeekKey, isoWeekRange, isoDayOfWeek } from "@/domain/dates";
+import { addDays, isoWeekKey, isoWeekRange, isoDayOfWeek } from "@/domain/dates";
 import { computeWeeklyMissions, type Mission } from "@/domain/missions";
 import { trainingStreak } from "@/domain/streak";
 import { MUSCLE_GROUP_LABELS, MUSCLE_GROUPS, type MuscleGroup } from "@/domain/types";
@@ -10,6 +10,7 @@ import { accumulateSkillXp, levelProgress, totalXp, type LevelProgress, type Ski
 import { today } from "../clock";
 import { getActiveRoutineRow } from "../routines/repository";
 import { getProfileRow } from "../athlete/repository";
+import { getStepsForMissions } from "../body/repository";
 import {
   countCardioBetween,
   getExerciseIdsLoggedOn,
@@ -114,13 +115,15 @@ export async function getWeeklyMissions(
   db: DbExecutor = getDb(),
 ): Promise<WeeklyMissions> {
   const { start, end } = isoWeekRange(date);
-  const [profile, routine, trainedDates, prs, cardio, loggedToday] = await Promise.all([
+  const [profile, routine, trainedDates, prs, cardio, loggedToday, steps] = await Promise.all([
     getProfileRow(db, userId),
     getActiveRoutineRow(db, userId),
     getTrainedDatesBetween(db, userId, start, end),
     countPrsBetween(db, userId, start, end),
     countCardioBetween(db, userId, start, end),
     getExerciseIdsLoggedOn(db, userId, date),
+    // The steps mission appears only for athletes who synced steps in the last 2 weeks.
+    getStepsForMissions(db, userId, start, end, addDays(date, -14)),
   ]);
   const todayDay = routine?.days.find((d) => d.dayOfWeek === isoDayOfWeek(date));
   return {
@@ -132,6 +135,7 @@ export async function getWeeklyMissions(
       cardioSessionsThisWeek: cardio,
       todayRoutineExerciseIds: todayDay?.exercises.map((e) => e.exerciseId) ?? [],
       todayLoggedExerciseIds: loggedToday,
+      stepsThisWeek: steps,
     }),
   };
 }

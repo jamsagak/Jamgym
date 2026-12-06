@@ -1,0 +1,47 @@
+{
+  "dataPoints": [
+    {
+      "dataPointName": "users/me/dataTypes/weight/dataPoints/9000000000000000002",
+      "weight": {
+        "sampleTime": {
+          "physicalTime": "2026-12-05T07:10:00Z",
+          "utcOffset": "0s",
+          "civilTime": {
+            "date": {
+              "year": 2026,
+              "month": 12,
+              "day": 5
+            },
+            "time": {
+              "hours": 7,
+              "minutes": 10
+            }
+          }
+        },
+        "weightGrams": 80900
+      }
+    },
+    {
+      "dataPointName": "users/me/dataTypes/weight/dataPoints/9000000000000000001",
+      "weight": {
+        "sampleTime": {
+          "physicalTime": "2026-12-01T07:05:00Z",
+          "utcOffset": "0s",
+          "civilTime": {
+            "date": {
+              "year": 2026,
+              "month": 12,
+              "day": 1
+            },
+            "time": {
+              "hours": 7,
+              "minutes": 5
+            }
+          }
+        },
+        "weightGrams": 81500
+      }
+    }
+  ],
+  "nextPageToken": ""
+}

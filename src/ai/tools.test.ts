@@ -45,7 +45,7 @@ describe("coach tools", () => {
 
   it("append new tools at the end (stable order for prompt caching) and explain the phases", () => {
     const names = createCoachTools(CTX).map((t) => t.name);
-    expect(names.slice(-2)).toEqual(["restart_mesocycle", "edit_routine"]);
+    expect(names.slice(-3)).toEqual(["restart_mesocycle", "edit_routine", "log_body_weight"]);
     expect(COACH_SYSTEM_PROMPT).toContain("Periodization");
     expect(COACH_SYSTEM_PROMPT).toContain("Descarga");
     expect(COACH_SYSTEM_PROMPT).toContain("Never push a beginner to failure");
@@ -65,5 +65,13 @@ describe("coach tools", () => {
     );
     expect(COACH_SYSTEM_PROMPT).toContain("edit_routine");
     expect(COACH_SYSTEM_PROMPT).toContain("Editar");
+  });
+
+  it("expose log_body_weight and tell the coach how to use watch data without diagnosing", () => {
+    const tool = createCoachTools(CTX).find((t) => t.name === "log_body_weight");
+    const schema = (tool && "input_schema" in tool ? tool.input_schema : {}) as { properties?: Record<string, unknown> };
+    expect(Object.keys(schema.properties ?? {})).toEqual(expect.arrayContaining(["weightKg", "measuredOn"]));
+    expect(COACH_SYSTEM_PROMPT).toContain("Watch data");
+    expect(COACH_SYSTEM_PROMPT).toContain("never diagnose");
   });
 });

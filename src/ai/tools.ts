@@ -5,6 +5,7 @@
 import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { getAthleteSummary, updateProfile } from "@/server/athlete/service";
+import { logBodyWeight } from "@/server/body/service";
 import { hasGuideContent } from "@/domain/exerciseGuide";
 import { toUserMessage } from "@/server/errors";
 import { findExerciseGuides } from "@/server/exercises/guideCatalog";
@@ -22,6 +23,7 @@ import {
   createExerciseSchema,
   createRoutineSchema,
   editRoutineSchema,
+  logBodyWeightSchema,
   logWorkoutSchema,
   updateExerciseGuideSchema,
   updateProfileSchema,
@@ -77,7 +79,7 @@ export function createCoachTools(ctx: CoachTurnContext) {
     betaZodTool({
       name: "get_athlete_summary",
       description:
-        "Get the athlete's profile (incl. onboarding answers: age data, sex, height, body fat, target weight, activity level, motivations, focusAreas, trainingDays, sessionMinutes, equipment list + derived equipmentAccess, injuries), coach_notes, computed training guidelines (calories, protein/fat/carb macros, water, split, sets, rep ranges, rest between sets, cardio, weightGoal timeline, weightRecommendation (healthy weight range, body-fat range, first milestone), safety flags, missing fields), skill levels, recent personal records, this week's missions, active routine, the current training streak (consecutive scheduled routine days completed), the last session (exercises, sets, volume, XP, achievements, the athlete's note), the current mesocycle week (phase Inicio/Carga/Pico/Descarga or Adaptación, cycle, weekInCycle, target rpeRange/rirRange, effort, explanation, nextPhaseDate, nextPhaseLabel) and today's date. Call this at the start of every conversation and whenever you need fresh context.",
+        "Get the athlete's profile (incl. onboarding answers: age data, sex, height, body fat, target weight, activity level, motivations, focusAreas, trainingDays, sessionMinutes, equipment list + derived equipmentAccess, injuries), coach_notes, computed training guidelines (calories, protein/fat/carb macros, water, split, sets, rep ranges, rest between sets, cardio, weightGoal timeline, weightRecommendation (healthy weight range, body-fat range, first milestone), safety flags, missing fields), skill levels, recent personal records, this week's missions, active routine, the current training streak (consecutive scheduled routine days completed), the last session (exercises, sets, volume, XP, achievements, the athlete's note), the current mesocycle week (phase Inicio/Carga/Pico/Descarga or Adaptación, cycle, weekInCycle, target rpeRange/rirRange, effort, explanation, nextPhaseDate, nextPhaseLabel), body (weightTrend: latest weigh-in and 7/30-day change; last7Days of steps, sleepMinutes, restingHr, activeMinutes from the watch, null = no data; recovery: today's hint from sleep/resting HR or null) and today's date. Call this at the start of every conversation and whenever you need fresh context.",
       inputSchema: z.object({}),
       run: () => respond(() => getAthleteSummary(userId)),
     }),
@@ -196,6 +198,13 @@ export function createCoachTools(ctx: CoachTurnContext) {
         "Make ONE change to a day of the ACTIVE routine without creating a new routine (the 4-week cycle keeps running): replace an exercise (keeps its sets and rep range unless you pass them), remove one (a day keeps at least one), add one (defaults to the exercise's own rep range and target sets; optional 1-based position), move one to a 1-based position, update its sets/repMin/repMax, or rename the day. Use exercise ids from get_active_routine and find_exercise. Call it once per change; it returns the updated day. Prefer it over create_routine for small changes the athlete asks for.",
       inputSchema: editRoutineSchema,
       run: (input) => respond(() => editRoutineDay(userId, input)),
+    }),
+    betaZodTool({
+      name: "log_body_weight",
+      description:
+        "Save a weigh-in the athlete reports (kg, optional date YYYY-MM-DD, default today). It also updates the profile bodyweight used by the guidelines. Call it when they tell you their weight; never guess a weight.",
+      inputSchema: logBodyWeightSchema,
+      run: (input) => respond(() => logBodyWeight(userId, input)),
     }),
   ];
 }

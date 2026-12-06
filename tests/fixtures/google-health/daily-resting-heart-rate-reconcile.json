@@ -1,0 +1,200 @@
+{
+  "dataPoints": [
+    {
+      "dailyRestingHeartRate": {
+        "date": {
+          "year": 2026,
+          "month": 12,
+          "day": 6
+        },
+        "beatsPerMinute": "63",
+        "dailyRestingHeartRateMetadata": {
+          "calculationMethod": "WITH_SLEEP"
+        }
+      }
+    },
+    {
+      "dataPointName": "",
+      "dailyRestingHeartRate": {
+        "date": {
+          "year": 2026,
+          "month": 12,
+          "day": 5
+        },
+        "beatsPerMinute": "55",
+        "dailyRestingHeartRateMetadata": {
+          "calculationMethod": "WITH_SLEEP"
+        }
+      }
+    },
+    {
+      "dataPointName": "",
+      "dailyRestingHeartRate": {
+        "date": {
+          "year": 2026,
+          "month": 12,
+          "day": 4
+        },
+        "beatsPerMinute": "56",
+        "dailyRestingHeartRateMetadata": {
+          "calculationMethod": "WITH_SLEEP"
+        }
+      }
+    },
+    {
+      "dataPointName": "",
+      "dailyRestingHeartRate": {
+        "date": {
+          "year": 2026,
+          "month": 12,
+          "day": 3
+        },
+        "beatsPerMinute": "54",
+        "dailyRestingHeartRateMetadata": {
+          "calculationMethod": "WITH_SLEEP"
+        }
+      }
+    },
+    {
+      "dataPointName": "",
+      "dailyRestingHeartRate": {
+        "date": {
+          "year": 2026,
+          "month": 12,
+          "day": 2
+        },
+        "beatsPerMinute": "55",
+        "dailyRestingHeartRateMetadata": {
+          "calculationMethod": "WITH_SLEEP"
+        }
+      }
+    },
+    {
+      "dataPointName": "",
+      "dailyRestingHeartRate": {
+        "date": {
+          "year": 2026,
+          "month": 12,
+          "day": 1
+        },
+        "beatsPerMinute": "56",
+        "dailyRestingHeartRateMetadata": {
+          "calculationMethod": "WITH_SLEEP"
+        }
+      }
+    },
+    {
+      "dataPointName": "",
+      "dailyRestingHeartRate": {
+        "date": {
+          "year": 2026,
+          "month": 11,
+          "day": 30
+        },
+        "beatsPerMinute": "54",
+        "dailyRestingHeartRateMetadata": {
+          "calculationMethod": "WITH_SLEEP"
+        }
+      }
+    },
+    {
+      "dataPointName": "",
+      "dailyRestingHeartRate": {
+        "date": {
+          "year": 2026,
+          "month": 11,
+          "day": 29
+        },
+        "beatsPerMinute": "55",
+        "dailyRestingHeartRateMetadata": {
+          "calculationMethod": "WITH_SLEEP"
+        }
+      }
+    },
+    {
+      "dataPointName": "",
+      "dailyRestingHeartRate": {
+        "date": {
+          "year": 2026,
+          "month": 11,
+          "day": 28
+        },
+        "beatsPerMinute": "56",
+        "dailyRestingHeartRateMetadata": {
+          "calculationMethod": "WITH_SLEEP"
+        }
+      }
+    },
+    {
+      "dataPointName": "",
+      "dailyRestingHeartRate": {
+        "date": {
+          "year": 2026,
+          "month": 11,
+          "day": 27
+        },
+        "beatsPerMinute": "54",
+        "dailyRestingHeartRateMetadata": {
+          "calculationMethod": "WITH_SLEEP"
+        }
+      }
+    },
+    {
+      "dataPointName": "",
+      "dailyRestingHeartRate": {
+        "date": {
+          "year": 2026,
+          "month": 11,
+          "day": 26
+        },
+        "beatsPerMinute": "55",
+        "dailyRestingHeartRateMetadata": {
+          "calculationMethod": "WITH_SLEEP"
+        }
+      }
+    },
+    {
+      "dataPointName": "",
+      "dailyRestingHeartRate": {
+        "date": {
+          "year": 2026,
+          "month": 11,
+          "day": 25
+        },
+        "beatsPerMinute": "56",
+        "dailyRestingHeartRateMetadata": {
+          "calculationMethod": "WITH_SLEEP"
+        }
+      }
+    },
+    {
+      "dataPointName": "",
+      "dailyRestingHeartRate": {
+        "date": {
+          "year": 2026,
+          "month": 11,
+          "day": 24
+        },
+        "beatsPerMinute": "54",
+        "dailyRestingHeartRateMetadata": {
+          "calculationMethod": "WITH_SLEEP"
+        }
+      }
+    },
+    {
+      "dataPointName": "",
+      "dailyRestingHeartRate": {
+        "date": {
+          "year": 2026,
+          "month": 11,
+          "day": 23
+        },
+        "beatsPerMinute": "55",
+        "dailyRestingHeartRateMetadata": {
+          "calculationMethod": "WITH_SLEEP"
+        }
+      }
+    }
+  ],
+  "nextPageToken": ""
+}

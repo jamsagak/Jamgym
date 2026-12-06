@@ -346,3 +346,10 @@ export type EditRoutineInput = z.input<typeof editRoutineSchema>;
 
 /** Today-only exercise list for the guided player (replacements/skips not saved to the routine). */
 export const trainingDayOverrideSchema = dayExercises;
+
+/** Manual weigh-in ("Registrar peso" and the coach's log_body_weight). */
+export const logBodyWeightSchema = z.object({
+  weightKg: bodyweightKg.describe("Bodyweight in kg, e.g. 81.4"),
+  measuredOn: dateString.optional().describe("Date of the weigh-in (YYYY-MM-DD); defaults to today"),
+});
+export type LogBodyWeightInput = z.input<typeof logBodyWeightSchema>;

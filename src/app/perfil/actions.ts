@@ -1,8 +1,10 @@
 "use server";
 
-/** Admin-only invitation management. The acting user comes from the session. */
+/** Invitation management (admins) and the Google Health connection. The acting user comes from the session. */
 import { revalidatePath } from "next/cache";
 import { toUserMessage } from "@/server/errors";
+import { disconnectHealth } from "@/server/health/connection";
+import { syncGoogleHealth, type SyncResult } from "@/server/health/sync";
 import { requireUser } from "@/server/users/currentUser";
 import { addInvite, removeInvite, setCoachDisabled } from "@/server/users/service";
 import type { ActionResult } from "../actions";
@@ -28,4 +30,44 @@ export async function removeInviteAction(inviteId: string): Promise<ActionResult
 
 export async function setCoachDisabledAction(userId: string, disabled: boolean): Promise<ActionResult> {
   return run((actor) => setCoachDisabled(actor, String(userId), Boolean(disabled)));
+}
+
+// ---------------------------------------------------------------------------
+// Google Health (any user, for their own connection)
+// ---------------------------------------------------------------------------
+
+export interface HealthSyncActionResult {
+  status: SyncResult["status"];
+  message: string;
+  unlocked: SyncResult["unlocked"];
+}
+
+const SYNC_MESSAGES: Record<SyncResult["status"], string> = {
+  ok: "Datos del reloj sincronizados.",
+  partial: "Sincronizado en parte: algunos datos no se pudieron leer.",
+  reconnect: "La conexión caducó: pulsa Reconectar.",
+  not_connected: "Google Health no está conectado.",
+  throttled: "Ya se está sincronizando: espera un minuto.",
+};
+
+export async function syncHealthNowAction(): Promise<ActionResult<HealthSyncActionResult>> {
+  const user = await requireUser();
+  try {
+    const result = await syncGoogleHealth(user.id, "manual");
+    revalidatePath("/", "layout");
+    return { ok: true, data: { status: result.status, message: SYNC_MESSAGES[result.status], unlocked: result.unlocked } };
+  } catch (error) {
+    return { ok: false, error: toUserMessage(error) };
+  }
+}
+
+export async function disconnectHealthAction(): Promise<ActionResult> {
+  const user = await requireUser();
+  try {
+    await disconnectHealth(user.id);
+    revalidatePath("/perfil");
+    return { ok: true, data: undefined };
+  } catch (error) {
+    return { ok: false, error: toUserMessage(error) };
+  }
 }

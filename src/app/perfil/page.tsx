@@ -1,8 +1,9 @@
-import { Award, ClipboardList, Swords } from "lucide-react";
+import { Award, ChevronRight, ClipboardList, Scale, Swords } from "lucide-react";
 import Link from "next/link";
 import { InvitesPanel } from "@/components/admin/InvitesPanel";
 import { AchievementBadge } from "@/components/game/AchievementBadge";
 import { PlayerCard } from "@/components/game/PlayerCard";
+import { GoogleHealthCard } from "@/components/health/GoogleHealthCard";
 import { ProgressBar } from "@/components/game/ProgressBar";
 import { AccountCard } from "@/components/profile/AccountCard";
 import { ProfileForm } from "@/components/profile/ProfileForm";
@@ -10,20 +11,23 @@ import type { EquipmentItem, FocusArea, Motivation } from "@/domain/types";
 import { coachDailyLimit, isAuthEnabled, isDevLoginEnabled } from "@/lib/auth";
 import { getProfile } from "@/server/athlete/service";
 import { getPlayerLevel, getSkills, listAchievements } from "@/server/gamification/service";
+import { getHealthConnection } from "@/server/health/connection";
 import { requireUser } from "@/server/users/currentUser";
 import { listInvites } from "@/server/users/service";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Perfil · Jamgym" };
 
-export default async function ProfilePage() {
+export default async function ProfilePage({ searchParams }: { searchParams: Promise<{ health?: string }> }) {
   const user = await requireUser();
-  const [profile, player, skills, achievements, invites] = await Promise.all([
+  const [{ health: healthFlash }, profile, player, skills, achievements, invites, health] = await Promise.all([
+    searchParams,
     getProfile(user.id),
     getPlayerLevel(user.id),
     getSkills(user.id),
     listAchievements(user.id),
     user.isAdmin ? listInvites(user) : Promise.resolve([]),
+    getHealthConnection(user.id),
   ]);
 
   return (
@@ -41,6 +45,27 @@ export default async function ProfilePage() {
       />
 
       <PlayerCard name={profile.name || user.name || ""} progress={player} />
+
+      <Link href="/cuerpo" className="card flex items-center gap-3 hover:border-zinc-700">
+        <Scale className="size-5 text-lime-300" />
+        <span className="flex-1">
+          <span className="block font-medium">Cuerpo</span>
+          <span className="block text-sm text-zinc-400">
+            Peso{profile.bodyweightKg ? ` · ${profile.bodyweightKg} kg` : ""}, pasos, sueño y pulso en reposo
+          </span>
+        </span>
+        <ChevronRight className="size-4 text-zinc-500" />
+      </Link>
+
+      <GoogleHealthCard
+        available={health.available}
+        state={health.state}
+        lastSyncAt={health.lastSyncAt}
+        summary={health.summary}
+        lastError={health.lastError}
+        missingScopes={health.missingScopes.length}
+        flash={healthFlash ?? null}
+      />
 
       <section>
         <h2 className="section-title">
