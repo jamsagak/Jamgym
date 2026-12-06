@@ -13,7 +13,15 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { EXERCISE_TYPES, EXPERIENCE_LEVELS, GOALS, MUSCLE_GROUPS } from "../domain/types";
+import {
+  ACTIVITY_LEVELS,
+  EQUIPMENT_ACCESS,
+  EXERCISE_TYPES,
+  EXPERIENCE_LEVELS,
+  GOALS,
+  MUSCLE_GROUPS,
+  SEXES,
+} from "../domain/types";
 
 export const goalEnum = pgEnum("goal", GOALS);
 export const experienceEnum = pgEnum("experience", EXPERIENCE_LEVELS);
@@ -21,6 +29,9 @@ export const exerciseTypeEnum = pgEnum("exercise_type", EXERCISE_TYPES);
 export const muscleGroupEnum = pgEnum("muscle_group", MUSCLE_GROUPS);
 export const createdByEnum = pgEnum("created_by", ["seed", "manual", "ai"]);
 export const chatRoleEnum = pgEnum("chat_role", ["user", "assistant"]);
+export const sexEnum = pgEnum("sex", SEXES);
+export const activityLevelEnum = pgEnum("activity_level", ACTIVITY_LEVELS);
+export const equipmentAccessEnum = pgEnum("equipment_access", EQUIPMENT_ACCESS);
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -33,8 +44,22 @@ export const athleteProfile = pgTable("athlete_profile", {
   goal: goalEnum("goal").notNull().default("general"),
   experience: experienceEnum("experience").notNull().default("beginner"),
   bodyweightKg: num("bodyweight_kg", 5, 2),
+  /** Kept equal to `trainingDays.length` when training days are set. */
   daysPerWeek: integer("days_per_week").notNull().default(3),
   coachNotes: text("coach_notes").notNull().default(""),
+  // Onboarding questionnaire (all nullable: existing rows predate it).
+  birthYear: integer("birth_year"),
+  /** Used only by the energy / body-fat formulas. */
+  sex: sexEnum("sex"),
+  heightCm: num("height_cm", 4, 1),
+  bodyFatPct: num("body_fat_pct", 4, 1),
+  activityLevel: activityLevelEnum("activity_level"),
+  /** ISO weekdays (1 = Monday … 7 = Sunday), sorted, unique. */
+  trainingDays: integer("training_days").array(),
+  sessionMinutes: integer("session_minutes"),
+  equipmentAccess: equipmentAccessEnum("equipment_access"),
+  injuries: text("injuries"),
+  onboardingCompletedAt: timestamp("onboarding_completed_at", { withTimezone: true }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

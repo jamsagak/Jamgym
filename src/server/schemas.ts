@@ -3,7 +3,15 @@
  * their input with these, so both entry points get exactly the same validation.
  */
 import { z } from "zod";
-import { EXERCISE_TYPES, EXPERIENCE_LEVELS, GOALS, MUSCLE_GROUPS } from "@/domain/types";
+import {
+  ACTIVITY_LEVELS,
+  EQUIPMENT_ACCESS,
+  EXERCISE_TYPES,
+  EXPERIENCE_LEVELS,
+  GOALS,
+  MUSCLE_GROUPS,
+  SEXES,
+} from "@/domain/types";
 
 z.config(z.locales.es());
 
@@ -71,12 +79,49 @@ export const logWorkoutSchema = z
   });
 export type LogWorkoutInput = z.input<typeof logWorkoutSchema>;
 
+// Body / onboarding fields shared by the profile update and the onboarding questionnaire.
+const birthYear = z
+  .number()
+  .int()
+  .min(1900)
+  .max(new Date().getFullYear() - 12)
+  .describe("Year of birth, e.g. 1990");
+const sex = z.enum(SEXES).describe("Biological sex; used only for energy and body-fat formulas");
+const heightCm = z.number().min(100).max(250).describe("Height in cm");
+const bodyweightKg = z.number().min(20).max(400);
+const bodyFatPct = z.number().min(3).max(70).describe("Body fat % (optional, only if measured)");
+const activityLevel = z.enum(ACTIVITY_LEVELS).describe("Daily activity outside training");
+const trainingDays = z
+  .array(z.number().int().min(1).max(7))
+  .min(1)
+  .max(7)
+  .refine((days) => new Set(days).size === days.length, "Cada día debe aparecer una vez")
+  .describe("ISO weekdays the athlete can train: 1 = Monday … 7 = Sunday");
+const sessionMinutes = z.number().int().min(20).max(180).describe("Minutes available per session");
+const equipmentAccess = z.enum(EQUIPMENT_ACCESS);
+const injuries = z.string().trim().max(1000).describe("Injuries or limitations, free text");
+
 export const updateProfileSchema = z.object({
   name: z.string().trim().max(60).optional(),
   goal: z.enum(GOALS).optional(),
   experience: z.enum(EXPERIENCE_LEVELS).optional(),
-  bodyweightKg: z.number().min(20).max(400).nullable().optional(),
-  daysPerWeek: z.number().int().min(1).max(7).optional(),
+  bodyweightKg: bodyweightKg.nullable().optional(),
+  daysPerWeek: z
+    .number()
+    .int()
+    .min(1)
+    .max(7)
+    .optional()
+    .describe("Prefer trainingDays; daysPerWeek is derived from it when both are known"),
+  birthYear: birthYear.nullable().optional(),
+  sex: sex.nullable().optional(),
+  heightCm: heightCm.nullable().optional(),
+  bodyFatPct: bodyFatPct.nullable().optional(),
+  activityLevel: activityLevel.nullable().optional(),
+  trainingDays: trainingDays.nullable().optional(),
+  sessionMinutes: sessionMinutes.nullable().optional(),
+  equipmentAccess: equipmentAccess.nullable().optional(),
+  injuries: injuries.nullable().optional(),
   coachNotes: z.string().max(5000).optional().describe("Replaces ALL coach notes. Prefer appendCoachNote."),
   appendCoachNote: z
     .string()
@@ -87,6 +132,24 @@ export const updateProfileSchema = z.object({
     .describe("Adds one dated line to the coach notes (injuries, preferences, observations)"),
 });
 export type UpdateProfileInput = z.input<typeof updateProfileSchema>;
+
+/** First-run questionnaire. Everything except body fat and injuries is required. */
+export const onboardingSchema = z.object({
+  name: z.string().trim().min(1, "Dinos cómo te llamas").max(60),
+  birthYear,
+  sex,
+  heightCm,
+  bodyweightKg,
+  bodyFatPct: bodyFatPct.nullable().optional(),
+  activityLevel,
+  goal: z.enum(GOALS),
+  experience: z.enum(EXPERIENCE_LEVELS),
+  trainingDays,
+  sessionMinutes,
+  equipmentAccess,
+  injuries: injuries.optional().default(""),
+});
+export type OnboardingInput = z.input<typeof onboardingSchema>;
 
 export const routineExerciseSchema = z
   .object({

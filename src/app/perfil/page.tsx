@@ -1,4 +1,5 @@
-import { Award, LogOut, Swords } from "lucide-react";
+import { Award, ClipboardList, LogOut, Swords } from "lucide-react";
+import Link from "next/link";
 import { AchievementBadge } from "@/components/game/AchievementBadge";
 import { PlayerCard } from "@/components/game/PlayerCard";
 import { ProgressBar } from "@/components/game/ProgressBar";
@@ -76,8 +77,21 @@ export default async function ProfilePage() {
           bodyweightKg: profile.bodyweightKg,
           daysPerWeek: profile.daysPerWeek,
           coachNotes: profile.coachNotes,
+          birthYear: profile.birthYear,
+          sex: profile.sex,
+          heightCm: profile.heightCm,
+          bodyFatPct: profile.bodyFatPct,
+          activityLevel: profile.activityLevel,
+          trainingDays: profile.trainingDays,
+          sessionMinutes: profile.sessionMinutes,
+          equipmentAccess: profile.equipmentAccess,
+          injuries: profile.injuries,
         }}
       />
+
+      <Link href="/onboarding" className="btn-secondary">
+        <ClipboardList className="size-4" /> Repetir cuestionario
+      </Link>
     </main>
   );
 }

@@ -1,0 +1,206 @@
+import { describe, expect, it } from "vitest";
+import {
+  ageFromBirthYear,
+  bmi,
+  bmiCategory,
+  bmrKatchMcArdle,
+  bmrMifflinStJeor,
+  buildTrainingGuidelines,
+  calorieTarget,
+  cardioGuidance,
+  exercisesPerSession,
+  leanMassKg,
+  proteinTarget,
+  recommendSplit,
+  repRanges,
+  safetyFlags,
+  tdee,
+  waterLiters,
+  weeklySetsPerMuscle,
+  type GuidelinesInput,
+} from "./bodyMetrics";
+
+describe("body metrics", () => {
+  it("age, BMI and WHO categories", () => {
+    expect(ageFromBirthYear(1990, 2026)).toBe(36);
+    expect(bmi(80, 180)).toBe(24.7);
+    expect(bmiCategory(18.4)).toBe("underweight");
+    expect(bmiCategory(24.7)).toBe("normal");
+    expect(bmiCategory(25)).toBe("overweight");
+    expect(bmiCategory(30)).toBe("obesity_1");
+    expect(bmiCategory(35.9)).toBe("obesity_2");
+    expect(bmiCategory(40)).toBe("obesity_3");
+  });
+
+  it("Mifflin–St Jeor for men and women", () => {
+    expect(bmrMifflinStJeor({ weightKg: 80, heightCm: 180, age: 30, sex: "male" })).toBe(1780);
+    expect(bmrMifflinStJeor({ weightKg: 60, heightCm: 165, age: 25, sex: "female" })).toBe(1345);
+  });
+
+  it("Katch–McArdle from lean mass, and TDEE by activity factor", () => {
+    expect(leanMassKg(80, 20)).toBe(64);
+    expect(bmrKatchMcArdle(64)).toBe(1752);
+    expect(tdee(1780, "sedentary")).toBe(2136);
+    expect(tdee(1780, "moderate")).toBe(2759);
+    expect(tdee(1780, "very_active")).toBe(3382);
+  });
+});
+
+describe("nutrition", () => {
+  it("fat loss is a 15–20 % deficit", () => {
+    expect(calorieTarget(2759, 1780, "fat_loss")).toMatchObject({ min: 2210, max: 2350, target: 2280 });
+  });
+
+  it("fat loss never goes below BMR", () => {
+    const t = calorieTarget(1900, 1780, "fat_loss");
+    expect(t).toMatchObject({ min: 1780, max: 1780, target: 1780 });
+    expect(t.explanation).toMatch(/basal/);
+  });
+
+  it("hypertrophy is a 5–10 % surplus, strength/general maintenance", () => {
+    expect(calorieTarget(2759, 1780, "hypertrophy")).toMatchObject({ min: 2900, max: 3030, target: 2970 });
+    expect(calorieTarget(2759, 1780, "strength")).toMatchObject({ min: 2620, max: 2900, target: 2760 });
+  });
+
+  it("protein 1.6–2.2 g/kg by bodyweight", () => {
+    expect(proteinTarget({ weightKg: 80, heightCm: 180, bodyFatPct: null, goal: "general" })).toMatchObject({
+      min: 130,
+      max: 175,
+      target: 130,
+      basis: "bodyweight",
+    });
+    expect(proteinTarget({ weightKg: 80, heightCm: 180, bodyFatPct: null, goal: "fat_loss" }).target).toBe(160);
+  });
+
+  it("protein uses lean mass when body fat is known", () => {
+    expect(proteinTarget({ weightKg: 80, heightCm: 180, bodyFatPct: 20, goal: "fat_loss" })).toMatchObject({
+      min: 130,
+      max: 165,
+      target: 155,
+      basis: "lean_mass",
+    });
+  });
+
+  it("protein uses a reference weight with BMI ≥ 30 and no body fat", () => {
+    const p = proteinTarget({ weightKg: 110, heightCm: 175, bodyFatPct: null, goal: "fat_loss" });
+    expect(p.basis).toBe("reference_weight");
+    expect(p.target).toBe(155);
+  });
+
+  it("water ~35 ml/kg", () => {
+    expect(waterLiters(80)).toBe(2.8);
+  });
+});
+
+describe("split", () => {
+  it("1–3 days → full body", () => {
+    const s = recommendSplit(3, 60, "beginner");
+    expect(s.code).toBe("full_body");
+    expect(s.dayFocus).toEqual(["full_body", "full_body", "full_body"]);
+    expect(recommendSplit(1, 60, "advanced").dayFocus).toEqual(["full_body"]);
+  });
+
+  it("4 days → upper/lower", () => {
+    expect(recommendSplit(4, 60, "intermediate")).toMatchObject({
+      code: "upper_lower",
+      dayFocus: ["upper", "lower", "upper", "lower"],
+    });
+  });
+
+  it("5–6 days → PPL, but beginners get upper/lower + cardio days", () => {
+    expect(recommendSplit(5, 60, "intermediate").code).toBe("push_pull_legs");
+    expect(recommendSplit(6, 60, "advanced").dayFocus).toEqual(["push", "pull", "legs", "push", "pull", "legs"]);
+    const beginner = recommendSplit(5, 60, "beginner");
+    expect(beginner.code).toBe("upper_lower_cardio");
+    expect(beginner.dayFocus.filter((d) => d === "cardio")).toHaveLength(1);
+    expect(recommendSplit(6, 60, "beginner").dayFocus.filter((d) => d === "cardio")).toHaveLength(2);
+  });
+
+  it("a 7th day is light cardio", () => {
+    const s = recommendSplit(7, 60, "advanced");
+    expect(s.dayFocus).toHaveLength(7);
+    expect(s.dayFocus[6]).toBe("cardio");
+  });
+
+  it("exercises per session from session length; weekly sets from experience", () => {
+    expect(exercisesPerSession(30)).toEqual({ min: 3, max: 4 });
+    expect(exercisesPerSession(45)).toEqual({ min: 4, max: 5 });
+    expect(exercisesPerSession(60)).toEqual({ min: 5, max: 6 });
+    expect(exercisesPerSession(90)).toEqual({ min: 7, max: 8 });
+    expect(weeklySetsPerMuscle("beginner").max).toBe(10);
+    expect(weeklySetsPerMuscle("intermediate")).toEqual({ min: 12, max: 16 });
+    expect(weeklySetsPerMuscle("advanced")).toEqual({ min: 16, max: 20 });
+  });
+});
+
+describe("rep ranges and cardio", () => {
+  it("rep ranges by goal", () => {
+    expect(repRanges("strength").compound).toEqual({ min: 3, max: 6 });
+    expect(repRanges("hypertrophy")).toMatchObject({ compound: { min: 6, max: 12 }, accessory: { min: 10, max: 15 } });
+    const general = repRanges("general");
+    expect(general.compound.min).toBeGreaterThanOrEqual(8);
+    expect(general.accessory.max).toBeLessThanOrEqual(15);
+  });
+
+  it("sedentary starts with 10–20 min walks; fat loss adds sessions", () => {
+    const sedentary = cardioGuidance("sedentary", "general");
+    expect(sedentary.minutesPerSession).toEqual({ min: 10, max: 20 });
+    expect(sedentary.sessionsPerWeek).toEqual({ min: 2, max: 3 });
+    expect(sedentary.modality).toMatch(/Caminata/);
+    expect(cardioGuidance("sedentary", "fat_loss").sessionsPerWeek).toEqual({ min: 3, max: 4 });
+    expect(cardioGuidance("moderate", "fat_loss").sessionsPerWeek.max).toBe(4);
+    expect(cardioGuidance("very_active", "hypertrophy").sessionsPerWeek).toEqual({ min: 1, max: 2 });
+  });
+});
+
+describe("safety", () => {
+  it("flags age ≥ 50, BMI ≥ 35 and sedentary with injuries", () => {
+    const codes = safetyFlags({ age: 55, bmi: 36, activity: "sedentary", injuries: "rodilla" }).map((f) => f.code);
+    expect(codes).toEqual(["age_50_plus", "bmi_35_plus", "sedentary_injuries"]);
+    expect(safetyFlags({ age: 30, bmi: 23, activity: "active", injuries: "hombro" }).map((f) => f.code)).toEqual(["injuries"]);
+    expect(safetyFlags({ age: 30, bmi: 23, activity: "sedentary", injuries: "  " })).toEqual([]);
+  });
+});
+
+describe("buildTrainingGuidelines", () => {
+  const base: GuidelinesInput = {
+    birthYear: 1996,
+    sex: "male",
+    heightCm: 180,
+    weightKg: 80,
+    bodyFatPct: null,
+    activityLevel: "moderate",
+    goal: "hypertrophy",
+    experience: "intermediate",
+    daysPerWeek: 4,
+    sessionMinutes: 60,
+    injuries: null,
+  };
+
+  it("computes everything from a complete profile", () => {
+    const g = buildTrainingGuidelines(base, 2026);
+    expect(g.body).toMatchObject({ age: 30, bmi: 24.7, bmiCategory: "normal", bmrKcal: 1780, tdeeKcal: 2759 });
+    expect(g.nutrition?.calories.target).toBe(2970);
+    expect(g.split.code).toBe("upper_lower");
+    expect(g.safety.conservativeStart).toBe(false);
+    expect(g.missing).toEqual([]);
+  });
+
+  it("prefers Katch–McArdle when body fat is known", () => {
+    const g = buildTrainingGuidelines({ ...base, bodyFatPct: 20 }, 2026);
+    expect(g.body).toMatchObject({ leanMassKg: 64, bmrMifflin: 1780, bmrKatchMcArdle: 1752, bmrKcal: 1752 });
+    expect(g.nutrition?.proteinG.basis).toBe("lean_mass");
+  });
+
+  it("missing data: no nutrition, sedentary assumption, conservative start", () => {
+    const g = buildTrainingGuidelines(
+      { ...base, birthYear: null, sex: null, heightCm: null, activityLevel: null, sessionMinutes: null, experience: "beginner" },
+      2026,
+    );
+    expect(g.nutrition).toBeNull();
+    expect(g.missing).toEqual(["birthYear", "sex", "heightCm", "activityLevel", "sessionMinutes"]);
+    expect(g.cardio.minutesPerSession).toEqual({ min: 10, max: 20 });
+    expect(g.safety).toMatchObject({ conservativeStart: true, startRpe: { min: 6, max: 7 } });
+    expect(g.split.exercisesPerSession).toEqual({ min: 5, max: 6 });
+  });
+});

@@ -76,7 +76,17 @@ export const SEED_EXERCISES: SeedExercise[] = [
     notes: "Las repeticiones representan segundos.",
   }),
   strength("Crunch en polea", "core", "Polea", { repMin: 10, repMax: 15, incrementKg: 2.5 }),
+  // Home / bodyweight friendly (so a starter routine works with any equipment)
+  strength("Press de hombros con mancuernas", "shoulders", "Mancuernas", { incrementKg: 1 }),
+  strength("Remo a una mano con mancuerna", "back", "Mancuernas", { incrementKg: 2 }),
+  strength("Sentadilla goblet", "legs", "Mancuernas", { incrementKg: 2 }),
+  strength("Peso muerto rumano con mancuernas", "legs", "Mancuernas", { incrementKg: 2 }),
+  strength("Sentadilla con peso corporal", "legs", "Peso corporal", { repMin: 10, repMax: 20, incrementKg: 0 }),
+  strength("Puente de glúteo", "glutes", "Peso corporal", { repMin: 10, repMax: 20, incrementKg: 0 }),
+  strength("Remo invertido", "back", "Peso corporal", { repMin: 6, repMax: 15, incrementKg: 0 }),
+  strength("Fondos en banco", "triceps", "Peso corporal", { repMin: 8, repMax: 15, incrementKg: 0 }),
   // Cardio
+  cardio("Caminata al aire libre", "Ninguno"),
   cardio("Caminata en cinta", "Cinta"),
   cardio("Correr en cinta", "Cinta"),
   cardio("Bicicleta estática", "Bicicleta"),

@@ -25,17 +25,37 @@ const SUGGESTIONS = [
   "Ármame una rutina de 3 días para hipertrofia",
 ];
 
-export function ChatView({ initialMessages, aiEnabled }: { initialMessages: ChatMessage[]; aiEnabled: boolean }) {
+export function ChatView({
+  initialMessages,
+  aiEnabled,
+  autoSend,
+}: {
+  initialMessages: ChatMessage[];
+  aiEnabled: boolean;
+  /** Message sent automatically once on mount (e.g. after onboarding). */
+  autoSend?: string;
+}) {
   const router = useRouter();
   const { showAchievements } = useToast();
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const autoSent = useRef(false);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, sending]);
+
+  useEffect(() => {
+    if (!autoSend || autoSent.current) return;
+    autoSent.current = true;
+    // Drop ?start=… first so a refresh never sends it again.
+    router.replace("/coach");
+    if (aiEnabled) void send(autoSend);
+    // Runs once on mount; `send` is stable enough for a one-shot.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function send(text: string) {
     const message = text.trim();

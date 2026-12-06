@@ -1,0 +1,521 @@
+/**
+ * Body metrics and training guidelines. Pure functions that turn the onboarding
+ * answers into energy estimates, a training split, rep ranges, cardio guidance and
+ * safety notes. General fitness guidance only: never medical advice.
+ */
+import type { ActivityLevel, Experience, Goal, Sex } from "./types";
+
+/** Rounds to a multiple of `step`, without float artifacts (24.700000000000003). */
+const round = (n: number, step = 1) => Number((Math.round(n / step) * step).toFixed(2));
+
+// ---------------------------------------------------------------------------
+// Body metrics
+// ---------------------------------------------------------------------------
+
+export function ageFromBirthYear(birthYear: number, currentYear: number): number {
+  return Math.max(0, currentYear - birthYear);
+}
+
+/** Body-mass index (kg/m²), one decimal. */
+export function bmi(weightKg: number, heightCm: number): number {
+  const m = heightCm / 100;
+  return round(weightKg / (m * m), 0.1);
+}
+
+export type BmiCategory = "underweight" | "normal" | "overweight" | "obesity_1" | "obesity_2" | "obesity_3";
+
+export const BMI_CATEGORY_LABELS: Record<BmiCategory, string> = {
+  underweight: "Bajo peso",
+  normal: "Peso normal",
+  overweight: "Sobrepeso",
+  obesity_1: "Obesidad grado I",
+  obesity_2: "Obesidad grado II",
+  obesity_3: "Obesidad grado III",
+};
+
+/** WHO adult categories. */
+export function bmiCategory(value: number): BmiCategory {
+  if (value < 18.5) return "underweight";
+  if (value < 25) return "normal";
+  if (value < 30) return "overweight";
+  if (value < 35) return "obesity_1";
+  if (value < 40) return "obesity_2";
+  return "obesity_3";
+}
+
+/** Mifflin–St Jeor basal metabolic rate (kcal/day). */
+export function bmrMifflinStJeor(p: { weightKg: number; heightCm: number; age: number; sex: Sex }): number {
+  const base = 10 * p.weightKg + 6.25 * p.heightCm - 5 * p.age;
+  return Math.round(base + (p.sex === "male" ? 5 : -161));
+}
+
+export function leanMassKg(weightKg: number, bodyFatPct: number): number {
+  return round(weightKg * (1 - bodyFatPct / 100), 0.1);
+}
+
+/** Katch–McArdle basal metabolic rate (kcal/day) from lean mass. */
+export function bmrKatchMcArdle(leanKg: number): number {
+  return Math.round(370 + 21.6 * leanKg);
+}
+
+export const ACTIVITY_FACTORS: Record<ActivityLevel, number> = {
+  sedentary: 1.2,
+  light: 1.375,
+  moderate: 1.55,
+  active: 1.725,
+  very_active: 1.9,
+};
+
+export function tdee(bmrKcal: number, activity: ActivityLevel): number {
+  return Math.round(bmrKcal * ACTIVITY_FACTORS[activity]);
+}
+
+// ---------------------------------------------------------------------------
+// Nutrition (rough guides)
+// ---------------------------------------------------------------------------
+
+export interface Range {
+  min: number;
+  max: number;
+}
+
+export interface CalorieTarget extends Range {
+  target: number;
+  explanation: string;
+}
+
+/**
+ * Daily calories by goal: fat loss ≈ TDEE −15–20 % (never below BMR), hypertrophy
+ * ≈ +5–10 %, strength / general ≈ maintenance (±5 %). Rounded to 10 kcal.
+ */
+export function calorieTarget(tdeeKcal: number, bmrKcal: number, goal: Goal): CalorieTarget {
+  const r10 = (n: number) => round(n, 10);
+  if (goal === "fat_loss") {
+    const min = r10(Math.max(bmrKcal, tdeeKcal * 0.8));
+    const max = r10(Math.max(bmrKcal, tdeeKcal * 0.85));
+    const target = r10(Math.max(bmrKcal, tdeeKcal * 0.825));
+    const floored = tdeeKcal * 0.8 < bmrKcal;
+    return {
+      min,
+      max,
+      target,
+      explanation: floored
+        ? "Déficit suave para perder grasa, sin bajar de tu metabolismo basal."
+        : "Déficit del 15–20 % para perder grasa conservando músculo.",
+    };
+  }
+  if (goal === "hypertrophy") {
+    return {
+      min: r10(tdeeKcal * 1.05),
+      max: r10(tdeeKcal * 1.1),
+      target: r10(tdeeKcal * 1.075),
+      explanation: "Ligero superávit (+5–10 %) para construir músculo sin ganar grasa de más.",
+    };
+  }
+  return {
+    min: r10(tdeeKcal * 0.95),
+    max: r10(tdeeKcal * 1.05),
+    target: r10(tdeeKcal),
+    explanation: "Calorías de mantenimiento: suficiente energía para entrenar y recuperarte.",
+  };
+}
+
+export interface ProteinTarget extends Range {
+  target: number;
+  basis: "lean_mass" | "bodyweight" | "reference_weight";
+  explanation: string;
+}
+
+const PROTEIN_G_PER_KG: Record<Goal, number> = { fat_loss: 2.0, hypertrophy: 1.8, strength: 1.8, general: 1.6 };
+
+/**
+ * Protein 1.6–2.2 g per kg of bodyweight. With a known body-fat % the target is
+ * based on lean mass (~2.2–2.6 g/kg lean, capped at 2.2 g/kg total); with BMI ≥ 30
+ * and no body-fat data it uses the weight at BMI 25 as reference.
+ */
+export function proteinTarget(p: {
+  weightKg: number;
+  heightCm: number | null;
+  bodyFatPct: number | null;
+  goal: Goal;
+}): ProteinTarget {
+  const r5 = (n: number) => round(n, 5);
+  if (p.bodyFatPct !== null) {
+    const lean = leanMassKg(p.weightKg, p.bodyFatPct);
+    const cap = p.weightKg * 2.2;
+    const perLean = p.goal === "general" ? 2.2 : 2.4;
+    return {
+      min: r5(Math.min(cap, lean * 2.0)),
+      max: r5(Math.min(cap, lean * 2.6)),
+      target: r5(Math.min(cap, lean * perLean)),
+      basis: "lean_mass",
+      explanation: `Calculado sobre tu masa magra (~${lean} kg).`,
+    };
+  }
+  let reference = p.weightKg;
+  let basis: ProteinTarget["basis"] = "bodyweight";
+  if (p.heightCm !== null && bmi(p.weightKg, p.heightCm) >= 30) {
+    const m = p.heightCm / 100;
+    reference = 25 * m * m;
+    basis = "reference_weight";
+  }
+  return {
+    min: r5(reference * 1.6),
+    max: r5(reference * 2.2),
+    target: r5(reference * PROTEIN_G_PER_KG[p.goal]),
+    basis,
+    explanation:
+      basis === "reference_weight"
+        ? "Calculado sobre un peso de referencia saludable para no pasarte de proteína."
+        : "Entre 1,6 y 2,2 g por kg de peso corporal, repartidos en 3–5 comidas.",
+  };
+}
+
+/** Rough daily water guide: ~35 ml per kg, in litres (one decimal). */
+export function waterLiters(weightKg: number): number {
+  return round((weightKg * 35) / 1000, 0.1);
+}
+
+// ---------------------------------------------------------------------------
+// Training split
+// ---------------------------------------------------------------------------
+
+export type SplitCode = "full_body" | "upper_lower" | "upper_lower_cardio" | "push_pull_legs";
+export type DayFocus = "full_body" | "upper" | "lower" | "push" | "pull" | "legs" | "cardio";
+
+export const DAY_FOCUS_TITLES: Record<DayFocus, string> = {
+  full_body: "Cuerpo completo",
+  upper: "Torso",
+  lower: "Pierna",
+  push: "Empuje",
+  pull: "Tirón",
+  legs: "Pierna",
+  cardio: "Cardio y core",
+};
+
+export interface SplitRecommendation {
+  code: SplitCode;
+  label: string;
+  /** One focus per training day, in order. Length = days per week. */
+  dayFocus: DayFocus[];
+  exercisesPerSession: Range;
+  setsPerExercise: number;
+  weeklySetsPerMuscle: Range;
+  explanation: string;
+}
+
+const SPLIT_LABELS: Record<SplitCode, string> = {
+  full_body: "Cuerpo completo",
+  upper_lower: "Torso / Pierna",
+  upper_lower_cardio: "Torso / Pierna + cardio",
+  push_pull_legs: "Empuje / Tirón / Pierna",
+};
+
+export function exercisesPerSession(sessionMinutes: number): Range {
+  if (sessionMinutes <= 30) return { min: 3, max: 4 };
+  if (sessionMinutes <= 45) return { min: 4, max: 5 };
+  if (sessionMinutes <= 60) return { min: 5, max: 6 };
+  if (sessionMinutes <= 75) return { min: 6, max: 7 };
+  return { min: 7, max: 8 };
+}
+
+export function weeklySetsPerMuscle(experience: Experience): Range {
+  if (experience === "beginner") return { min: 8, max: 10 };
+  if (experience === "intermediate") return { min: 12, max: 16 };
+  return { min: 16, max: 20 };
+}
+
+/**
+ * 1–3 days → full body; 4 → upper/lower; 5–6 → push/pull/legs (beginners: upper/lower
+ * plus cardio days); a 7th day is always light cardio / active recovery.
+ */
+export function recommendSplit(daysPerWeek: number, sessionMinutes: number, experience: Experience): SplitRecommendation {
+  const days = Math.min(7, Math.max(1, Math.round(daysPerWeek)));
+  const strengthDays = Math.min(days, 6);
+  let code: SplitCode;
+  let dayFocus: DayFocus[];
+  let explanation: string;
+
+  if (strengthDays <= 3) {
+    code = "full_body";
+    dayFocus = Array.from({ length: strengthDays }, () => "full_body" as const);
+    explanation = `Con ${strengthDays} ${strengthDays === 1 ? "día" : "días"} a la semana, entrenar todo el cuerpo en cada sesión te da la mejor frecuencia por músculo.`;
+  } else if (strengthDays === 4) {
+    code = "upper_lower";
+    dayFocus = ["upper", "lower", "upper", "lower"];
+    explanation = "Con 4 días, torso/pierna trabaja cada músculo dos veces por semana con buena recuperación.";
+  } else if (experience === "beginner") {
+    code = "upper_lower_cardio";
+    dayFocus = strengthDays === 5 ? ["upper", "lower", "cardio", "upper", "lower"] : ["upper", "lower", "cardio", "upper", "lower", "cardio"];
+    explanation =
+      "Como estás empezando, 4 días de fuerza (torso/pierna) son suficientes; los demás días hacemos cardio y core para que te recuperes.";
+  } else {
+    code = "push_pull_legs";
+    dayFocus = strengthDays === 5 ? ["push", "pull", "legs", "push", "pull"] : ["push", "pull", "legs", "push", "pull", "legs"];
+    explanation = `Con ${strengthDays} días, empuje/tirón/pierna reparte el volumen y entrena cada músculo ~2 veces por semana.`;
+  }
+  if (days === 7) {
+    dayFocus = [...dayFocus, "cardio"];
+    explanation += " El séptimo día es cardio suave o recuperación activa: el descanso también hace progresar.";
+  }
+
+  const sets = weeklySetsPerMuscle(experience);
+  return {
+    code,
+    label: SPLIT_LABELS[code],
+    dayFocus,
+    exercisesPerSession: exercisesPerSession(sessionMinutes),
+    setsPerExercise: experience === "advanced" && sessionMinutes > 45 ? 4 : 3,
+    weeklySetsPerMuscle: sets,
+    explanation,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Rep ranges and cardio
+// ---------------------------------------------------------------------------
+
+export interface RepRanges {
+  compound: Range;
+  accessory: Range;
+  explanation: string;
+}
+
+export function repRanges(goal: Goal): RepRanges {
+  if (goal === "strength") {
+    return {
+      compound: { min: 3, max: 6 },
+      accessory: { min: 6, max: 10 },
+      explanation: "Básicos pesados a 3–6 repeticiones con descansos largos (2–3 min); accesorios a 6–10.",
+    };
+  }
+  if (goal === "hypertrophy") {
+    return {
+      compound: { min: 6, max: 12 },
+      accessory: { min: 10, max: 15 },
+      explanation: "Básicos a 6–12 repeticiones y accesorios a 10–15, cerca del fallo (1–3 en reserva).",
+    };
+  }
+  return {
+    compound: { min: 8, max: 12 },
+    accessory: { min: 10, max: 15 },
+    explanation: "Rangos de 8–15 repeticiones: buen estímulo con cargas manejables y descansos cortos.",
+  };
+}
+
+export interface CardioGuidance {
+  sessionsPerWeek: Range;
+  minutesPerSession: Range;
+  modality: string;
+  explanation: string;
+}
+
+/** Cardio by activity level and goal. Sedentary starts with short walks (matches the cardio engine's 10-minute start). */
+export function cardioGuidance(activity: ActivityLevel, goal: Goal): CardioGuidance {
+  const fatLoss = goal === "fat_loss";
+  if (activity === "sedentary") {
+    return {
+      sessionsPerWeek: fatLoss ? { min: 3, max: 4 } : { min: 2, max: 3 },
+      minutesPerSession: { min: 10, max: 20 },
+      modality: "Caminata a ritmo cómodo",
+      explanation:
+        "Empieza caminando 10–20 minutos; sube unos minutos cada semana. Lo importante ahora es crear el hábito.",
+    };
+  }
+  if (activity === "light") {
+    return {
+      sessionsPerWeek: fatLoss ? { min: 3, max: 4 } : { min: 2, max: 3 },
+      minutesPerSession: { min: 20, max: 30 },
+      modality: "Caminata rápida, bici o elíptica",
+      explanation: "Cardio moderado de 20–30 minutos para mejorar tu resistencia y salud cardiovascular.",
+    };
+  }
+  if (activity === "very_active") {
+    return {
+      sessionsPerWeek: fatLoss ? { min: 2, max: 3 } : { min: 1, max: 2 },
+      minutesPerSession: { min: 20, max: 30 },
+      modality: "Cardio suave (zona 2)",
+      explanation: "Ya te mueves mucho: poco cardio extra y suave, para no comprometer la recuperación.",
+    };
+  }
+  // moderate / active
+  if (fatLoss) {
+    return {
+      sessionsPerWeek: { min: 3, max: 4 },
+      minutesPerSession: { min: 25, max: 40 },
+      modality: "Caminata inclinada, bici o elíptica",
+      explanation: "3–4 sesiones de cardio moderado ayudan al déficit sin restar fuerza.",
+    };
+  }
+  return {
+    sessionsPerWeek: { min: 2, max: 3 },
+    minutesPerSession: { min: 20, max: 30 },
+    modality: goal === "strength" ? "Cardio suave (zona 2)" : "Caminata rápida, bici o elíptica",
+    explanation: "2–3 sesiones de cardio moderado para salud y recuperación.",
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Safety
+// ---------------------------------------------------------------------------
+
+export type SafetyFlagCode = "age_50_plus" | "bmi_35_plus" | "sedentary_injuries" | "injuries";
+
+export interface SafetyFlag {
+  code: SafetyFlagCode;
+  message: string;
+}
+
+export const SAFETY_DISCLAIMER =
+  "Estas guías son orientativas y no son consejo médico. Si sientes dolor, mareo o algo no va bien, para y consulta a un profesional de la salud.";
+
+export function safetyFlags(p: {
+  age: number | null;
+  bmi: number | null;
+  activity: ActivityLevel | null;
+  injuries: string | null;
+}): SafetyFlag[] {
+  const flags: SafetyFlag[] = [];
+  const hasInjuries = Boolean(p.injuries?.trim());
+  if (p.age !== null && p.age >= 50) {
+    flags.push({
+      code: "age_50_plus",
+      message: "A partir de los 50, empieza suave, calienta bien y prioriza la técnica. Si hace tiempo que no entrenas, consulta antes con tu médico.",
+    });
+  }
+  if (p.bmi !== null && p.bmi >= 35) {
+    flags.push({
+      code: "bmi_35_plus",
+      message: "Empezaremos con cargas bajas y cardio de bajo impacto (caminar, bici, elíptica) para cuidar tus articulaciones.",
+    });
+  }
+  if (p.activity === "sedentary" && hasInjuries) {
+    flags.push({
+      code: "sedentary_injuries",
+      message: "Vienes de poca actividad y con molestias: inicio muy progresivo y, si algo duele, consulta a un fisioterapeuta.",
+    });
+  } else if (hasInjuries) {
+    flags.push({
+      code: "injuries",
+      message: "Evitaremos los ejercicios que molesten tu lesión. Si aparece dolor, para y consulta a un profesional.",
+    });
+  }
+  return flags;
+}
+
+// ---------------------------------------------------------------------------
+// Everything together
+// ---------------------------------------------------------------------------
+
+export interface GuidelinesInput {
+  birthYear: number | null;
+  sex: Sex | null;
+  heightCm: number | null;
+  weightKg: number | null;
+  bodyFatPct: number | null;
+  activityLevel: ActivityLevel | null;
+  goal: Goal;
+  experience: Experience;
+  daysPerWeek: number;
+  sessionMinutes: number | null;
+  injuries: string | null;
+}
+
+export interface BodySummary {
+  age: number | null;
+  bmi: number | null;
+  bmiCategory: BmiCategory | null;
+  bmiLabel: string | null;
+  leanMassKg: number | null;
+  bmrMifflin: number | null;
+  bmrKatchMcArdle: number | null;
+  /** Katch–McArdle when body fat is known, otherwise Mifflin–St Jeor. */
+  bmrKcal: number | null;
+  tdeeKcal: number | null;
+}
+
+export interface NutritionGuidelines {
+  calories: CalorieTarget;
+  proteinG: ProteinTarget;
+  waterL: number;
+}
+
+export interface TrainingGuidelines {
+  body: BodySummary;
+  /** Null when weight/height/age/sex (or body fat) are missing. */
+  nutrition: NutritionGuidelines | null;
+  split: SplitRecommendation;
+  reps: RepRanges;
+  cardio: CardioGuidance;
+  safety: { conservativeStart: boolean; startRpe: Range; flags: SafetyFlag[]; disclaimer: string };
+  /** Profile fields that are missing and limit these guidelines. */
+  missing: string[];
+}
+
+export const DEFAULT_SESSION_MINUTES = 60;
+
+export function buildTrainingGuidelines(input: GuidelinesInput, currentYear: number): TrainingGuidelines {
+  const missing: string[] = [];
+  if (input.birthYear === null) missing.push("birthYear");
+  if (input.sex === null) missing.push("sex");
+  if (input.heightCm === null) missing.push("heightCm");
+  if (input.weightKg === null) missing.push("bodyweightKg");
+  if (input.activityLevel === null) missing.push("activityLevel");
+  if (input.sessionMinutes === null) missing.push("sessionMinutes");
+
+  const age = input.birthYear !== null ? ageFromBirthYear(input.birthYear, currentYear) : null;
+  const bmiValue = input.weightKg !== null && input.heightCm !== null ? bmi(input.weightKg, input.heightCm) : null;
+  const category = bmiValue !== null ? bmiCategory(bmiValue) : null;
+  const lean = input.weightKg !== null && input.bodyFatPct !== null ? leanMassKg(input.weightKg, input.bodyFatPct) : null;
+  const mifflin =
+    input.weightKg !== null && input.heightCm !== null && age !== null && input.sex !== null
+      ? bmrMifflinStJeor({ weightKg: input.weightKg, heightCm: input.heightCm, age, sex: input.sex })
+      : null;
+  const katch = lean !== null ? bmrKatchMcArdle(lean) : null;
+  const bmrKcal = katch ?? mifflin;
+  // Missing activity level → assume sedentary (the conservative estimate).
+  const activity = input.activityLevel ?? "sedentary";
+  const tdeeKcal = bmrKcal !== null ? tdee(bmrKcal, activity) : null;
+
+  const nutrition: NutritionGuidelines | null =
+    bmrKcal !== null && tdeeKcal !== null && input.weightKg !== null
+      ? {
+          calories: calorieTarget(tdeeKcal, bmrKcal, input.goal),
+          proteinG: proteinTarget({
+            weightKg: input.weightKg,
+            heightCm: input.heightCm,
+            bodyFatPct: input.bodyFatPct,
+            goal: input.goal,
+          }),
+          waterL: waterLiters(input.weightKg),
+        }
+      : null;
+
+  const flags = safetyFlags({ age, bmi: bmiValue, activity: input.activityLevel, injuries: input.injuries });
+  const conservativeStart = flags.length > 0 || input.experience === "beginner" || activity === "sedentary";
+
+  return {
+    body: {
+      age,
+      bmi: bmiValue,
+      bmiCategory: category,
+      bmiLabel: category ? BMI_CATEGORY_LABELS[category] : null,
+      leanMassKg: lean,
+      bmrMifflin: mifflin,
+      bmrKatchMcArdle: katch,
+      bmrKcal,
+      tdeeKcal,
+    },
+    nutrition,
+    split: recommendSplit(input.daysPerWeek, input.sessionMinutes ?? DEFAULT_SESSION_MINUTES, input.experience),
+    reps: repRanges(input.goal),
+    cardio: cardioGuidance(activity, input.goal),
+    safety: {
+      conservativeStart,
+      startRpe: conservativeStart ? { min: 6, max: 7 } : { min: 7, max: 8 },
+      flags,
+      disclaimer: SAFETY_DISCLAIMER,
+    },
+    missing,
+  };
+}

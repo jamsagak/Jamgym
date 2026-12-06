@@ -1,5 +1,6 @@
-import { CalendarDays, CheckCircle2, ChevronRight, MessageCircle, Trophy } from "lucide-react";
+import { CalendarDays, CheckCircle2, ChevronRight, MessageCircle, Sparkles, Trophy } from "lucide-react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { AchievementBadge } from "@/components/game/AchievementBadge";
 import { MissionList } from "@/components/game/MissionList";
 import { PlayerCard } from "@/components/game/PlayerCard";
@@ -8,19 +9,29 @@ import { DAY_NAMES_ES, isoDayOfWeek } from "@/domain/dates";
 import { getProfile } from "@/server/athlete/service";
 import { today } from "@/server/clock";
 import { getPlayerLevel, getWeeklyMissions, listAchievements } from "@/server/gamification/service";
-import { getTodayPlan } from "@/server/routines/service";
+import { getActiveRoutine, getTodayPlan } from "@/server/routines/service";
 
 export const dynamic = "force-dynamic";
 
-export default async function HomePage() {
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ rutina?: string }> }) {
+  const profile = await getProfile();
+  // First run: the questionnaire comes before everything else (other pages stay reachable).
+  if (!profile.onboardingCompletedAt) redirect("/onboarding");
+
   const date = today();
-  const [profile, player, weekly, plan, achievements] = await Promise.all([
-    getProfile(),
+  const [{ rutina }, player, weekly, plan, achievements, routine] = await Promise.all([
+    searchParams,
     getPlayerLevel(),
     getWeeklyMissions(date),
     getTodayPlan(date),
     listAchievements(4),
+    getActiveRoutine(),
   ]);
+
+  // Rest day with an active routine: point to the next training day (wrapping to next week).
+  const todayDow = isoDayOfWeek(date);
+  const routineDays = [...(routine?.days ?? [])].sort((a, b) => a.dayOfWeek - b.dayOfWeek);
+  const nextDay = plan ? null : (routineDays.find((d) => d.dayOfWeek > todayDow) ?? routineDays[0] ?? null);
 
   return (
     <main className="flex flex-col gap-5">
@@ -32,6 +43,25 @@ export default async function HomePage() {
       </header>
 
       <PlayerCard name={profile.name} progress={player} />
+
+      {rutina === "nueva" && routine && (
+        <section className="card flex flex-col gap-2 border-lime-400/40">
+          <h2 className="section-title mb-0">
+            <Sparkles className="size-4 text-lime-300" /> ¡Tu rutina está lista!
+          </h2>
+          <p className="text-sm text-zinc-300">{routine.name}</p>
+          <ul className="flex flex-col gap-1 text-sm">
+            {routine.days.map((d) => (
+              <li key={d.dayOfWeek} className="flex justify-between gap-2">
+                <span className="font-medium">{d.dayName}</span>
+                <span className="text-right text-zinc-400">
+                  {d.title} · {d.exercises.length} ejercicios
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section>
         <h2 className="section-title">
@@ -61,6 +91,19 @@ export default async function HomePage() {
                 </li>
               ))}
             </ul>
+          </div>
+        ) : nextDay ? (
+          <div className="card flex flex-col gap-3">
+            <p className="text-sm text-zinc-300">
+              Hoy toca descanso: tus músculos crecen mientras te recuperas. Próximo entrenamiento:{" "}
+              <span className="font-semibold text-zinc-100">
+                {nextDay.dayName} · {nextDay.title}
+              </span>
+              . Si te apetece, una caminata suave suma para tu cardio.
+            </p>
+            <Link href="/coach" className="btn-secondary">
+              <MessageCircle className="size-4" /> Hablar con el coach
+            </Link>
           </div>
         ) : (
           <div className="card flex flex-col gap-3">

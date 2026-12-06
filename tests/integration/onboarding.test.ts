@@ -1,0 +1,150 @@
+/**
+ * Onboarding questionnaire → guidelines → deterministic starter routine (the
+ * no-API-key fallback), against a real Postgres. Runs only with TEST_DATABASE_URL;
+ * the database is wiped.
+ */
+import { sql } from "drizzle-orm";
+import { migrate } from "drizzle-orm/postgres-js/migrator";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { OnboardingInput } from "@/server/schemas";
+
+const TEST_URL = process.env.TEST_DATABASE_URL;
+
+const ANSWERS: OnboardingInput = {
+  name: "Ana",
+  birthYear: 1970,
+  sex: "female",
+  heightCm: 165,
+  bodyweightKg: 72,
+  bodyFatPct: null,
+  activityLevel: "sedentary",
+  goal: "fat_loss",
+  experience: "beginner",
+  trainingDays: [5, 1, 3],
+  sessionMinutes: 45,
+  equipmentAccess: "home_dumbbells",
+  injuries: "  Molestia en la rodilla derecha  ",
+};
+
+describe.skipIf(!TEST_URL)("onboarding (service layer, real database)", () => {
+  let onboarding: typeof import("@/server/onboarding/service");
+  let athlete: typeof import("@/server/athlete/service");
+  let routines: typeof import("@/server/routines/service");
+  let exercises: typeof import("@/server/exercises/service");
+  let isEquipmentCompatible: typeof import("@/domain/routineBuilder").isEquipmentCompatible;
+  let closeDb: () => Promise<void>;
+
+  beforeAll(async () => {
+    process.env.DATABASE_URL = TEST_URL;
+    const client = await import("@/db/client");
+    closeDb = client.closeDb;
+    const db = client.getDb();
+    await migrate(db, { migrationsFolder: "./drizzle" });
+    await db.execute(
+      sql`truncate table achievements, strength_sets, cardio_logs, workouts, routines, chat_messages, athlete_profile, exercises restart identity cascade`,
+    );
+    await (await import("@/db/seed")).seed();
+    onboarding = await import("@/server/onboarding/service");
+    athlete = await import("@/server/athlete/service");
+    routines = await import("@/server/routines/service");
+    exercises = await import("@/server/exercises/service");
+    isEquipmentCompatible = (await import("@/domain/routineBuilder")).isEquipmentCompatible;
+  });
+
+  afterAll(async () => {
+    await closeDb?.();
+  });
+
+  it("a fresh profile has not completed onboarding", async () => {
+    expect(await onboarding.isOnboardingCompleted()).toBe(false);
+    const summary = await athlete.getAthleteSummary();
+    expect(summary.profile.onboardingCompleted).toBe(false);
+    expect(summary.guidelines.missing).toContain("birthYear");
+    expect(summary.guidelines.nutrition).toBeNull();
+  });
+
+  it("rejects invalid answers", async () => {
+    await expect(onboarding.completeOnboarding({ ...ANSWERS, trainingDays: [] })).rejects.toThrow();
+    await expect(onboarding.completeOnboarding({ ...ANSWERS, trainingDays: [1, 1] })).rejects.toThrow();
+    await expect(onboarding.completeOnboarding({ ...ANSWERS, heightCm: 20 })).rejects.toThrow();
+    expect(await onboarding.isOnboardingCompleted()).toBe(false);
+  });
+
+  it("saves the profile and, without the AI coach, creates a routine only on the chosen weekdays", async () => {
+    const result = await onboarding.completeOnboarding(ANSWERS, { createStarterRoutine: true });
+
+    expect(result.profile).toMatchObject({
+      name: "Ana",
+      trainingDays: [1, 3, 5],
+      daysPerWeek: 3,
+      heightCm: 165,
+      bodyweightKg: 72,
+      equipmentAccess: "home_dumbbells",
+      injuries: "Molestia en la rodilla derecha",
+    });
+    expect(result.profile.onboardingCompletedAt).toBeInstanceOf(Date);
+    expect(await onboarding.isOnboardingCompleted()).toBe(true);
+
+    // Guidelines: age ≥ 50 + sedentary with injuries → conservative start; fat loss never below BMR.
+    const g = result.guidelines;
+    expect(g.split.code).toBe("full_body");
+    expect(g.safety.conservativeStart).toBe(true);
+    expect(g.safety.flags.map((f) => f.code)).toEqual(expect.arrayContaining(["age_50_plus", "sedentary_injuries"]));
+    expect(g.nutrition!.calories.target).toBeGreaterThanOrEqual(g.body.bmrKcal!);
+
+    const routine = result.routine!;
+    expect(routine).not.toBeNull();
+    expect(routine.days.map((d) => d.dayOfWeek)).toEqual([1, 3, 5]);
+    const catalog = new Map((await exercises.listExercises()).map((e) => [e.id, e]));
+    for (const day of routine.days) {
+      expect(day.exercises.length).toBeGreaterThan(0);
+      for (const item of day.exercises) {
+        const exercise = catalog.get(item.exerciseId)!;
+        expect(isEquipmentCompatible(exercise.equipment, "home_dumbbells")).toBe(true);
+      }
+    }
+    expect((await routines.getActiveRoutine())?.id).toBe(routine.id);
+    // Sedentary walking guidance: an equipment-free walk is in the routine.
+    expect(routine.days.flatMap((d) => d.exercises.map((e) => e.exerciseName))).toContain("Caminata al aire libre");
+  });
+
+  it("the coach summary includes the new profile fields and the guidelines", async () => {
+    const summary = await athlete.getAthleteSummary();
+    expect(summary.profile).toMatchObject({
+      onboardingCompleted: true,
+      trainingDays: [1, 3, 5],
+      trainingDayNames: ["Lunes", "Miércoles", "Viernes"],
+      sessionMinutes: 45,
+      activityLevel: "sedentary",
+    });
+    expect(summary.guidelines.missing).toEqual([]);
+    expect(summary.guidelines.nutrition?.proteinG.target).toBeGreaterThan(0);
+    expect(summary.activeRoutine?.name).toMatch(/^Rutina inicial/);
+  });
+
+  it("with the AI coach available, onboarding saves the profile but leaves the routine to the coach", async () => {
+    const before = await routines.getActiveRoutine();
+    const result = await onboarding.completeOnboarding({ ...ANSWERS, equipmentAccess: "full_gym" });
+    expect(result.routine).toBeNull();
+    expect((await routines.getActiveRoutine())?.id).toBe(before?.id);
+  });
+
+  it("bodyweight only: every exercise needs no equipment", async () => {
+    const result = await onboarding.completeOnboarding(
+      { ...ANSWERS, equipmentAccess: "bodyweight", trainingDays: [2, 4, 6, 7], experience: "intermediate" },
+      { createStarterRoutine: true },
+    );
+    expect(result.routine!.days.map((d) => d.dayOfWeek)).toEqual([2, 4, 6, 7]);
+    const catalog = new Map((await exercises.listExercises()).map((e) => [e.id, e]));
+    for (const item of result.routine!.days.flatMap((d) => d.exercises)) {
+      expect(isEquipmentCompatible(catalog.get(item.exerciseId)!.equipment, "bodyweight")).toBe(true);
+    }
+  });
+
+  it("profile updates keep daysPerWeek consistent with trainingDays", async () => {
+    const updated = await athlete.updateProfile({ trainingDays: [6, 2] });
+    expect(updated).toMatchObject({ trainingDays: [2, 6], daysPerWeek: 2 });
+    await expect(athlete.updateProfile({ daysPerWeek: 5 })).rejects.toThrow(/trainingDays/);
+    expect(await athlete.updateProfile({ daysPerWeek: 2, heightCm: 166 })).toMatchObject({ heightCm: 166, daysPerWeek: 2 });
+  });
+});
