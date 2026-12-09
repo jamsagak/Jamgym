@@ -111,6 +111,9 @@ const EXTRA_SETS = 1;
  * Focus areas add volume on the days whose focus trains that muscle: one extra set on
  * its existing exercise, or one extra exercise while the day is under the split's
  * exercise budget (exercisesPerSession.max).
+ *
+ * With `reps.firstCompound` (strength as a secondary goal) the first compound lift of
+ * each strength day uses that range instead of `reps.compound`.
  */
 export function buildStarterRoutine(input: BuildRoutineInput): BuiltRoutine {
   const weekdays = [...new Set(input.trainingDays)].filter((d) => d >= 1 && d <= 7).sort((a, b) => a - b);
@@ -153,7 +156,8 @@ export function buildStarterRoutine(input: BuildRoutineInput): BuiltRoutine {
       // Rotate through candidates on repeated days (A/B variety) and repeated slots.
       const pick = candidates[(occurrence + repeat) % candidates.length]!;
       used.add(pick.id);
-      exercises.push({ exerciseId: pick.id, sets: input.split.setsPerExercise, ...repRangeFor(pick, slotIndex, input.reps) });
+      const strengthFirst = focus !== "cardio" && exercises.length === 0;
+      exercises.push({ exerciseId: pick.id, sets: input.split.setsPerExercise, ...repRangeFor(pick, slotIndex, input.reps, strengthFirst) });
     }
 
     // Focus areas: extra volume for prioritized muscles this day already trains. Muscles
@@ -191,10 +195,16 @@ export function buildStarterRoutine(input: BuildRoutineInput): BuiltRoutine {
   };
 }
 
-function repRangeFor(e: CatalogExercise, slotIndex: number, reps: RepRanges): { repMin: number; repMax: number } {
+function repRangeFor(
+  e: CatalogExercise,
+  slotIndex: number,
+  reps: RepRanges,
+  firstOfDay = false,
+): { repMin: number; repMax: number } {
   // Time-based holds (e.g. plank, reps = seconds) keep their own range.
   if (e.repMin >= 20) return { repMin: e.repMin, repMax: e.repMax };
-  const range = slotIndex < COMPOUND_SLOTS ? reps.compound : reps.accessory;
+  const compound = slotIndex < COMPOUND_SLOTS;
+  const range = compound ? (firstOfDay && reps.firstCompound ? reps.firstCompound : reps.compound) : reps.accessory;
   return { repMin: range.min, repMax: range.max };
 }
 

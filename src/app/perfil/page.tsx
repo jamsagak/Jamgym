@@ -7,6 +7,7 @@ import { GoogleHealthCard } from "@/components/health/GoogleHealthCard";
 import { ProgressBar } from "@/components/game/ProgressBar";
 import { AccountCard } from "@/components/profile/AccountCard";
 import { ProfileForm } from "@/components/profile/ProfileForm";
+import { goalsOf } from "@/domain/goals";
 import type { EquipmentItem, FocusArea, Motivation } from "@/domain/types";
 import { coachDailyLimit, isAuthEnabled, isDevLoginEnabled } from "@/lib/auth";
 import { getProfile } from "@/server/athlete/service";
@@ -104,7 +105,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
       <ProfileForm
         profile={{
           name: profile.name,
-          goal: profile.goal,
+          goals: goalsOf(profile),
           experience: profile.experience,
           bodyweightKg: profile.bodyweightKg,
           daysPerWeek: profile.daysPerWeek,

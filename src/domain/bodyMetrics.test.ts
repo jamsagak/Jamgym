@@ -174,6 +174,22 @@ describe("rep ranges and cardio", () => {
     expect(cardioGuidance("very_active", "hypertrophy").sessionsPerWeek).toEqual({ min: 1, max: 2 });
     expect(cardioGuidance("moderate", "recomposition")).toEqual(cardioGuidance("moderate", "general"));
   });
+
+  it("strength as a secondary goal puts the first compound lift at 3–6 reps", () => {
+    const reps = repRanges("hypertrophy", ["strength"]);
+    expect(reps).toMatchObject({ compound: { min: 6, max: 12 }, accessory: { min: 10, max: 15 }, firstCompound: { min: 3, max: 6 } });
+    expect(reps.explanation).toMatch(/primer básico.*3–6/);
+    expect(repRanges("fat_loss", ["strength"]).firstCompound).toEqual({ min: 3, max: 6 });
+    // Primary strength already trains every compound heavy; other secondaries change nothing.
+    expect(repRanges("strength", ["strength"])).toEqual(repRanges("strength"));
+    expect(repRanges("recomposition", ["hypertrophy", "fat_loss"])).toEqual(repRanges("recomposition"));
+  });
+
+  it("fat loss as a secondary goal adds the fat-loss cardio", () => {
+    expect(cardioGuidance("moderate", "recomposition", ["fat_loss"])).toEqual(cardioGuidance("moderate", "fat_loss"));
+    expect(cardioGuidance("sedentary", "recomposition", ["hypertrophy", "fat_loss"]).sessionsPerWeek).toEqual({ min: 3, max: 4 });
+    expect(cardioGuidance("moderate", "hypertrophy", ["strength"])).toEqual(cardioGuidance("moderate", "hypertrophy"));
+  });
 });
 
 describe("safety", () => {
@@ -231,6 +247,20 @@ describe("buildTrainingGuidelines", () => {
     const g = buildTrainingGuidelines({ ...base, bodyFatPct: 20 }, 2026);
     expect(g.body).toMatchObject({ leanMassKg: 64, bmrMifflin: 1780, bmrKatchMcArdle: 1752, bmrKcal: 1752 });
     expect(g.nutrition?.proteinG.basis).toBe("lean_mass");
+  });
+
+  it("several goals: numbers follow the primary goal, secondary goals tune reps and cardio", () => {
+    const single = buildTrainingGuidelines({ ...base, goal: "recomposition" }, 2026);
+    const multi = buildTrainingGuidelines({ ...base, goal: "recomposition", goals: ["hypertrophy", "strength", "fat_loss"] }, 2026);
+    expect(multi.goals).toEqual({ primary: "recomposition", secondary: ["hypertrophy", "strength", "fat_loss"] });
+    expect(multi.nutrition).toEqual(single.nutrition);
+    expect(multi.rest).toEqual(single.rest);
+    expect(multi.weightRecommendation).toEqual(single.weightRecommendation);
+    expect(multi.reps.firstCompound).toEqual({ min: 3, max: 6 });
+    expect(multi.cardio).toEqual(cardioGuidance("moderate", "fat_loss"));
+    // General adds nothing; without a list the single goal is used.
+    expect(buildTrainingGuidelines({ ...base, goals: ["hypertrophy", "general"] }, 2026)).toEqual(buildTrainingGuidelines(base, 2026));
+    expect(buildTrainingGuidelines(base, 2026).goals).toEqual({ primary: "hypertrophy", secondary: [] });
   });
 
   it("missing data: no nutrition, sedentary assumption, conservative start", () => {

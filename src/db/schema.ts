@@ -160,7 +160,13 @@ export const athleteProfile = pgTable("athlete_profile", {
   id: id(),
   userId: ownedBy().unique(),
   name: text("name").notNull().default(""),
+  /** PRIMARY goal, derived from `goals` (domain/goals.ts resolvePrimaryGoal). Every formula uses it. */
   goal: goalEnum("goal").notNull().default("general"),
+  /**
+   * Every chosen goal (GOALS values, 1–5, canonical order; text[] validated by zod).
+   * NULL on rows that predate it: read through goalsOf(), which falls back to [goal].
+   */
+  goals: text("goals").array(),
   experience: experienceEnum("experience").notNull().default("beginner"),
   bodyweightKg: num("bodyweight_kg", 5, 2),
   /** Kept equal to `trainingDays.length` when training days are set. */

@@ -227,4 +227,33 @@ describe.skipIf(!TEST_URL)("onboarding (service layer, real database)", () => {
     });
     await expect(athlete.updateProfile(uid, { equipment: [] })).rejects.toThrow();
   });
+
+  it("several goals: the primary goal is derived and secondary goals reach the guidelines and the routine", async () => {
+    const result = await onboarding.completeOnboarding(
+      uid,
+      { ...ANSWERS, goal: undefined, goals: ["strength", "fat_loss", "hypertrophy"] },
+      { createStarterRoutine: true },
+    );
+    expect(result.profile).toMatchObject({ goal: "recomposition", goals: ["hypertrophy", "strength", "fat_loss"] });
+    expect(result.guidelines.goals).toEqual({ primary: "recomposition", secondary: ["hypertrophy", "strength", "fat_loss"] });
+    expect(result.guidelines.reps.firstCompound).toEqual({ min: 3, max: 6 });
+    for (const day of result.routine!.days.filter((d) => d.title !== "Cardio y core")) {
+      expect(day.exercises[0]).toMatchObject({ repMin: 3, repMax: 6 });
+    }
+    const summary = await athlete.getAthleteSummary(uid);
+    expect(summary.profile).toMatchObject({ goal: "recomposition", goals: ["hypertrophy", "strength", "fat_loss"] });
+
+    // Profile updates recompute the primary goal; a legacy single goal replaces the list.
+    expect(await athlete.updateProfile(uid, { goals: ["general", "strength"] })).toMatchObject({ goal: "strength", goals: ["strength", "general"] });
+    expect(await athlete.updateProfile(uid, { name: "Ana" })).toMatchObject({ goal: "strength", goals: ["strength", "general"] });
+    expect(await athlete.updateProfile(uid, { goal: "hypertrophy" })).toMatchObject({ goal: "hypertrophy", goals: ["hypertrophy"] });
+    await expect(athlete.updateProfile(uid, { goals: [] })).rejects.toThrow();
+    await expect(athlete.updateProfile(uid, { goals: ["strength", "strength"] })).rejects.toThrow();
+    await expect(onboarding.completeOnboarding(uid, { ...ANSWERS, goal: undefined })).rejects.toThrow();
+  });
+
+  it("the legacy single goal still completes onboarding as a one-goal list", async () => {
+    const result = await onboarding.completeOnboarding(uid, ANSWERS);
+    expect(result.profile).toMatchObject({ goal: "fat_loss", goals: ["fat_loss"] });
+  });
 });

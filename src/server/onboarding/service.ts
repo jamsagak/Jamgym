@@ -3,6 +3,7 @@ import { getDb } from "@/db/client";
 import { athleteProfile, type AthleteProfileRow } from "@/db/schema";
 import type { TrainingGuidelines } from "@/domain/bodyMetrics";
 import { equipmentAccessFromItems, normalizeEquipment, normalizeFocusAreas } from "@/domain/equipment";
+import { normalizeGoals, resolvePrimaryGoal } from "@/domain/goals";
 import { buildStarterRoutine, spreadTrainingDays } from "@/domain/routineBuilder";
 import type { EquipmentItem, FocusArea } from "@/domain/types";
 import { ensureProfileRow } from "../athlete/repository";
@@ -43,6 +44,8 @@ export async function completeOnboarding(
   const equipment = input.equipment ? normalizeEquipment(input.equipment) : null;
   const equipmentAccess = equipment ? equipmentAccessFromItems(equipment) : input.equipmentAccess!;
   const focusAreas = normalizeFocusAreas(input.focusAreas);
+  // The schema guarantees goals or the legacy single goal; the primary goal is derived.
+  const goals = normalizeGoals(input.goals ?? [input.goal]);
 
   const [profile] = await db
     .update(athleteProfile)
@@ -55,7 +58,8 @@ export async function completeOnboarding(
       bodyFatPct: input.bodyFatPct ?? null,
       targetWeightKg: input.targetWeightKg ?? null,
       activityLevel: input.activityLevel,
-      goal: input.goal,
+      goal: resolvePrimaryGoal(goals),
+      goals,
       experience: input.experience,
       trainingDays,
       daysPerWeek: trainingDays.length,

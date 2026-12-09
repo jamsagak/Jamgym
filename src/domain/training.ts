@@ -50,6 +50,16 @@ export function restSeconds(goal: Goal, compound: boolean): number {
   return compound ? range.max : range.min;
 }
 
+/**
+ * Rest for each exercise of a day, in order. Uses `restSeconds(primary, compound)`,
+ * except that with strength as a secondary goal the day's first compound lift (the
+ * one programmed at 3–6 reps) rests like strength work.
+ */
+export function dayRestSeconds(primary: Goal, secondary: readonly Goal[], items: readonly { compound: boolean }[]): number[] {
+  const strengthFirst = primary !== "strength" && secondary.includes("strength") ? items.findIndex((i) => i.compound) : -1;
+  return items.map((item, index) => restSeconds(index === strengthFirst ? "strength" : primary, item.compound));
+}
+
 // ---------------------------------------------------------------------------
 // Warm-up
 // ---------------------------------------------------------------------------

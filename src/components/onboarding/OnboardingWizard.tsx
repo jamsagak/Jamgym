@@ -34,6 +34,7 @@ import { completeOnboardingAction } from "@/app/actions";
 import { buildTrainingGuidelines } from "@/domain/bodyMetrics";
 import { DAY_NAMES_ES } from "@/domain/dates";
 import { normalizeEquipment, normalizeFocusAreas } from "@/domain/equipment";
+import { describeGoalCombination, normalizeGoals, resolvePrimaryGoal } from "@/domain/goals";
 import { weightGoalTimeline } from "@/domain/plan";
 import { spreadTrainingDays } from "@/domain/routineBuilder";
 import {
@@ -69,7 +70,8 @@ import { WeightRecommendationCard } from "./WeightRecommendation";
 import { WheelPicker } from "./WheelPicker";
 
 export interface WizardValues {
-  goal: Goal | "";
+  /** Every chosen goal (at least one to continue); the primary one is derived. */
+  goals: Goal[];
   motivations: Motivation[];
   focusAreas: FocusArea[];
   experience: Experience | "";
@@ -111,7 +113,7 @@ type StepId = (typeof STEPS)[number];
 const LAST = STEPS.length - 1;
 
 const COPY: Record<StepId, { title: string; subtitle?: string }> = {
-  goal: { title: "¿Cuál es tu objetivo principal?", subtitle: "Elige el que más te importe ahora mismo." },
+  goal: { title: "¿Qué quieres conseguir?", subtitle: "Puedes elegir varios." },
   motivation: { title: "¿Qué te motiva?", subtitle: "Elige todas las que quieras. Tu coach lo tendrá en cuenta al hablarte." },
   focus: { title: "¿En qué áreas quieres enfocarte?", subtitle: "Les daremos algo más de volumen en tu rutina." },
   experience: { title: "¿Cuál es tu nivel de experiencia?" },
@@ -205,7 +207,7 @@ function parseBodyFat(raw: string): number | null | "invalid" {
 function isStepValid(step: StepId, v: WizardValues): boolean {
   switch (step) {
     case "goal":
-      return v.goal !== "";
+      return v.goals.length > 0;
     case "motivation":
       return v.motivations.length > 0;
     case "focus":
@@ -237,7 +239,7 @@ function toInput(v: WizardValues, currentYear: number): OnboardingInput {
     bodyFatPct: bodyFat === "invalid" ? null : bodyFat,
     targetWeightKg: v.targetWeightKg ?? v.weightKg,
     activityLevel: v.activityLevel as ActivityLevel,
-    goal: v.goal as Goal,
+    goals: normalizeGoals(v.goals),
     experience: v.experience as Experience,
     motivations: v.motivations,
     focusAreas: normalizeFocusAreas(v.focusAreas),
@@ -249,6 +251,12 @@ function toInput(v: WizardValues, currentYear: number): OnboardingInput {
 }
 
 const toggle = <T,>(list: T[], item: T): T[] => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
+
+/** Drafts saved before multi-goal stored a single `goal`: it becomes `goals: [goal]`. */
+function migrateDraft({ goal, goals, ...rest }: Partial<WizardValues> & { goal?: unknown }): Partial<WizardValues> {
+  const list = normalizeGoals(Array.isArray(goals) ? goals : [goal]);
+  return Array.isArray(goals) || list.length ? { ...rest, goals: list } : rest;
+}
 
 export function OnboardingWizard({
   initial,
@@ -283,8 +291,11 @@ export function OnboardingWizard({
   useEffect(() => {
     try {
       const raw = sessionStorage.getItem(DRAFT_KEY);
-      const draft = raw ? (JSON.parse(raw) as { values?: Partial<WizardValues>; step?: number }) : null;
-      if (draft?.values) setValues((v) => ({ ...v, ...draft.values }));
+      const draft = raw ? (JSON.parse(raw) as { values?: Partial<WizardValues> & { goal?: unknown }; step?: number }) : null;
+      if (draft?.values) {
+        const restoredValues = migrateDraft(draft.values);
+        setValues((v) => ({ ...v, ...restoredValues }));
+      }
       if (typeof draft?.step === "number") setStep(Math.min(LAST, Math.max(0, draft.step)));
     } catch {
       // Ignore a corrupt draft.
@@ -336,7 +347,8 @@ export function OnboardingWizard({
                 return bf === "invalid" ? null : bf;
               })(),
               activityLevel: values.activityLevel || null,
-              goal: values.goal || "general",
+              goal: resolvePrimaryGoal(values.goals),
+              goals: values.goals,
               experience: values.experience || "beginner",
               daysPerWeek: values.trainingDays.length || values.daysPerWeek,
               sessionMinutes: values.sessionMinutes,
@@ -545,23 +557,30 @@ function StepBody({
   );
 
   switch (id) {
-    case "goal":
+    case "goal": {
+      const combination = describeGoalCombination(v.goals);
       return (
-        <OptionGroup label="Objetivo" single>
-          {GOAL_OPTIONS.map((o) => (
-            <OptionCard
-              key={o.value}
-              type="radio"
-              name="goal"
-              checked={v.goal === o.value}
-              onChange={() => set("goal", o.value)}
-              title={o.title}
-              description={o.description}
-              icon={iconBox(o.icon)}
-            />
-          ))}
-        </OptionGroup>
+        <>
+          <OptionGroup label="Objetivos" single={false}>
+            {GOAL_OPTIONS.map((o) => (
+              <OptionCard
+                key={o.value}
+                type="checkbox"
+                name="goals"
+                checked={v.goals.includes(o.value)}
+                onChange={() => set("goals", normalizeGoals(toggle(v.goals, o.value)))}
+                title={o.title}
+                description={o.description}
+                icon={iconBox(o.icon)}
+              />
+            ))}
+          </OptionGroup>
+          <p className="mt-3 min-h-10 text-sm text-lime-200" aria-live="polite">
+            {combination}
+          </p>
+        </>
       );
+    }
 
     case "motivation":
       return (
@@ -851,11 +870,11 @@ function StepBody({
       );
 
     case "summary":
-      return guidelines && v.goal && v.experience && v.activityLevel ? (
+      return guidelines && v.goals.length && v.experience && v.activityLevel ? (
         <PlanSummary
           guidelines={guidelines}
           profile={{
-            goal: v.goal,
+            goals: normalizeGoals(v.goals),
             experience: v.experience,
             activityLevel: v.activityLevel,
             focusAreas: normalizeFocusAreas(v.focusAreas),

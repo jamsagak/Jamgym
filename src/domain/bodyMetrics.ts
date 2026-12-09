@@ -14,6 +14,7 @@ import {
   type WeightGoalTimeline,
   type WeightRecommendation,
 } from "./plan";
+import { secondaryGoals } from "./goals";
 import type { ActivityLevel, Experience, Goal, Sex } from "./types";
 
 /** Rounds to a multiple of `step`, without float artifacts (24.700000000000003). */
@@ -330,13 +331,34 @@ export function recommendSplit(daysPerWeek: number, sessionMinutes: number, expe
 export interface RepRanges {
   compound: Range;
   accessory: Range;
+  /**
+   * Set when strength is a secondary goal: the first compound lift of each day uses
+   * this (strength) range with long rests instead of `compound`.
+   */
+  firstCompound?: Range;
   explanation: string;
 }
 
-export function repRanges(goal: Goal): RepRanges {
+const STRENGTH_COMPOUND: Range = { min: 3, max: 6 };
+
+/**
+ * Rep ranges by primary goal. Strength as a secondary goal (primary not strength)
+ * adds `firstCompound`: the day's first main lift at 3–6 reps with 2–3 min rests.
+ */
+export function repRanges(goal: Goal, secondary: readonly Goal[] = []): RepRanges {
+  const base = primaryRepRanges(goal);
+  if (goal === "strength" || !secondary.includes("strength")) return base;
+  return {
+    ...base,
+    firstCompound: STRENGTH_COMPOUND,
+    explanation: `${base.explanation} Para ganar fuerza, el primer básico de cada día va a 3–6 repeticiones con descansos largos (2–3 min).`,
+  };
+}
+
+function primaryRepRanges(goal: Goal): RepRanges {
   if (goal === "strength") {
     return {
-      compound: { min: 3, max: 6 },
+      compound: STRENGTH_COMPOUND,
       accessory: { min: 6, max: 10 },
       explanation: "Básicos pesados a 3–6 repeticiones con descansos largos (2–3 min); accesorios a 6–10.",
     };
@@ -365,9 +387,11 @@ export interface CardioGuidance {
 
 /**
  * Cardio by activity level and goal (recomposition is treated like general fitness).
- * Sedentary starts with short walks (matches the cardio engine's 10-minute start). */
-export function cardioGuidance(activity: ActivityLevel, goal: Goal): CardioGuidance {
-  const fatLoss = goal === "fat_loss";
+ * Fat loss as a secondary goal gets the fat-loss cardio too (calories stay on the
+ * primary goal). Sedentary starts with short walks (matches the cardio engine's
+ * 10-minute start). */
+export function cardioGuidance(activity: ActivityLevel, goal: Goal, secondary: readonly Goal[] = []): CardioGuidance {
+  const fatLoss = goal === "fat_loss" || secondary.includes("fat_loss");
   if (activity === "sedentary") {
     return {
       sessionsPerWeek: fatLoss ? { min: 3, max: 4 } : { min: 2, max: 3 },
@@ -469,7 +493,10 @@ export interface GuidelinesInput {
   weightKg: number | null;
   bodyFatPct: number | null;
   activityLevel: ActivityLevel | null;
+  /** Primary goal: drives calories, protein, rest and the weight recommendation. */
   goal: Goal;
+  /** Every chosen goal (optional; defaults to [goal]). Secondary goals tune reps and cardio. */
+  goals?: readonly Goal[] | null;
   experience: Experience;
   daysPerWeek: number;
   sessionMinutes: number | null;
@@ -503,6 +530,8 @@ export interface NutritionGuidelines {
 }
 
 export interface TrainingGuidelines {
+  /** Primary goal (all the numbers) and the secondary goals that tune reps and cardio. */
+  goals: { primary: Goal; secondary: Goal[] };
   body: BodySummary;
   /** Null when weight/height/age/sex (or body fat) are missing. */
   nutrition: NutritionGuidelines | null;
@@ -581,10 +610,12 @@ export function buildTrainingGuidelines(input: GuidelinesInput, currentYear: num
     goal: input.goal,
   });
 
+  const secondary = secondaryGoals(input.goals?.length ? input.goals : [input.goal], input.goal);
   const flags = safetyFlags({ age, bmi: bmiValue, activity: input.activityLevel, injuries: input.injuries });
   const conservativeStart = flags.length > 0 || input.experience === "beginner" || activity === "sedentary";
 
   return {
+    goals: { primary: input.goal, secondary },
     body: {
       age,
       bmi: bmiValue,
@@ -599,8 +630,8 @@ export function buildTrainingGuidelines(input: GuidelinesInput, currentYear: num
     },
     nutrition,
     split: recommendSplit(input.daysPerWeek, input.sessionMinutes ?? DEFAULT_SESSION_MINUTES, input.experience),
-    reps: repRanges(input.goal),
-    cardio: cardioGuidance(activity, input.goal),
+    reps: repRanges(input.goal, secondary),
+    cardio: cardioGuidance(activity, input.goal, secondary),
     rest: restBetweenSets(input.goal),
     weightGoal,
     weightRecommendation,

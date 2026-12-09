@@ -5,7 +5,8 @@ import { buildTrainingGuidelines, type TrainingGuidelines } from "@/domain/bodyM
 import { DAY_NAMES_ES, isoDayOfWeek } from "@/domain/dates";
 import { effortText, type MesocyclePhase } from "@/domain/periodization";
 import { equipmentAccessFromItems, normalizeEquipment, normalizeFocusAreas } from "@/domain/equipment";
-import type { EquipmentAccess, EquipmentItem, FocusArea, Motivation } from "@/domain/types";
+import { goalsOf, normalizeGoals, resolvePrimaryGoal } from "@/domain/goals";
+import type { EquipmentAccess, EquipmentItem, FocusArea, Goal, Motivation } from "@/domain/types";
 import type { Mission } from "@/domain/missions";
 import { today } from "../clock";
 import { UserFacingError } from "../errors";
@@ -45,6 +46,19 @@ function resolveEquipment(
 }
 
 /**
+ * Goal fields after an update: a new `goals` list wins; a legacy `goal` alone becomes a
+ * one-goal list. The stored `goal` is always the primary goal of the list.
+ */
+function resolveGoals(
+  input: { goals?: Goal[]; goal?: Goal },
+  current: { goal: Goal; goals: string[] | null },
+): { goal: Goal; goals: string[] | null } {
+  const list = input.goals ? normalizeGoals(input.goals) : input.goal ? [input.goal] : null;
+  if (!list?.length) return { goal: current.goal, goals: current.goals };
+  return { goal: resolvePrimaryGoal(list), goals: list };
+}
+
+/**
  * Updates the profile. `appendCoachNote` adds a dated line to the coach notes.
  * `daysPerWeek` always follows `trainingDays` when training days are known.
  */
@@ -65,6 +79,7 @@ export async function updateProfile(userId: string, raw: UpdateProfileInput): Pr
   }
 
   const equipment = resolveEquipment(input, current);
+  const goals = resolveGoals(input, current);
   const listOrNull = <T>(values: T[] | null): T[] | null => (values?.length ? values : null);
   const motivations = input.motivations === undefined ? current.motivations : listOrNull(input.motivations);
   const focusAreas =
@@ -80,7 +95,8 @@ export async function updateProfile(userId: string, raw: UpdateProfileInput): Pr
     .update(athleteProfile)
     .set({
       name: input.name ?? current.name,
-      goal: input.goal ?? current.goal,
+      goal: goals.goal,
+      goals: goals.goals,
       experience: input.experience ?? current.experience,
       bodyweightKg: pick(input.bodyweightKg, current.bodyweightKg),
       daysPerWeek,
@@ -116,6 +132,7 @@ export function guidelinesForProfile(profile: AthleteProfileRow, date: string = 
       bodyFatPct: profile.bodyFatPct,
       activityLevel: profile.activityLevel,
       goal: profile.goal,
+      goals: goalsOf(profile),
       experience: profile.experience,
       daysPerWeek: profile.trainingDays?.length || profile.daysPerWeek,
       sessionMinutes: profile.sessionMinutes,
@@ -146,6 +163,8 @@ export type ProfileSummary = Pick<
   | "injuries"
   | "targetWeightKg"
 > & {
+  /** Every chosen goal; `goal` is the primary one derived from them. */
+  goals: Goal[];
   trainingDayNames: string[];
   onboardingCompleted: boolean;
   motivations: Motivation[];
@@ -203,6 +222,7 @@ export async function getAthleteSummary(userId: string): Promise<AthleteSummary>
     profile: {
       name: profile.name,
       goal: profile.goal,
+      goals: goalsOf(profile),
       experience: profile.experience,
       bodyweightKg: profile.bodyweightKg,
       daysPerWeek: profile.daysPerWeek,

@@ -185,6 +185,14 @@ const focusAreas = z
   .refine(uniqueValues, "Cada área debe aparecer una vez")
   .describe("Body areas to prioritize; 'full_body' means no specific priority and replaces the others");
 const targetWeightKg = bodyweightKg.describe("Target bodyweight in kg (optional)");
+const goals = z
+  .array(z.enum(GOALS))
+  .min(1, "Elige al menos un objetivo")
+  .max(GOALS.length)
+  .refine(uniqueValues, "Cada objetivo debe aparecer una vez")
+  .describe(
+    "Every goal the athlete wants (1-5). The primary goal (profile.goal) is derived from it: recomposition, or fat_loss + hypertrophy → recomposition; fat_loss → fat_loss; hypertrophy → hypertrophy; strength → strength; general only when alone",
+  );
 const equipment = z
   .array(z.enum(EQUIPMENT_ITEMS))
   .min(1)
@@ -194,7 +202,11 @@ const equipment = z
 
 export const updateProfileSchema = z.object({
   name: z.string().trim().max(60).optional(),
-  goal: z.enum(GOALS).optional(),
+  goals: goals.optional(),
+  goal: z
+    .enum(GOALS)
+    .optional()
+    .describe("Legacy single goal. Prefer goals; sent alone it replaces the list with just this goal (ignored when goals is sent)"),
   experience: z.enum(EXPERIENCE_LEVELS).optional(),
   bodyweightKg: bodyweightKg.nullable().optional(),
   daysPerWeek: z
@@ -234,7 +246,8 @@ export type UpdateProfileInput = z.input<typeof updateProfileSchema>;
 /**
  * First-run questionnaire. Name, body fat, target weight, motivations, focus areas and
  * injuries are optional (an omitted name keeps the saved one). Equipment comes either as
- * the `equipment` multi-select (preferred) or as the legacy `equipmentAccess` level.
+ * the `equipment` multi-select (preferred) or as the legacy `equipmentAccess` level, and
+ * goals as the `goals` multi-select (preferred) or the legacy single `goal`.
  */
 export const onboardingSchema = z
   .object({
@@ -246,7 +259,8 @@ export const onboardingSchema = z
     bodyFatPct: bodyFatPct.nullable().optional(),
     targetWeightKg: targetWeightKg.nullable().optional(),
     activityLevel,
-    goal: z.enum(GOALS),
+    goals: goals.optional(),
+    goal: z.enum(GOALS).optional(),
     experience: z.enum(EXPERIENCE_LEVELS),
     motivations: motivations.optional().default([]),
     focusAreas: focusAreas.optional().default([]),
@@ -259,6 +273,10 @@ export const onboardingSchema = z
   .refine((v) => v.equipment !== undefined || v.equipmentAccess !== undefined, {
     message: "Elige el material que tienes",
     path: ["equipment"],
+  })
+  .refine((v) => v.goals !== undefined || v.goal !== undefined, {
+    message: "Elige al menos un objetivo",
+    path: ["goals"],
   });
 export type OnboardingInput = z.input<typeof onboardingSchema>;
 

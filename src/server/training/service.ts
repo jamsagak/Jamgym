@@ -9,10 +9,12 @@ import { achievements, cardioLogs, exercises, strengthSets, workouts, type Routi
 import { isPersonalRecordCode } from "@/domain/achievements";
 import { addDays, DAY_NAMES_ES, isoDayOfWeek } from "@/domain/dates";
 import { normalizeEquipment } from "@/domain/equipment";
+import { goalsOf, secondaryGoals } from "@/domain/goals";
 import { mesocyclePhase, phaseTarget, type PhaseTarget } from "@/domain/periodization";
 import { GUIDE_IMAGE_PATH_RE } from "@/domain/exerciseGuide";
 import {
   buildWarmUp,
+  dayRestSeconds,
   estimateSessionMinutes,
   isBodyweightExercise,
   isCompoundExercise,
@@ -161,6 +163,12 @@ export async function getTrainingPlan(
         };
       }),
   );
+
+  // Strength as a secondary goal: the first compound lift rests like strength work.
+  const rests = dayRestSeconds(profile.goal, secondaryGoals(goalsOf(profile), profile.goal), items);
+  items.forEach((item, index) => {
+    item.restSec = rests[index]!;
+  });
 
   const equipment = profile.equipment?.length ? normalizeEquipment(profile.equipment as EquipmentItem[]) : null;
   const warmUp = buildWarmUp(

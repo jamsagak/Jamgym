@@ -4,6 +4,7 @@ import {
   estimateSessionMinutes,
   isCompoundExercise,
   rampUpSets,
+  dayRestSeconds,
   restSeconds,
   type WarmUpExercise,
 } from "./training";
@@ -47,6 +48,19 @@ describe("restSeconds", () => {
     expect(restSeconds("fat_loss", true)).toBe(90);
     expect(restSeconds("general", false)).toBe(60);
     expect(restSeconds("recomposition", false)).toBe(60);
+  });
+});
+
+describe("dayRestSeconds", () => {
+  const day = [{ compound: false }, { compound: true }, { compound: true }, { compound: false }];
+  it("uses the primary goal's rest for every exercise", () => {
+    expect(dayRestSeconds("hypertrophy", [], day)).toEqual([90, 120, 120, 90]);
+  });
+  it("strength as a secondary goal: the first compound lift rests like strength work", () => {
+    expect(dayRestSeconds("hypertrophy", ["strength"], day)).toEqual([90, 180, 120, 90]);
+    expect(dayRestSeconds("fat_loss", ["strength"], day)).toEqual([60, 180, 90, 60]);
+    expect(dayRestSeconds("strength", [], day)).toEqual([120, 180, 180, 120]);
+    expect(dayRestSeconds("general", ["strength"], [{ compound: false }])).toEqual([60]);
   });
 });
 

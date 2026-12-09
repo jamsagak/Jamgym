@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { updateProfileAction } from "@/app/actions";
 import { WeekdayPicker } from "@/components/onboarding/WeekdayPicker";
 import { equipmentAccessFromItems, equipmentItemsFromAccess } from "@/domain/equipment";
+import { describeGoalCombination, GOAL_ORDER, normalizeGoals, resolvePrimaryGoal } from "@/domain/goals";
 import { useToast } from "@/components/ui/Toast";
 import {
   ACTIVITY_LABELS,
@@ -17,7 +18,6 @@ import {
   FOCUS_AREA_LABELS,
   FOCUS_AREAS,
   GOAL_LABELS,
-  GOALS,
   MOTIVATION_LABELS,
   MOTIVATIONS,
   SESSION_LENGTHS,
@@ -35,7 +35,8 @@ import {
 
 interface ProfileValues {
   name: string;
-  goal: Goal;
+  /** Every chosen goal (the primary one is derived on the server). */
+  goals: Goal[];
   experience: Experience;
   bodyweightKg: number | null;
   daysPerWeek: number;
@@ -74,6 +75,7 @@ export function ProfileForm({ profile }: { profile: ProfileValues }) {
   const [equipment, setEquipment] = useState<EquipmentItem[]>(profile.equipment ?? equipmentItemsFromAccess(profile.equipmentAccess));
   const [motivations, setMotivations] = useState<Motivation[]>(profile.motivations ?? []);
   const [focusAreas, setFocusAreas] = useState<FocusArea[]>(profile.focusAreas ?? []);
+  const [goals, setGoals] = useState<Goal[]>(normalizeGoals(profile.goals));
 
   const toggleEquipment = (item: EquipmentItem) => {
     if (item === "full_gym") return setEquipment(equipment.includes("full_gym") ? [] : [...EQUIPMENT_ITEMS]);
@@ -96,7 +98,7 @@ export function ProfileForm({ profile }: { profile: ProfileValues }) {
     startTransition(async () => {
       const result = await updateProfileAction({
         name: String(formData.get("name") ?? ""),
-        goal: formData.get("goal") as Goal,
+        goals,
         experience: formData.get("experience") as Experience,
         bodyweightKg: numOrNull(formData, "bodyweightKg"),
         birthYear: numOrNull(formData, "birthYear"),
@@ -128,17 +130,7 @@ export function ProfileForm({ profile }: { profile: ProfileValues }) {
         <input name="name" defaultValue={profile.name} className="input" placeholder="Tu nombre" />
       </label>
       <div className="grid grid-cols-2 gap-3">
-        <label className="flex flex-col gap-1">
-          <span className="label">Objetivo</span>
-          <select name="goal" defaultValue={profile.goal} className="input">
-            {GOALS.map((g) => (
-              <option key={g} value={g}>
-                {GOAL_LABELS[g]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1">
+        <label className="col-span-2 flex flex-col gap-1">
           <span className="label">Experiencia</span>
           <select name="experience" defaultValue={profile.experience} className="input">
             {EXPERIENCE_LEVELS.map((e) => (
@@ -203,6 +195,18 @@ export function ProfileForm({ profile }: { profile: ProfileValues }) {
         </label>
       </div>
       <ChipGroup
+        label="Objetivos"
+        options={GOAL_ORDER.map((g) => [g, GOAL_LABELS[g]] as const)}
+        selected={goals}
+        onToggle={(g) => setGoals(normalizeGoals(goals.includes(g) ? goals.filter((x) => x !== g) : [...goals, g]))}
+        hint={
+          goals.length
+            ? (describeGoalCombination(goals) ?? `Objetivo principal: ${GOAL_LABELS[resolvePrimaryGoal(goals)]}`)
+            : "Elige al menos un objetivo."
+        }
+        hintTone={goals.length ? "muted" : "warning"}
+      />
+      <ChipGroup
         label="Material disponible"
         options={EQUIPMENT_ITEMS.map((i) => [i, EQUIPMENT_ITEM_LABELS[i]] as const)}
         selected={equipment}
@@ -244,7 +248,7 @@ export function ProfileForm({ profile }: { profile: ProfileValues }) {
           placeholder="Lesiones, preferencias, observaciones… (el coach también las actualiza)"
         />
       </label>
-      <button type="submit" disabled={pending} className="btn-primary">
+      <button type="submit" disabled={pending || goals.length === 0} className="btn-primary">
         <Save className="size-4" /> {pending ? "Guardando…" : "Guardar perfil"}
       </button>
     </form>
@@ -258,12 +262,14 @@ function ChipGroup<T extends string>({
   selected,
   onToggle,
   hint,
+  hintTone = "muted",
 }: {
   label: string;
   options: readonly (readonly [T, string])[];
   selected: T[];
   onToggle: (value: T) => void;
   hint?: string;
+  hintTone?: "muted" | "warning";
 }) {
   return (
     <div className="flex flex-col gap-1.5" role="group" aria-label={label}>
@@ -279,7 +285,11 @@ function ChipGroup<T extends string>({
           </label>
         ))}
       </div>
-      {hint && <span className="text-xs text-zinc-500">{hint}</span>}
+      {hint && (
+        <span className={`text-xs ${hintTone === "warning" ? "text-amber-300" : "text-zinc-500"}`} aria-live="polite">
+          {hint}
+        </span>
+      )}
     </div>
   );
 }

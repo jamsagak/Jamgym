@@ -1,6 +1,7 @@
 import { isCoachEnabled } from "@/ai/coach";
 import { OnboardingWizard } from "@/components/onboarding/OnboardingWizard";
 import { equipmentItemsFromAccess } from "@/domain/equipment";
+import { goalsOf } from "@/domain/goals";
 import { spreadTrainingDays } from "@/domain/routineBuilder";
 import type { EquipmentItem, FocusArea, Motivation } from "@/domain/types";
 import { getProfile } from "@/server/athlete/service";
@@ -28,7 +29,7 @@ export default async function OnboardingPage() {
       coachEnabled={isCoachEnabled() && !user.coachDisabled}
       repeat={repeat}
       initial={{
-        goal: repeat ? profile.goal : "",
+        goals: repeat ? goalsOf(profile) : [],
         motivations: (profile.motivations ?? []) as Motivation[],
         focusAreas: (profile.focusAreas ?? []) as FocusArea[],
         experience: repeat ? profile.experience : "",

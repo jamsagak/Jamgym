@@ -34,7 +34,8 @@ const BAND_COLORS: Record<BmiBand, string> = {
 };
 
 export interface PlanSummaryProfile {
-  goal: Goal;
+  /** Every chosen goal; the primary one comes from the guidelines. */
+  goals: Goal[];
   experience: Experience;
   activityLevel: ActivityLevel;
   focusAreas: FocusArea[];
@@ -97,7 +98,7 @@ export function PlanSummary({ guidelines: g, profile }: { guidelines: TrainingGu
 
       <Card title="Tu perfil">
         <dl className="grid grid-cols-2 gap-3 text-sm">
-          <Item label="Objetivo" value={GOAL_LABELS[profile.goal]} />
+          <GoalsItem goals={profile.goals} primary={g.goals.primary} />
           <Item label="Experiencia" value={EXPERIENCE_LABELS[profile.experience]} />
           <Item label="Actividad" value={ACTIVITY_LABELS[profile.activityLevel]} />
           <Item label="Enfoque" value={profile.focusAreas.map((a) => FOCUS_AREA_LABELS[a]).join(", ") || "—"} />
@@ -312,6 +313,32 @@ function Card({ title, icon, children }: { title: string; icon?: React.ReactNode
       </h2>
       {children}
     </section>
+  );
+}
+
+/** Chosen goals with the primary one first and marked (it may be derived, e.g. fat loss + muscle → recomposition). */
+function GoalsItem({ goals, primary }: { goals: Goal[]; primary: Goal }) {
+  const ordered = [primary, ...goals.filter((x) => x !== primary)];
+  const several = ordered.length > 1;
+  return (
+    <div className="col-span-2">
+      <dt className="text-xs text-slate-400">{several ? "Objetivos" : "Objetivo"}</dt>
+      <dd className="mt-1">
+        <ul className="flex flex-wrap gap-1.5">
+          {ordered.map((goal) =>
+            goal === primary && several ? (
+              <li key={goal} className="rounded-full border border-lime-400 bg-lime-400/10 px-2.5 py-1 text-xs font-semibold text-lime-200">
+                {GOAL_LABELS[goal]} <span className="font-normal text-lime-300/80">· principal</span>
+              </li>
+            ) : (
+              <li key={goal} className="rounded-full border border-[#1f3157] px-2.5 py-1 text-xs font-semibold text-white">
+                {GOAL_LABELS[goal]}
+              </li>
+            ),
+          )}
+        </ul>
+      </dd>
+    </div>
   );
 }
 

@@ -103,6 +103,26 @@ describe("buildStarterRoutine", () => {
     expect(routine.days[1]!.exercises[0]!.exerciseId).not.toBe(first[0]!.exerciseId);
   });
 
+  it("strength as a secondary goal: the first compound of each day uses the strength range", () => {
+    const input = {
+      trainingDays: [1, 3, 5],
+      split: recommendSplit(3, 60, "intermediate"),
+      cardio: cardioGuidance("active", "hypertrophy"),
+      equipmentAccess: "full_gym" as const,
+      conservativeStart: false,
+      catalog: CATALOG,
+    };
+    const plain = buildStarterRoutine({ ...input, reps: repRanges("hypertrophy") });
+    const routine = buildStarterRoutine({ ...input, reps: repRanges("hypertrophy", ["strength"]) });
+    for (const [d, day] of routine.days.entries()) {
+      expect(day.exercises[0]).toMatchObject({ repMin: 3, repMax: 6 });
+      // Only the first lift changes: same exercises, the second compound keeps 6–12.
+      expect(day.exercises.map((e) => e.exerciseId)).toEqual(plain.days[d]!.exercises.map((e) => e.exerciseId));
+      expect(day.exercises[1]).toMatchObject({ repMin: 6, repMax: 12 });
+      expect(day.exercises.slice(1)).toEqual(plain.days[d]!.exercises.slice(1));
+    }
+  });
+
   it("beginners training 5 days get cardio-and-core days", () => {
     const routine = buildStarterRoutine({
       trainingDays: [1, 2, 3, 4, 5],
