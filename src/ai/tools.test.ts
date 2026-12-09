@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { GUIDE_IMAGE_PATH_RE } from "@/domain/exerciseGuide";
 import { COACH_SYSTEM_PROMPT } from "./systemPrompt";
-import { createCoachTools } from "./tools";
+import { createCoachTools, MUTATING_COACH_TOOLS } from "./tools";
 
-const CTX = { userId: "00000000-0000-4000-8000-000000000001", isAdmin: false, unlocked: [] };
+const CTX = { userId: "00000000-0000-4000-8000-000000000001", isAdmin: false, unlocked: [], mutations: [] };
 
 describe("coach tools", () => {
   it("expose the onboarding fields in update_athlete_profile (schemas convert to JSON Schema)", () => {
@@ -73,5 +73,23 @@ describe("coach tools", () => {
     expect(Object.keys(schema.properties ?? {})).toEqual(expect.arrayContaining(["weightKg", "measuredOn"]));
     expect(COACH_SYSTEM_PROMPT).toContain("Watch data");
     expect(COACH_SYSTEM_PROMPT).toContain("never diagnose");
+  });
+
+  it("flag the data-changing tools (a failed turn that ran one is never auto-retried)", () => {
+    const names = createCoachTools(CTX).map((t) => t.name);
+    for (const name of MUTATING_COACH_TOOLS) expect(names).toContain(name);
+    const readOnly = names.filter((name) => !MUTATING_COACH_TOOLS.has(name));
+    expect(readOnly.sort()).toEqual(
+      [
+        "find_exercise",
+        "find_exercise_guide",
+        "get_active_routine",
+        "get_athlete_summary",
+        "get_exercise_guide",
+        "get_exercise_history",
+        "get_recommendation",
+        "list_exercises",
+      ].sort(),
+    );
   });
 });

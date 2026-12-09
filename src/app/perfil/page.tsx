@@ -1,5 +1,7 @@
 import { Award, ChevronRight, ClipboardList, Scale, Swords } from "lucide-react";
 import Link from "next/link";
+import { coachModelConfig } from "@/ai/models";
+import { CoachCostPanel } from "@/components/admin/CoachCostPanel";
 import { InvitesPanel } from "@/components/admin/InvitesPanel";
 import { AchievementBadge } from "@/components/game/AchievementBadge";
 import { PlayerCard } from "@/components/game/PlayerCard";
@@ -11,6 +13,7 @@ import { goalsOf } from "@/domain/goals";
 import type { EquipmentItem, FocusArea, Motivation } from "@/domain/types";
 import { coachDailyLimit, isAuthEnabled, isDevLoginEnabled } from "@/lib/auth";
 import { getProfile } from "@/server/athlete/service";
+import { getCoachCostReport } from "@/server/coach/usageEvents";
 import { getPlayerLevel, getSkills, listAchievements } from "@/server/gamification/service";
 import { getHealthConnection } from "@/server/health/connection";
 import { requireUser } from "@/server/users/currentUser";
@@ -21,7 +24,7 @@ export const metadata = { title: "Perfil · Jamgym" };
 
 export default async function ProfilePage({ searchParams }: { searchParams: Promise<{ health?: string }> }) {
   const user = await requireUser();
-  const [{ health: healthFlash }, profile, player, skills, achievements, invites, health] = await Promise.all([
+  const [{ health: healthFlash }, profile, player, skills, achievements, invites, health, coachCost] = await Promise.all([
     searchParams,
     getProfile(user.id),
     getPlayerLevel(user.id),
@@ -29,6 +32,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
     listAchievements(user.id),
     user.isAdmin ? listInvites(user) : Promise.resolve([]),
     getHealthConnection(user.id),
+    user.isAdmin ? getCoachCostReport(user) : Promise.resolve(null),
   ]);
 
   return (
@@ -137,6 +141,8 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
           }))}
         />
       )}
+
+      {coachCost && <CoachCostPanel report={coachCost} models={coachModelConfig().models} />}
 
       <Link href="/onboarding" className="btn-secondary">
         <ClipboardList className="size-4" /> Repetir cuestionario

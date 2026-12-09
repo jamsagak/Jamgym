@@ -4,7 +4,7 @@ A mobile-first, gamified gym companion with an AI coach. Log workouts with forms
 
 - **Progression engine** — double progression for strength (increase / add reps / deload / decrease) and one-variable-at-a-time cardio progression. The coach never invents numbers: it reads them from the engine.
 - **Game layer** — XP per muscle-group skill, player level, achievements (PRs, milestones, level-ups, weekly streaks) and weekly missions.
-- **AI coach** — Claude (`claude-opus-5-5`) with tools over the service layer: read the athlete summary, find/create exercises, log workouts, read history, get recommendations, update the profile/coach notes, create routines, undo the last log.
+- **AI coach** — Claude with tools over the service layer: read the athlete summary, find/create exercises, log workouts, read history, get recommendations, update the profile/coach notes, create routines, undo the last log. Each message is routed between a fast, cheap model (Claude Haiku 5.5) and a stronger one (Claude Sonnet 5.5) to keep the cost per gym member low (see "Coach models and cost").
 
 - **Watch sync (Google Health)** — connect a Samsung Galaxy Watch (Samsung Health → Health Connect → Google Health app → Google Health API) from **Perfil**: cardio sessions become workouts (with a "Reloj" badge, XP and achievements), and steps, sleep, resting heart rate, active minutes and weight feed the **Cuerpo** screen, a daily "Recuperación" hint on Hoy, a weekly steps mission and the coach.
 
@@ -58,6 +58,9 @@ ADMIN_EMAILS=                 # comma-separated Google emails of the admins (you
 APP_PASSWORD=                 # fallback login as the owner when Google is not configured
 # APP_URL=                    # optional public URL for the Google Health redirect URI (defaults to AUTH_URL / the request)
 # COACH_DAILY_LIMIT=40        # coach messages per user and day (admins unlimited)
+# COACH_MODEL_MODE=auto       # auto (route per message) | fast | smart
+# COACH_FAST_MODEL=claude-haiku-5-5
+# COACH_SMART_MODEL=claude-sonnet-5-5
 # APP_TIMEZONE=Europe/Madrid  # optional, defines "today" (also for the coach limit)
 ```
 
@@ -78,6 +81,56 @@ npm run dev                   # http://localhost:3000
 - run `ant auth login` and set `COACH_USE_ANT_PROFILE=true` (local development only).
 
 Without credentials the chat answers with a friendly message and the rest of the app works normally. The deployed server always needs `ANTHROPIC_API_KEY`.
+
+### Coach models and cost
+
+Every member talks to the coach, so each message is routed to one of two models
+(`src/domain/coachRouting.ts`, pure and unit-tested):
+
+| Tier | Default model | Used for |
+| --- | --- | --- |
+| Rápido (`fast`) | `claude-haiku-5-5` ($0.10 / $0.50 per MTok) | logging sets, quick questions, what's today, how to do an exercise, motivation |
+| Avanzado (`smart`) | `claude-sonnet-5-5` ($2 / $10 per MTok) | the first routine after onboarding; creating, redesigning or editing a routine or plan, periodization, swapping, adding or removing exercises; pain, injury, illness or medical topics (matched by stem: duele / doliendo / me torcí / me mareé / fiebre …); long (> 500 characters) or multi-question (3+ "?") messages; "no entendiste" / "está mal" corrections; the turn after a failed one; a pure confirmation ("sí, créala", "dale") right after a smart onboarding / design / health turn (never chained) |
+
+Matching is accent- and case-insensitive; the module comment lists every rule and keyword.
+
+**Escalation.** If a fast turn ends in a refusal, an empty reply, the tool-loop cap (12 calls), a reply cut off by
+`max_tokens` / the context window (its tool call is lost, so the text is never shown as the answer) or an API
+error other than a rate limit / bad credentials, the same message is retried **once** on the smart model
+(the message is saved only once). The retry happens only when no data-changing tool ran in the failed
+attempt (log a workout, create/edit a routine, update the profile, …), so nothing is ever logged twice;
+otherwise the coach answers with what was already done.
+
+**Request settings.** Both models run at effort `medium` (on Haiku, `low` makes skipping a required tool
+call more likely with this long system prompt, and its extra thinking costs fractions of a cent).
+Sonnet requests add Anthropic's server-side refusal fallback (`fallbacks: "default"`); Haiku has none, so
+it is not sent. The system prompt is one static block shared by both models and cached together with the
+tools (caches are per model) with an explicit breakpoint; top-level automatic caching covers the growing
+tail (history + tool results), so each tool-loop iteration after the first reads it from cache. The chat
+history is sent as plain text.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `COACH_MODEL_MODE` | `auto` | `auto` routes per message; `fast` / `smart` force one model for everyone (forced `fast` never escalates — a hard cost cap) |
+| `COACH_FAST_MODEL` | `claude-haiku-5-5` | model id of the fast tier |
+| `COACH_SMART_MODEL` | `claude-sonnet-5-5` | model id of the smart tier |
+
+**Cost tracking.** Every attempt writes a row to `coach_usage_events` (user, model, tier, routing reason,
+escalated, outcome, input / output / cache-read / cache-write tokens summed over every API call of the tool
+loop, iterations, estimated USD). Prices live in `src/domain/coachPricing.ts` with their source date
+(2026-11-03); unknown model ids are priced at the most expensive known model. The daily message limit is
+unchanged (it counts chat messages).
+
+**Reading Perfil → Coste del coach** (admins): figures cover the last 30 days and are **estimates** from the
+token counts the API returns — check Anthropic's invoice for real amounts.
+
+- *Total estimado*, *Mensajes* and *Por mensaje*: spend, coach messages answered and the average per message.
+- *Por miembro al mes*: the period's spend of non-admin members divided by the members who used the coach,
+  scaled to 30 days (admins are left out when at least one member used it). Multiply by the gym's expected
+  active members to size an offer, and leave margin: heavy users and routine design cost more.
+- *Modelo que respondió*: share of messages answered by each tier (a retried message counts as smart) and
+  how many were retried; below it, attempts and spend per model id.
+- *Por persona*: messages and estimated spend per person, highest first.
 
 ## Authentication and users
 
@@ -204,6 +257,7 @@ TEST_DATABASE_URL=postgres://jamgym:jamgym@localhost:5433/jamgym_test npm test
    - `AUTH_URL` — the public URL, e.g. `https://gym.example.com` (behind Easypanel's proxy; or set `AUTH_TRUST_HOST=true`)
    - `APP_PASSWORD` — keep it: it is the fallback login (as the owner) if Google is not configured
    - `COACH_DAILY_LIMIT` — optional, default 40
+   - `COACH_MODEL_MODE`, `COACH_FAST_MODEL`, `COACH_SMART_MODEL` — optional (see "Coach models and cost")
    - `TOKEN_ENCRYPTION_KEY` — optional, encrypts stored OAuth tokens (defaults to `AUTH_SECRET`)
    - `APP_TIMEZONE` — optional, e.g. `Europe/Madrid`
    - `APP_URL` — optional public URL used for the Google Health redirect URI (falls back to `AUTH_URL`)

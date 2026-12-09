@@ -1,18 +1,28 @@
 import Anthropic from "@anthropic-ai/sdk";
+import type { BetaToolRunnerParams } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import { DAY_NAMES_ES, isoDayOfWeek } from "@/domain/dates";
+import { addUsage, estimateRequestCostUsd, roundUsd, ZERO_USAGE, type TokenUsage } from "@/domain/coachPricing";
+import { COACH_ONBOARDING_MESSAGE, routeCoachTurn, type CoachRoute, type CoachTier } from "@/domain/coachRouting";
+import type { CoachAttemptOutcome } from "@/db/schema";
 import { today } from "@/server/clock";
 import { getRecentChatMessages, saveChatMessage } from "@/server/coach/chatRepository";
+import { getCoachRoutingSignals, recordCoachUsage } from "@/server/coach/usageEvents";
 import type { UnlockedAchievement } from "@/server/gamification/service";
 import type { AppUser } from "@/server/users/service";
+import { coachModelConfig, coachRequestParams } from "./models";
 import { COACH_SYSTEM_PROMPT } from "./systemPrompt";
 import { createCoachTools, type CoachTurnContext } from "./tools";
 
-export const COACH_MODEL = "claude-opus-5-5";
 const HISTORY_LIMIT = 20;
-const MAX_ITERATIONS = 12;
+export const MAX_ITERATIONS = 12;
 
 export const COACH_DISABLED_MESSAGE =
   "El coach con IA no está activado todavía: falta configurar ANTHROPIC_API_KEY en el servidor. Mientras tanto puedes registrar entrenamientos, crear ejercicios y ver tus recomendaciones desde la app.";
+export const COACH_REFUSAL_MESSAGE = "Lo siento, no puedo ayudarte con eso. Si quieres, hablemos de tu entrenamiento.";
+export const COACH_DONE_MESSAGE = "Listo, he procesado tu mensaje. Revisa la app para ver los cambios.";
+export const COACH_EMPTY_MESSAGE = "No he podido generar una respuesta. ¿Puedes repetirlo?";
+export const COACH_PARTIAL_MESSAGE =
+  "He guardado los cambios de tu mensaje, pero no he podido terminar la respuesta. Revisa la app para ver lo que se registró.";
 
 /**
  * The coach is enabled when an API key / auth token is configured, or when the
@@ -25,6 +35,21 @@ export function isCoachEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
 export interface CoachReply {
   reply: string;
   achievements: UnlockedAchievement[];
+}
+
+/** Starts the tool loop and yields every model message (one per API call). */
+export type CoachToolRunner = (params: BetaToolRunnerParams) => AsyncIterable<Anthropic.Beta.BetaMessage>;
+
+export interface CoachDeps {
+  /** Defaults to the Claude API; tests inject a fake (never the network). */
+  runTools?: CoachToolRunner;
+  env?: NodeJS.ProcessEnv;
+  now?: () => Date;
+}
+
+function claudeToolRunner(): CoachToolRunner {
+  const client = new Anthropic();
+  return (params) => client.beta.messages.toolRunner({ ...params, stream: false });
 }
 
 function contextualize(message: string): string {
@@ -43,45 +68,215 @@ async function buildMessages(userId: string, userMessage: string): Promise<Anthr
   return messages;
 }
 
+const n = (v: number | null | undefined) => v ?? 0;
+
 /**
- * Runs one coach turn for `user` (from the session): persists the user message, runs the
- * tool loop with tools bound to that user, persists the reply.
+ * Tokens and estimated cost of one API call. With a server-side refusal fallback the
+ * top-level usage covers only the attempt that answered, so `usage.iterations` (one
+ * entry per sampling attempt, each priced at the model that ran it) wins when present.
  */
-export async function runCoachTurn(user: Pick<AppUser, "id" | "isAdmin">, userMessage: string): Promise<CoachReply> {
-  const messages = await buildMessages(user.id, userMessage);
+export function messageUsage(message: Anthropic.Beta.BetaMessage): { usage: TokenUsage; costUsd: number } {
+  const entries = (message.usage.iterations ?? []).filter((it) => it.type === "message" || it.type === "fallback_message");
+  const parts =
+    entries.length > 0
+      ? entries.map((it) => ({
+          model: ("model" in it && it.model) || message.model,
+          usage: {
+            inputTokens: n(it.input_tokens),
+            outputTokens: n(it.output_tokens),
+            cacheReadInputTokens: n(it.cache_read_input_tokens),
+            cacheCreationInputTokens: n(it.cache_creation_input_tokens),
+          },
+        }))
+      : [
+          {
+            model: message.model,
+            usage: {
+              inputTokens: n(message.usage.input_tokens),
+              outputTokens: n(message.usage.output_tokens),
+              cacheReadInputTokens: n(message.usage.cache_read_input_tokens),
+              cacheCreationInputTokens: n(message.usage.cache_creation_input_tokens),
+            },
+          },
+        ];
+  return {
+    usage: parts.reduce((sum, p) => addUsage(sum, p.usage), ZERO_USAGE),
+    costUsd: roundUsd(parts.reduce((sum, p) => sum + estimateRequestCostUsd(String(p.model), p.usage), 0)),
+  };
+}
+
+function replyText(message: Anthropic.Beta.BetaMessage | undefined): string {
+  if (!message) return "";
+  return message.content
+    .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text")
+    .map((b) => b.text)
+    .join("\n\n")
+    .trim();
+}
+
+/** Rate limits and bad credentials: another model would not help. */
+function isUnavailableError(error: unknown): boolean {
+  return (
+    error instanceof Anthropic.RateLimitError ||
+    error instanceof Anthropic.AuthenticationError ||
+    error instanceof Anthropic.PermissionDeniedError
+  );
+}
+
+interface Attempt {
+  tier: CoachTier;
+  model: string;
+  outcome: CoachAttemptOutcome;
+  text: string;
+  usage: TokenUsage;
+  costUsd: number;
+  iterations: number;
+  error?: unknown;
+}
+
+/**
+ * Whether a failed attempt may be retried once on the smart model: refusals, empty
+ * replies, the iteration cap, a reply cut off by max_tokens / the context window and API
+ * errors other than rate limits / auth (those are "unavailable"). Bugs in our own code
+ * are not retried.
+ */
+function isRetryable(attempt: Attempt): boolean {
+  if (attempt.outcome === "error") return attempt.error instanceof Anthropic.APIError;
+  return (
+    attempt.outcome === "refusal" ||
+    attempt.outcome === "empty" ||
+    attempt.outcome === "max_iterations" ||
+    attempt.outcome === "truncated"
+  );
+}
+
+async function runAttempt(
+  runTools: CoachToolRunner,
+  tier: CoachTier,
+  model: string,
+  ctx: CoachTurnContext,
+  messages: Anthropic.Beta.BetaMessageParam[],
+): Promise<Attempt> {
+  const attempt: Attempt = { tier, model, outcome: "error", text: "", usage: ZERO_USAGE, costUsd: 0, iterations: 0 };
+  let final: Anthropic.Beta.BetaMessage | undefined;
+  try {
+    const runner = runTools({
+      ...coachRequestParams(model, tier),
+      // One static block shared by both models: tools + system are cached per model.
+      system: [{ type: "text", text: COACH_SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
+      // Automatic caching of the growing tail (history + tool results), so every tool-loop
+      // iteration after the first reads the conversation from cache instead of paying the
+      // full input rate again. Uses 2 of the 4 breakpoints together with the system one.
+      cache_control: { type: "ephemeral" },
+      tools: createCoachTools(ctx),
+      messages,
+      max_iterations: MAX_ITERATIONS,
+    });
+    for await (const message of runner) {
+      final = message;
+      attempt.iterations += 1;
+      const { usage, costUsd } = messageUsage(message);
+      attempt.usage = addUsage(attempt.usage, usage);
+      attempt.costUsd = roundUsd(attempt.costUsd + costUsd);
+    }
+  } catch (error) {
+    attempt.error = error;
+    attempt.outcome = isUnavailableError(error) ? "unavailable" : "error";
+    return attempt;
+  }
+  attempt.text = replyText(final);
+  if (!final) attempt.outcome = "error";
+  else if (final.stop_reason === "refusal") attempt.outcome = "refusal";
+  else if (final.stop_reason === "tool_use" && attempt.iterations >= MAX_ITERATIONS) attempt.outcome = "max_iterations";
+  // The runner stops on these without running the (possibly cut-off) tool call, so any
+  // text is only a preface ("Voy a crear tu rutina…"), never a complete reply.
+  else if (final.stop_reason === "max_tokens" || final.stop_reason === "model_context_window_exceeded") attempt.outcome = "truncated";
+  else if (!attempt.text) attempt.outcome = "empty";
+  else attempt.outcome = "ok";
+  return attempt;
+}
+
+async function record(userId: string, route: CoachRoute, attempt: Attempt, escalatedFrom: CoachAttemptOutcome | null) {
+  try {
+    await recordCoachUsage({
+      userId,
+      model: attempt.model,
+      tier: attempt.tier,
+      routeReason: escalatedFrom ? `escalation_${escalatedFrom}` : route.reason,
+      escalated: escalatedFrom !== null,
+      outcome: attempt.outcome,
+      ...attempt.usage,
+      iterations: attempt.iterations,
+      estimatedCostUsd: attempt.costUsd,
+    });
+  } catch (error) {
+    // Cost tracking must never cost the athlete their reply.
+    console.error("[coach] could not record usage", error);
+  }
+}
+
+/**
+ * Runs one coach turn for `user` (from the session): routes it to the fast or the smart
+ * model, persists the user message once, runs the tool loop with tools bound to that
+ * user, retries once on the smart model when a fast attempt failed without changing any
+ * data, records usage per attempt and persists the reply.
+ */
+export async function runCoachTurn(
+  user: Pick<AppUser, "id" | "isAdmin">,
+  userMessage: string,
+  deps: CoachDeps = {},
+): Promise<CoachReply> {
+  const config = coachModelConfig(deps.env);
+  const runTools = deps.runTools ?? claudeToolRunner();
+
+  const [messages, signals] = await Promise.all([
+    buildMessages(user.id, userMessage),
+    getCoachRoutingSignals(user.id, deps.now?.() ?? new Date()),
+  ]);
+  const route = routeCoachTurn({
+    message: userMessage,
+    isOnboardingStart: userMessage.trim() === COACH_ONBOARDING_MESSAGE,
+    recentFailures: signals.recentFailures,
+    previousTier: signals.previousTier,
+    previousReason: signals.previousReason,
+    mode: config.mode,
+  });
   await saveChatMessage(user.id, "user", userMessage);
 
-  const ctx: CoachTurnContext = { userId: user.id, isAdmin: user.isAdmin, unlocked: [] };
-  const client = new Anthropic();
-  const final = await client.beta.messages.toolRunner({
-    model: COACH_MODEL,
-    max_tokens: 16000,
-    output_config: { effort: "medium" },
-    // Server-side refusal fallback: a policy decline is retried on Anthropic's
-    // recommended model inside the same call.
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
-    system: [{ type: "text", text: COACH_SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
-    tools: createCoachTools(ctx),
-    messages,
-    max_iterations: MAX_ITERATIONS,
-  });
+  const ctx: CoachTurnContext = { userId: user.id, isAdmin: user.isAdmin, unlocked: [], mutations: [] };
+  let attempt = await runAttempt(runTools, route.tier, config.models[route.tier], ctx, messages);
+  await record(user.id, route, attempt, null);
+
+  // Escalate once: only from an automatic fast route, and only when no tool changed data
+  // (re-running a turn that already logged a workout would log it twice).
+  if (route.tier === "fast" && config.mode === "auto" && isRetryable(attempt) && ctx.mutations.length === 0) {
+    const failed = attempt.outcome;
+    if (attempt.error) console.warn("[coach] fast attempt failed, retrying on the smart model", attempt.error);
+    attempt = await runAttempt(runTools, "smart", config.models.smart, ctx, messages);
+    await record(user.id, route, attempt, failed);
+  }
 
   let reply: string;
-  if (final.stop_reason === "refusal") {
-    reply = "Lo siento, no puedo ayudarte con eso. Si quieres, hablemos de tu entrenamiento.";
-  } else {
-    reply = final.content
-      .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text")
-      .map((b) => b.text)
-      .join("\n\n")
-      .trim();
-    if (!reply) {
-      reply =
-        ctx.unlocked.length > 0 || final.stop_reason === "tool_use"
-          ? "Listo, he procesado tu mensaje. Revisa la app para ver los cambios."
-          : "No he podido generar una respuesta. ¿Puedes repetirlo?";
-    }
+  switch (attempt.outcome) {
+    case "ok":
+      reply = attempt.text;
+      break;
+    case "refusal":
+      reply = COACH_REFUSAL_MESSAGE;
+      break;
+    case "empty":
+    case "max_iterations":
+      reply = attempt.text || (ctx.mutations.length > 0 || ctx.unlocked.length > 0 ? COACH_DONE_MESSAGE : COACH_EMPTY_MESSAGE);
+      break;
+    case "truncated":
+      reply = ctx.mutations.length > 0 || ctx.unlocked.length > 0 ? COACH_PARTIAL_MESSAGE : COACH_EMPTY_MESSAGE;
+      break;
+    case "error":
+    case "unavailable":
+      // Data already changed: tell the athlete instead of failing the whole turn.
+      if (ctx.mutations.length === 0) throw attempt.error;
+      reply = COACH_PARTIAL_MESSAGE;
+      break;
   }
 
   await saveChatMessage(user.id, "assistant", reply);

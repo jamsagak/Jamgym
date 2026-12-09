@@ -2,7 +2,7 @@
 
 /** Every table, for `truncate … restart identity cascade`. */
 export const ALL_TABLES =
-  "achievements, strength_sets, cardio_logs, workouts, body_weight_logs, daily_metrics, health_connections, routines, chat_messages, athlete_profile, exercises, oauth_tokens, invites, accounts, sessions, verification_tokens, users";
+  "achievements, strength_sets, cardio_logs, workouts, body_weight_logs, daily_metrics, health_connections, routines, chat_messages, coach_usage_events, athlete_profile, exercises, oauth_tokens, invites, accounts, sessions, verification_tokens, users";
 
 /** Inserts a user (as Google sign-in would) and returns its id. Emails use reserved example domains. */
 export async function createTestUser(email: string): Promise<string> {

@@ -24,7 +24,11 @@ import {
   MUSCLE_GROUPS,
   SEXES,
 } from "../domain/types";
+import type { CoachTier } from "../domain/coachRouting";
 import type { HealthDataType, HealthTypeSummary } from "../domain/health";
+
+/** How one Claude attempt of a coach turn ended (coach_usage_events.outcome). */
+export type CoachAttemptOutcome = "ok" | "empty" | "refusal" | "max_iterations" | "truncated" | "error" | "unavailable";
 
 export const goalEnum = pgEnum("goal", GOALS);
 export const experienceEnum = pgEnum("experience", EXPERIENCE_LEVELS);
@@ -387,6 +391,38 @@ export const chatMessages = pgTable(
   (t) => [index("chat_messages_user_created_idx").on(t.userId, t.createdAt)],
 );
 
+/**
+ * One row per Claude attempt of a coach turn (cost tracking): a turn that escalated from
+ * the fast to the smart model has two rows, the retry with `escalated = true`. Turns =
+ * rows with `escalated = false`. Tokens are summed over every API call of the attempt;
+ * the cost is an estimate from src/domain/coachPricing.ts.
+ */
+export const coachUsageEvents = pgTable(
+  "coach_usage_events",
+  {
+    id: id(),
+    userId: ownedBy(),
+    createdAt: createdAt(),
+    model: text("model").notNull(),
+    tier: text("tier").$type<CoachTier>().notNull(),
+    routeReason: text("route_reason").notNull(),
+    escalated: boolean("escalated").notNull().default(false),
+    /** ok | empty | refusal | max_iterations | truncated (max_tokens / context window) | error | unavailable (rate limit / auth). */
+    outcome: text("outcome").$type<CoachAttemptOutcome>().notNull(),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    cacheReadInputTokens: integer("cache_read_input_tokens").notNull().default(0),
+    cacheCreationInputTokens: integer("cache_creation_input_tokens").notNull().default(0),
+    /** API calls made by the tool loop in this attempt. */
+    iterations: integer("iterations").notNull().default(0),
+    estimatedCostUsd: num("estimated_cost_usd", 12, 6).notNull().default(0),
+  },
+  (t) => [
+    index("coach_usage_events_user_created_idx").on(t.userId, t.createdAt),
+    index("coach_usage_events_created_idx").on(t.createdAt),
+  ],
+);
+
 // ---------------------------------------------------------------------------
 // Body and watch data (Google Health sync + manual weight)
 // ---------------------------------------------------------------------------
@@ -454,6 +490,7 @@ export type WorkoutRow = typeof workouts.$inferSelect;
 export type AchievementRow = typeof achievements.$inferSelect;
 export type RoutineRow = typeof routines.$inferSelect;
 export type ChatMessageRow = typeof chatMessages.$inferSelect;
+export type CoachUsageEventRow = typeof coachUsageEvents.$inferSelect;
 export type BodyWeightLogRow = typeof bodyWeightLogs.$inferSelect;
 export type DailyMetricsRow = typeof dailyMetrics.$inferSelect;
 export type HealthConnectionRow = typeof healthConnections.$inferSelect;

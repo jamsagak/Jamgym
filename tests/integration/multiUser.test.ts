@@ -198,7 +198,7 @@ describe.skipIf(!TEST_URL)("multi-user isolation (services + coach tools, real d
   });
 
   it("coach tools are bound to the turn's user", async () => {
-    const tools = createCoachTools({ userId: b, isAdmin: false, unlocked: [] });
+    const tools = createCoachTools({ userId: b, isAdmin: false, unlocked: [], mutations: [] });
     const run = async (name: string, input: unknown) => {
       const tool = tools.find((t) => t.name === name) as unknown as { run: (i: unknown) => Promise<string> | string };
       return JSON.parse(await tool.run(input)) as Record<string, unknown> & { error?: string };

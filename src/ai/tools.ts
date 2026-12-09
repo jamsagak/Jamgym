@@ -39,7 +39,25 @@ export interface CoachTurnContext {
   /** Admins may also edit guides of the shared exercise library. */
   isAdmin: boolean;
   unlocked: UnlockedAchievement[];
+  /**
+   * Names of the data-changing tools that ran in this turn, in order. A failed turn that
+   * ran one is never retried automatically on another model (it would log twice).
+   */
+  mutations: string[];
 }
+
+/** Tools that change the athlete's data (or the shared library), as opposed to read-only ones. */
+export const MUTATING_COACH_TOOLS: ReadonlySet<string> = new Set([
+  "create_exercise",
+  "update_exercise_guide",
+  "log_workout",
+  "update_athlete_profile",
+  "create_routine",
+  "delete_last_log",
+  "restart_mesocycle",
+  "edit_routine",
+  "log_body_weight",
+]);
 
 async function respond(fn: () => Promise<unknown>): Promise<string> {
   try {
@@ -75,6 +93,11 @@ const exerciseView = (e: {
  */
 export function createCoachTools(ctx: CoachTurnContext) {
   const { userId } = ctx;
+  /** Records the side effect before running it (also when the service then fails: stay conservative). */
+  const mutating = (name: string, fn: () => Promise<unknown>) => {
+    ctx.mutations.push(name);
+    return respond(fn);
+  };
   return [
     betaZodTool({
       name: "get_athlete_summary",
@@ -102,7 +125,7 @@ export function createCoachTools(ctx: CoachTurnContext) {
         "Create a new exercise only when find_exercise (also tried with a synonym) has no suitable match. Before calling it, search illustrations with find_exercise_guide and include the guide: guideRef and guideImages from the best candidate (omit both if none fits or the catalog is unavailable; the app then tries to attach a matching illustration itself) plus instructions, tips and commonMistakes you write in Spanish. If an exercise with the same name exists it is returned unchanged instead (alreadyExisted = true); use update_exercise_guide to add its guide.",
       inputSchema: createExerciseSchema,
       run: (input) =>
-        respond(async () => {
+        mutating("create_exercise", async () => {
           const { exercise, alreadyExisted } = await createExercise(userId, input, "ai");
           return { exercise: exerciseView(exercise), alreadyExisted };
         }),
@@ -128,7 +151,7 @@ export function createCoachTools(ctx: CoachTurnContext) {
       description:
         "Add or replace the how-to guide of an existing exercise: guideRef + guideImages from find_exercise_guide and Spanish instructions (3-6 steps), tips (2-3) and commonMistakes (2-3). Send only the fields you change; null clears a field. The athlete sees it on the exercise screen.",
       inputSchema: updateExerciseGuideSchema,
-      run: (input) => respond(() => updateExerciseGuide(userId, input, { canEditGlobal: ctx.isAdmin })),
+      run: (input) => mutating("update_exercise_guide", () => updateExerciseGuide(userId, input, { canEditGlobal: ctx.isAdmin })),
     }),
     betaZodTool({
       name: "log_workout",
@@ -136,7 +159,7 @@ export function createCoachTools(ctx: CoachTurnContext) {
         "Save a workout session: strength sets and/or cardio entries, using exercise ids. Call once per session after resolving exercises. Returns what was saved, XP gained and newly unlocked achievements (celebrate them).",
       inputSchema: logWorkoutSchema,
       run: (input) =>
-        respond(async () => {
+        mutating("log_workout", async () => {
           const result = await logWorkout(userId, input);
           ctx.unlocked.push(...result.unlocked);
           return result;
@@ -163,14 +186,14 @@ export function createCoachTools(ctx: CoachTurnContext) {
       description:
         "Update the athlete profile (name, goals, experience, bodyweightKg, targetWeightKg, birthYear, sex, heightCm, bodyFatPct, activityLevel, motivations, focusAreas, trainingDays, sessionMinutes, equipment, injuries) and/or add a line to coach notes with appendCoachNote. Send only the fields you learned. goals is the full list of goals (send every goal, not just the new one); the primary goal is recomputed from it. daysPerWeek follows trainingDays and equipmentAccess follows equipment automatically. Call when you learn durable facts: injuries, preferences, schedule, goals, body data.",
       inputSchema: updateProfileSchema,
-      run: (input) => respond(() => updateProfile(userId, input)),
+      run: (input) => mutating("update_athlete_profile", () => updateProfile(userId, input)),
     }),
     betaZodTool({
       name: "create_routine",
       description:
         "Create a weekly routine (days 1=Monday … 7=Sunday, each with exercises, sets and rep range) and by default make it the active one. Call only when the athlete asks for or accepts a routine.",
       inputSchema: createRoutineSchema,
-      run: (input) => respond(() => createRoutine(userId, input)),
+      run: (input) => mutating("create_routine", () => createRoutine(userId, input)),
     }),
     betaZodTool({
       name: "get_active_routine",
@@ -183,28 +206,28 @@ export function createCoachTools(ctx: CoachTurnContext) {
       description:
         "Undo the most recent log and the achievements it unlocked: a whole workout logged in one go, or only the last exercise appended to a guided training session (the rest of that session stays). Call only when the athlete says the last log was wrong or asks to undo it.",
       inputSchema: z.object({}),
-      run: () => respond(async () => ({ deleted: await deleteLastWorkout(userId) })),
+      run: () => mutating("delete_last_log", async () => ({ deleted: await deleteLastWorkout(userId) })),
     }),
     betaZodTool({
       name: "restart_mesocycle",
       description:
         "Restart the active routine's 4-week cycle: the current week (from its Monday) becomes week 1 'Inicio'. Call only when the athlete asks for it or agrees (e.g. after a long break, illness or a trip). Returns the new current phase and the 4-week plan.",
       inputSchema: z.object({}),
-      run: () => respond(() => restartCycle(userId)),
+      run: () => mutating("restart_mesocycle", () => restartCycle(userId)),
     }),
     betaZodTool({
       name: "edit_routine",
       description:
         "Make ONE change to a day of the ACTIVE routine without creating a new routine (the 4-week cycle keeps running): replace an exercise (keeps its sets and rep range unless you pass them), remove one (a day keeps at least one), add one (defaults to the exercise's own rep range and target sets; optional 1-based position), move one to a 1-based position, update its sets/repMin/repMax, or rename the day. Use exercise ids from get_active_routine and find_exercise. Call it once per change; it returns the updated day. Prefer it over create_routine for small changes the athlete asks for.",
       inputSchema: editRoutineSchema,
-      run: (input) => respond(() => editRoutineDay(userId, input)),
+      run: (input) => mutating("edit_routine", () => editRoutineDay(userId, input)),
     }),
     betaZodTool({
       name: "log_body_weight",
       description:
         "Save a weigh-in the athlete reports (kg, optional date YYYY-MM-DD, default today). It also updates the profile bodyweight used by the guidelines. Call it when they tell you their weight; never guess a weight.",
       inputSchema: logBodyWeightSchema,
-      run: (input) => respond(() => logBodyWeight(userId, input)),
+      run: (input) => mutating("log_body_weight", () => logBodyWeight(userId, input)),
     }),
   ];
 }
