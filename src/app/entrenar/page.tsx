@@ -25,7 +25,7 @@ export default async function TrainPage({ searchParams }: { searchParams: Promis
 
   if (!plan) {
     return (
-      <div className="onb-shell fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 px-6 text-center text-white">
+      <div className="onb-shell fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 px-6 text-center text-ink">
         <CalendarDays className="size-10 text-accent" />
         <h1 className="text-2xl font-bold">No hay entrenamiento para ese día</h1>
         <p className="max-w-sm text-muted">Tu rutina no tiene ejercicios ese día. Elige otro día en tu rutina o pídele una al coach.</p>

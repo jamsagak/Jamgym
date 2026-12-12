@@ -9,7 +9,7 @@ export function BackButton({ fallback, label = "Volver" }: { fallback: string; l
   return (
     <button
       type="button"
-      className="btn-secondary px-2 py-2"
+      className="btn-icon"
       aria-label={label}
       onClick={() => {
         // In-app navigations add history entries; a page opened directly (new tab, PWA start) has none.
@@ -17,7 +17,7 @@ export function BackButton({ fallback, label = "Volver" }: { fallback: string; l
         else router.push(fallback);
       }}
     >
-      <ArrowLeft className="size-4" />
+      <ArrowLeft className="size-5" strokeWidth={1.75} aria-hidden="true" />
     </button>
   );
 }

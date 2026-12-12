@@ -122,7 +122,7 @@ export default async function BodyPage() {
                   {d.sleepMinutes !== null ? formatSleep(d.sleepMinutes) : <span className="text-dim">—</span>}
                 </span>
                 <span className="flex items-center gap-1">
-                  <HeartPulse className="size-3.5 text-rose-300" aria-hidden="true" />
+                  <HeartPulse className="size-3.5 text-heart" aria-hidden="true" />
                   {d.restingHr !== null ? `${d.restingHr} lpm` : <span className="text-dim">—</span>}
                 </span>
               </li>

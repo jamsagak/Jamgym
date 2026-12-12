@@ -247,7 +247,7 @@ export function SkippedList({ today }: { today: TodayChangesApi }) {
           return (
             <li key={id} className="flex flex-col gap-2 rounded-2xl border border-dashed border-line px-4 py-3">
               <p className="text-sm text-ink-2">
-                <span className="font-semibold text-white">{today.nameOf(id)}</span>
+                <span className="font-semibold text-ink">{today.nameOf(id)}</span>
                 {entry.saved ? " · quitado de tu rutina" : " · solo hoy"}
               </p>
               {!entry.saved && (

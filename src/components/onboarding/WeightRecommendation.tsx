@@ -20,7 +20,7 @@ function Row({ label, value, children }: { label: string; value: string; childre
         {label}
         {children}
       </span>
-      <span className="shrink-0 text-sm font-semibold whitespace-nowrap text-white num">{value}</span>
+      <span className="shrink-0 text-sm font-semibold whitespace-nowrap text-ink num">{value}</span>
     </div>
   );
 }
@@ -53,7 +53,7 @@ export function WeightRecommendationCard({
 
   const body = (
     <>
-      {!bare && <h2 className="text-sm font-semibold text-white">Tu peso recomendado</h2>}
+      {!bare && <h2 className="text-sm font-semibold text-ink">Tu peso recomendado</h2>}
       <div className="flex flex-col gap-2.5">
         {r.healthy && <Row label={r.healthy.label} value={formatRange(r.healthy, unit)} />}
         {r.bodyFat && (

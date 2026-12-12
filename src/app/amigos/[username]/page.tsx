@@ -106,7 +106,7 @@ export default async function FriendProfilePage({ params }: { params: Promise<{ 
       {profile.stats && (
         <>
           <PlayerCard name={displayName} progress={profile.stats.level} />
-          <p className={`chip self-start ${profile.stats.streak > 0 ? "bg-amber-400/15 text-amber-200" : "text-muted"}`}>
+          <p className={`chip self-start ${profile.stats.streak > 0 ? "bg-reward/12 text-reward-soft" : "text-muted"}`}>
             <Flame className="size-3.5" /> Racha: {profile.stats.streak}
           </p>
         </>
@@ -126,7 +126,7 @@ function Sections({ profile, self }: { profile: FriendProfileView; self: boolean
         <section>
           <div className="flex items-center justify-between">
             <h2 className="section-title">
-              <Trophy className="size-4 text-amber-300" /> Logros
+              <Trophy className="size-4 text-reward" /> Logros
             </h2>
             {profile.achievements.total > 0 && (
               <Link href={`/amigos/${person.username}/logros`} className="mb-2 flex items-center text-xs text-muted hover:text-ink">
@@ -138,7 +138,7 @@ function Sections({ profile, self }: { profile: FriendProfileView; self: boolean
             <ul className="card flex flex-col gap-2">
               {profile.achievements.recent.map((a) => (
                 <li key={a.id} className="flex items-center gap-2 text-sm">
-                  <AchievementIcon code={a.code} className="size-4 shrink-0 text-amber-300" />
+                  <AchievementIcon code={a.code} className="size-4 shrink-0 text-reward" />
                   <span className="min-w-0 flex-1 truncate">{a.title}</span>
                   <time dateTime={a.unlockedAt.toISOString()} className="shrink-0 text-xs text-faint">
                     {formatAchievementDate(a.unlockedAt, timeZone)}
@@ -151,7 +151,7 @@ function Sections({ profile, self }: { profile: FriendProfileView; self: boolean
           )}
         </section>
       ) : (
-        <PrivateCard title="Logros" icon={<Trophy className="size-4 text-amber-300" />} />
+        <PrivateCard title="Logros" icon={<Trophy className="size-4 text-reward" />} />
       )}
 
       {access.workouts && profile.workouts ? (
@@ -170,7 +170,7 @@ function Sections({ profile, self }: { profile: FriendProfileView; self: boolean
                     </span>
                   </span>
                   {w.prs > 0 && (
-                    <span className="chip shrink-0 bg-amber-400/15 text-amber-200">
+                    <span className="chip shrink-0 bg-reward/12 text-reward-soft">
                       <Trophy className="size-3" /> {w.prs} {w.prs === 1 ? "récord" : "récords"}
                     </span>
                   )}

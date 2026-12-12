@@ -243,7 +243,7 @@ export default async function TrainerMemberPage({ params }: { params: Promise<{ 
           {training.prs.length > 0 && (
             <section>
               <h2 className="section-title">
-                <Trophy className="size-4 text-amber-300" /> Mejores marcas
+                <Trophy className="size-4 text-reward" /> Mejores marcas
               </h2>
               <ul className="card flex flex-col gap-1 text-sm">
                 {training.prs.map((pr) => (

@@ -47,7 +47,7 @@ export function CreatingPlan({
                 {state === "active" && <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />}
                 {state === "failed" && <AlertTriangle className="size-4" />}
               </span>
-              <span className={`font-medium ${state === "pending" ? "text-faint" : "text-white"}`}>{label}</span>
+              <span className={`font-medium ${state === "pending" ? "text-faint" : "text-ink"}`}>{label}</span>
               <span className="sr-only">
                 {state === "done" ? "(hecho)" : state === "active" ? "(en curso)" : state === "failed" ? "(error)" : "(pendiente)"}
               </span>

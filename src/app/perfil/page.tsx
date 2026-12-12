@@ -160,7 +160,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
 
       <section>
         <h2 className="section-title">
-          <Award className="size-4 text-amber-300" /> Logros
+          <Award className="size-4 text-reward" /> Logros
         </h2>
         <Link href="/logros" className="card flex flex-col gap-3 hover:border-line-strong">
           <span className="flex items-center justify-between text-sm">
@@ -179,7 +179,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
             <ul className="flex flex-col gap-2">
               {recentAchievements.map((a) => (
                 <li key={a.id} className="flex items-center gap-2 text-sm">
-                  <AchievementIcon code={a.code} className="size-4 shrink-0 text-amber-300" />
+                  <AchievementIcon code={a.code} className="size-4 shrink-0 text-reward" />
                   <span className="min-w-0 flex-1 truncate">{a.title}</span>
                   <time dateTime={a.unlockedAt.toISOString()} className="shrink-0 text-xs text-faint">
                     {formatAchievementDate(a.unlockedAt, timeZone)}

@@ -13,29 +13,36 @@ const TABS = [
   { href: "/perfil", label: "Perfil", icon: User },
 ] as const;
 
+/** Screens reached from Perfil (friends, notifications, achievements, membership, body, trainer workspace). */
+const PERFIL_GROUP = ["/amigos", "/notificaciones", "/logros", "/membresia", "/entrenador", "/cuerpo"];
+
 export function BottomNav() {
   const pathname = usePathname();
   if (hidesBottomNav(pathname)) return null;
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-canvas/95 backdrop-blur">
-      <ul className="mx-auto flex max-w-xl justify-around pb-[env(safe-area-inset-bottom)]">
+    <nav className="fixed inset-x-0 bottom-0 z-40 bg-overlay/85 pb-[env(safe-area-inset-bottom)] shadow-nav backdrop-blur-xl">
+      <ul className="mx-auto flex h-(--nav-h) max-w-xl">
         {TABS.map(({ href, label, icon: Icon }) => {
           const active =
             href === "/"
               ? pathname === "/"
-              : pathname.startsWith(href) ||
-                // Friends, notifications, achievements, membership and the trainer workspace are reached from Perfil.
-                (href === "/perfil" &&
-                  ["/amigos", "/notificaciones", "/logros", "/membresia", "/entrenador"].some((p) => pathname.startsWith(p)));
+              : pathname.startsWith(href) || (href === "/perfil" && PERFIL_GROUP.some((p) => pathname.startsWith(p)));
           return (
-            <li key={href}>
+            <li key={href} className="flex-1">
               <Link
                 href={href}
-                className={`flex flex-col items-center gap-1 px-2 py-3 text-xs font-medium transition ${
-                  active ? "text-accent" : "text-faint hover:text-ink-2"
+                aria-current={active ? "page" : undefined}
+                className={`group flex h-full flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition active:scale-95 motion-reduce:active:scale-100 ${
+                  active ? "text-ink" : "text-faint hover:text-ink-2"
                 }`}
               >
-                <Icon className="size-6" strokeWidth={active ? 2.5 : 2} />
+                <span
+                  className={`flex h-8 w-14 items-center justify-center rounded-full transition-colors duration-(--dur-base) ${
+                    active ? "bg-brand/15 text-accent" : "text-faint group-hover:text-ink-2"
+                  }`}
+                >
+                  <Icon className="size-5" strokeWidth={active ? 2.25 : 1.75} aria-hidden="true" />
+                </span>
                 {label}
               </Link>
             </li>

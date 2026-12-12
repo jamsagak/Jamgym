@@ -39,7 +39,7 @@ export default async function AchievementsPage({
           {log.total > 0 && (
             <p className="text-sm text-muted">
               {log.total} {log.total === 1 ? "logro" : "logros"} ·{" "}
-              <span className="text-amber-200">+{log.totalXp} XP</span>
+              <span className="text-reward-soft">+{log.totalXp} XP</span>
             </p>
           )}
         </div>
@@ -47,7 +47,7 @@ export default async function AchievementsPage({
 
       {log.total === 0 ? (
         <section className="card flex flex-col items-center gap-3 py-8 text-center">
-          <Award className="size-10 text-amber-300/60" aria-hidden="true" />
+          <Award className="size-10 text-reward/60" aria-hidden="true" />
           <p className="text-sm text-muted">
             Todavía no hay logros. Registra un entrenamiento para desbloquear el primero.
           </p>
@@ -80,13 +80,13 @@ export default async function AchievementsPage({
               <ul className="card flex flex-col divide-y divide-line p-0">
                 {month.items.map((a) => (
                   <li key={a.id} className="flex items-start gap-3 px-4 py-3">
-                    <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl border border-amber-400/30 bg-amber-400/10">
-                      <AchievementIcon code={a.code} className="size-5 text-amber-300" />
+                    <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl border border-reward/30 bg-reward/12">
+                      <AchievementIcon code={a.code} className="size-5 text-reward" />
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
                         <p className="font-medium">{a.title}</p>
-                        <span className="shrink-0 text-xs font-semibold text-amber-200">+{a.xp} XP</span>
+                        <span className="shrink-0 text-xs font-semibold text-reward-soft">+{a.xp} XP</span>
                       </div>
                       {a.description && <p className="text-sm text-muted">{a.description}</p>}
                       <p className="mt-1 flex items-center gap-2 text-xs text-faint">

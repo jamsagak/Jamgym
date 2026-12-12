@@ -84,7 +84,11 @@ export const brand = {
    * - `faint` (secondary small text) stays at 5:1 or better on every surface; `dim` is only
    *   for placeholders, disabled states and decorative strokes (3:1).
    * - `warningSoft` / `infoSoft` are pale tints for body text inside warning/info callouts.
-   * - `phaseBase` / `phasePeak` / `phaseDeload` color the mesocycle phases (bars, chips, text).
+   * - `phaseBase` / `phasePeak` / `phaseDeload` color the mesocycle phases (bars, chips, text):
+   *   a warm/neutral ramp (bone, ember, steel) that stays on-brand.
+   * - `overlay` / `track` are opaque elevation steps (nav, sheets; progress tracks).
+   * - `reward` / `rewardSoft` / `rewardDeep` are the brass achievement colors; `heart` is for
+   *   heart-rate and sleep accents; `qrPlate` is only the access QR's white plate.
    * - `danger` is deliberately pink-magenta (not red) so errors never look like the brand;
    *   error messages also carry an icon or explicit text.
    */
@@ -115,9 +119,22 @@ export const brand = {
     info: "#38bdf8",
     infoSoft: "#bae6fd",
 
-    phaseBase: "#38bdf8",
-    phasePeak: "#fb923c",
-    phaseDeload: "#a78bfa",
+    phaseBase: "#d9d3c7",
+    phasePeak: "#ff7a45",
+    phaseDeload: "#8aa0b4",
+
+    // Elevation (opaque): bottom nav, sheets, popovers, install bar (above raised).
+    overlay: "#1f1f1f",
+    // Progress and ring tracks; visible on surface and raised.
+    track: "#262626",
+    // Reward (achievements, XP pills, streak flame): restrained brass, not yellow.
+    reward: "#d9b26a",
+    rewardSoft: "#f1dcae",
+    rewardDeep: "#2a2110",
+    // Heart-rate and sleep accents.
+    heart: "#ff7a8a",
+    // Access QR background plate ONLY (scanner contrast: must stay pure white).
+    qrPlate: "#ffffff",
   },
 } as const;
 

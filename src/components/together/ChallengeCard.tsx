@@ -127,7 +127,7 @@ export function ChallengeCard({ challenge }: { challenge: ChallengeView }) {
               <button
                 type="button"
                 disabled={pending}
-                className="btn-primary flex-1 bg-danger text-canvas hover:bg-danger/85"
+                className="btn-danger flex-1"
                 onClick={() => act(() => cancelChallengeAction(challenge.id), "Reto cancelado", () => setConfirmCancel(false))}
               >
                 Cancelar reto

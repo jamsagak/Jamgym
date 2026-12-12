@@ -10,12 +10,12 @@ function omitNode<P extends { node?: unknown }>(props: P): Omit<P, "node"> {
 
 const components: Components = {
   p: (props) => <p {...omitNode(props)} className="my-2 first:mt-0 last:mb-0" />,
-  strong: (props) => <strong {...omitNode(props)} className="font-semibold text-white" />,
+  strong: (props) => <strong {...omitNode(props)} className="font-semibold text-ink" />,
   em: (props) => <em {...omitNode(props)} className="italic" />,
   del: (props) => <del {...omitNode(props)} className="text-muted" />,
   // Headings are scaled down: in a chat bubble they read as small bold lines.
-  h1: (props) => <p {...omitNode(props)} className="mt-3 mb-1 font-semibold text-white first:mt-0" />,
-  h2: (props) => <p {...omitNode(props)} className="mt-3 mb-1 font-semibold text-white first:mt-0" />,
+  h1: (props) => <p {...omitNode(props)} className="mt-3 mb-1 font-semibold text-ink first:mt-0" />,
+  h2: (props) => <p {...omitNode(props)} className="mt-3 mb-1 font-semibold text-ink first:mt-0" />,
   h3: (props) => <p {...omitNode(props)} className="mt-3 mb-1 font-semibold text-ink first:mt-0" />,
   h4: (props) => <p {...omitNode(props)} className="mt-2 mb-1 font-medium text-ink first:mt-0" />,
   h5: (props) => <p {...omitNode(props)} className="mt-2 mb-1 font-medium text-ink first:mt-0" />,

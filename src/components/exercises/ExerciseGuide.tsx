@@ -37,7 +37,7 @@ export function ExerciseGuide({ name, guide }: { name: string; guide: Guide }) {
         <div className="flex flex-col gap-1.5">
           <div className={images.length === 2 ? "guide-frames" : "relative aspect-[3/2]"}>
             {images.map((path, i) => (
-              <figure key={path} className="guide-frame overflow-hidden rounded-xl bg-white">
+              <figure key={path} className="guide-frame media-plate overflow-hidden rounded-xl">
                 <Image
                   src={guideImageUrl(path)}
                   alt={images.length === 2 ? `${name}: ${FRAME_ALTS[i]}` : name}

@@ -11,6 +11,10 @@
  *   success / warning / danger / info  status colors (danger is pink-magenta, not brand red)
  *   warning-soft / info-soft           body text inside warning / info callouts
  *   phase-base / phase-peak / phase-deload  mesocycle phase accents
+ *   overlay / track                    opaque elevation (nav, sheets) and progress tracks
+ *   reward / reward-soft / reward-deep achievements and XP (brass); heart: heart-rate accents
+ *   hairline / highlight / tint / scrim  derived translucent ink/canvas (borders, top light, fills, backdrops)
+ *   qr-plate                           the access QR's white plate only
  */
 @theme inline {
   --font-sans: var(--font-archivo), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -46,53 +50,347 @@
   --color-phase-base: var(--brand-phase-base);
   --color-phase-peak: var(--brand-phase-peak);
   --color-phase-deload: var(--brand-phase-deload);
+
+  /* Elevation, reward and special-purpose colors. */
+  --color-overlay: var(--brand-overlay);
+  --color-track: var(--brand-track);
+  --color-reward: var(--brand-reward);
+  --color-reward-soft: var(--brand-reward-soft);
+  --color-reward-deep: var(--brand-reward-deep);
+  --color-heart: var(--brand-heart);
+  --color-qr-plate: var(--brand-qr-plate);
+
+  /* Derived (white-label automatically: built from brand vars). */
+  --color-hairline: color-mix(in oklab, var(--brand-ink) 8%, transparent); /* card/nav borders */
+  --color-highlight: color-mix(in oklab, var(--brand-ink) 6%, transparent); /* inset top light */
+  --color-tint: color-mix(in oklab, var(--brand-ink) 5%, transparent); /* icon tiles, ghost fills */
+  --color-scrim: color-mix(in oklab, var(--brand-canvas) 72%, transparent); /* sheet backdrop */
+
+  /* Radii. */
+  --radius-control: 0.875rem; /* 14px: inputs, secondary buttons, icon tiles, segments */
+  --radius-card: 1.25rem; /* 20px: cards, list groups */
+  --radius-hero: 1.75rem; /* 28px: hero cards, membership card, sheet tops */
+
+  /* Shadows (built from brand vars so they never depend on emitted theme vars). */
+  --shadow-card:
+    inset 0 1px 0 color-mix(in oklab, var(--brand-ink) 6%, transparent), 0 1px 2px rgb(0 0 0 / 0.5),
+    0 16px 32px -20px rgb(0 0 0 / 0.9);
+  --shadow-hero:
+    inset 0 1px 0 color-mix(in oklab, var(--brand-ink) 6%, transparent),
+    0 24px 48px -24px color-mix(in oklab, var(--brand-brand) 45%, transparent);
+  --shadow-glow: 0 10px 28px -10px color-mix(in oklab, var(--brand-brand) 75%, transparent);
+  --shadow-nav: 0 -1px 0 color-mix(in oklab, var(--brand-ink) 8%, transparent), 0 -16px 32px -20px rgb(0 0 0 / 0.9);
+
+  /* Type scale (size / line-height / tracking). */
+  --text-display: 2rem;
+  --text-display--line-height: 2.125rem;
+  --text-display--letter-spacing: -0.02em;
+  --text-stat: 2.5rem;
+  --text-stat--line-height: 2.5rem;
+  --text-stat--letter-spacing: -0.02em;
+  --text-title: 1.75rem;
+  --text-title--line-height: 1.875rem;
+  --text-title--letter-spacing: -0.015em;
+  --text-headline: 1.0625rem;
+  --text-headline--line-height: 1.375rem;
+  --text-body: 0.9375rem;
+  --text-body--line-height: 1.375rem;
+  --text-meta: 0.8125rem;
+  --text-meta--line-height: 1.125rem;
+  --text-eyebrow: 0.6875rem;
+  --text-eyebrow--line-height: 0.875rem;
+  --text-eyebrow--letter-spacing: 0.14em;
+  --text-label: 0.75rem;
+  --text-label--line-height: 1rem;
+  --text-label--letter-spacing: 0.12em;
+
+  /* Easings. */
+  --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 :root {
   color-scheme: dark;
+
+  --nav-h: 4rem; /* exact bottom-nav height, excluding the safe area */
+  --install-h: 0px; /* InstallPrompt sets 4rem while visible */
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-slow: 320ms;
+  --dur-progress: 600ms;
+
+  /* Exercise photo treatment (white-label switch: set the filter to none and the tint to 0). */
+  --media-filter: grayscale(1) contrast(1.08) brightness(0.82);
+  --media-tint-opacity: 0.18;
+
+  /* Gradients (use via bg-(image:--gradient-x) or inside component classes). */
+  --gradient-cta: linear-gradient(180deg, var(--brand-brand-strong), var(--brand-brand));
+  --gradient-progress: linear-gradient(90deg, var(--brand-brand-deep), var(--brand-brand-strong));
+  --gradient-hero:
+    radial-gradient(120% 90% at 0% 0%, color-mix(in oklab, var(--brand-brand) 24%, transparent), transparent 62%),
+    linear-gradient(180deg, var(--brand-raised), var(--brand-surface));
+  --gradient-reward: radial-gradient(
+    circle at 30% 25%,
+    color-mix(in oklab, var(--brand-reward) 32%, var(--brand-reward-deep)),
+    var(--brand-reward-deep) 70%
+  );
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
 }
 
-body {
-  @apply bg-canvas font-sans text-ink antialiased;
-}
+@layer base {
+  body {
+    @apply bg-canvas font-sans text-ink antialiased;
+  }
 
-/* Headings: Archivo, heavy and semi-condensed (the brand look). */
-h1,
-h2,
-.font-display {
-  font-family: var(--font-display);
-  font-stretch: 87.5%;
+  /* Headings: Archivo, heavy and semi-condensed (the brand look). In the base layer so the
+     .t-* type classes (more condensed) win. */
+  h1,
+  h2,
+  .font-display {
+    font-family: var(--font-display);
+    font-stretch: 87.5%;
+  }
+
+  /* One global focus ring; components with their own ring keep it. */
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--color-brand) 45%, transparent);
+  }
 }
 
 h1 {
-  @apply font-extrabold tracking-tight;
+  @apply font-extrabold;
+}
+
+/*
+ * Composable utilities. Tailwind v4 only lets @apply reference utilities, so every class
+ * another class composes is declared with @utility.
+ */
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 font-semibold transition duration-(--dur-fast) active:scale-[0.97] disabled:cursor-not-allowed motion-reduce:active:scale-100;
+}
+@utility chip {
+  @apply inline-flex h-6 items-center gap-1 rounded-full bg-tint px-2.5 text-xs font-medium text-ink-2;
+}
+
+/* Type. */
+@utility t-display {
+  @apply font-display text-display font-extrabold text-ink;
+  font-stretch: 75%;
+}
+@utility t-title {
+  @apply font-display text-title font-extrabold text-ink;
+  font-stretch: 75%;
+}
+@utility t-headline {
+  @apply text-headline font-semibold text-ink;
+}
+@utility t-body {
+  @apply text-body text-ink-2;
+}
+@utility t-meta {
+  @apply text-meta text-muted;
+}
+@utility t-eyebrow {
+  @apply text-eyebrow font-semibold text-muted uppercase;
+}
+@utility t-label {
+  @apply text-label font-bold text-muted uppercase;
+}
+/* Small meta digits, timers: Space Mono, tabular. Wrap only digits and units. */
+@utility num {
+  @apply font-mono tabular-nums;
+}
+/* Hero stats (weight, level, XP, steppers): condensed Archivo. */
+@utility num-display {
+  @apply font-display font-extrabold tabular-nums;
+  font-stretch: 75%;
+}
+
+/* Invisible 44px hit area around visually smaller controls. */
+@utility hit-44 {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+}
+/* Horizontal scrollers: fade the right edge as a scroll cue. */
+@utility fade-x {
+  mask-image: linear-gradient(to right, #000 85%, transparent);
 }
 
 @layer components {
+  /* Surfaces. */
   .card {
-    @apply rounded-2xl border border-line bg-surface p-4 shadow-lg shadow-black/30;
+    @apply rounded-card border border-hairline bg-surface p-4 shadow-card;
   }
-  .label {
-    @apply text-xs font-medium tracking-wide text-muted uppercase;
+  .card-quiet {
+    @apply rounded-card bg-surface/60 p-4;
   }
-  .input {
-    @apply w-full rounded-xl border border-line-strong bg-canvas px-3 py-2 text-base text-ink outline-none placeholder:text-dim focus:border-brand-strong focus:ring-2 focus:ring-brand/30;
+  .card-hero {
+    @apply relative isolate overflow-hidden rounded-hero border border-hairline p-5 shadow-hero;
+    background: var(--gradient-hero);
   }
+  .card-interactive {
+    @apply transition duration-(--dur-fast) hover:bg-raised active:scale-[0.99] motion-reduce:active:scale-100;
+  }
+  .list-group {
+    @apply divide-y divide-hairline overflow-hidden rounded-card border border-hairline bg-surface shadow-card;
+  }
+
+  /* Buttons. Primary = pill, everything else = rounded-control. */
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2.5 font-semibold text-on-brand transition hover:bg-brand-strong active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
+    @apply btn h-12 rounded-full px-6 text-on-brand active:brightness-90 disabled:bg-raised disabled:bg-none disabled:text-dim disabled:shadow-none;
+    background-image: var(--gradient-cta);
+    box-shadow:
+      inset 0 1px 0 color-mix(in oklab, var(--brand-on-brand) 18%, transparent),
+      var(--shadow-glow);
+  }
+  /* Destructive confirm: same shape as the primary, in danger (never brand red). */
+  .btn-danger {
+    @apply btn h-12 rounded-full bg-danger px-6 text-canvas hover:bg-danger/85 disabled:bg-raised disabled:text-dim;
   }
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-line-strong bg-raised px-4 py-2.5 font-medium text-ink transition hover:bg-line-strong active:scale-[0.98] disabled:opacity-50;
+    @apply btn h-11 rounded-control border border-hairline bg-raised px-4 text-ink shadow-[inset_0_1px_0_var(--color-highlight)] hover:bg-overlay disabled:text-dim;
   }
-  .chip {
-    @apply inline-flex items-center gap-1 rounded-full bg-raised px-2.5 py-1 text-xs font-medium text-ink-2;
+  .btn-ghost {
+    @apply btn h-11 rounded-control px-3 text-ink-2 hover:bg-tint disabled:text-dim;
   }
+  .btn-danger-quiet {
+    @apply btn h-11 rounded-control px-3 text-danger hover:bg-danger/10;
+  }
+  .btn-icon {
+    @apply btn size-11 shrink-0 rounded-full border border-hairline bg-tint text-ink-2 hover:bg-raised;
+  }
+  /* Size modifiers come after the variants so they win. */
+  .btn-lg {
+    @apply h-14 text-base;
+  }
+  .btn-sm {
+    @apply hit-44 h-9 px-3 text-meta;
+  }
+
+  /* Chips (static). */
+  .chip-brand {
+    @apply chip bg-brand/15 text-accent-soft;
+  }
+  .chip-reward {
+    @apply chip bg-reward/12 text-reward-soft;
+  }
+  .chip-success {
+    @apply chip bg-success/12 text-success;
+  }
+
+  /* Form. */
+  .input {
+    @apply h-12 w-full rounded-control border border-line-strong bg-canvas px-3.5 text-base text-ink outline-none placeholder:text-dim focus:border-brand-strong focus:ring-2 focus:ring-brand/30;
+  }
+  .input:is(textarea) {
+    @apply h-auto py-2.5;
+  }
+  .label {
+    @apply t-label;
+  }
+
+  /* Legacy section header (screens not yet on <SectionHeader>). Removed once unused. */
   .section-title {
-    @apply mb-2 flex items-center gap-2 font-display text-sm font-bold tracking-wide text-ink-2 uppercase;
+    @apply t-label mb-3 flex items-center gap-2;
   }
-  /* Numbers (weights, reps, XP, timers, stats): Space Mono, tabular. */
-  .num {
-    @apply font-mono tabular-nums;
+
+  /* Media. */
+  .media-plate {
+    @apply relative overflow-hidden bg-raised ring-1 ring-hairline ring-inset;
+  }
+  .skeleton {
+    @apply rounded-control bg-raised;
+    background-image: linear-gradient(90deg, transparent, var(--color-tint), transparent);
+    background-size: 200% 100%;
+  }
+}
+
+/* Pseudo-element layers. */
+.card-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: var(--grain);
+  opacity: 0.035;
+  mix-blend-mode: overlay;
+}
+.media-duotone > img {
+  filter: var(--media-filter);
+}
+.media-duotone::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: var(--color-brand-deep);
+  mix-blend-mode: color;
+  opacity: var(--media-tint-opacity);
+}
+
+/* Motion. Keyframes animate transform only: a throttled animation never hides content. */
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes rise-in {
+  from {
+    transform: translateY(8px);
+  }
+}
+@keyframes pop-in {
+  from {
+    transform: scale(0.75);
+  }
+}
+@keyframes shimmer {
+  from {
+    background-position: -200% 0;
+  }
+  to {
+    background-position: 200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+  .anim-grow-x {
+    transform-origin: left;
+    animation: grow-x var(--dur-progress) var(--ease-out-quart);
+  }
+  .anim-sheet {
+    animation: sheet-up var(--dur-slow) var(--ease-sheet);
+  }
+  .anim-rise {
+    animation: rise-in var(--dur-base) var(--ease-out-quart);
+  }
+  .anim-pop {
+    animation: pop-in var(--dur-base) var(--ease-out-quart);
+  }
+  .skeleton {
+    animation: shimmer 1.4s linear infinite;
   }
 }
 
@@ -108,6 +406,12 @@ h1 {
 
 .animate-toast-in {
   animation: toast-in 0.25s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-toast-in {
+    animation: none;
+  }
 }
 
 /* Exercise guide: start/end images crossfade (each pose holds ~1.2 s). */

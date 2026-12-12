@@ -295,7 +295,7 @@ export function RoutineDraftEditor({
           <div className="flex flex-col gap-2 pt-1">
             <button
               type="button"
-              className="btn-primary h-12 bg-danger text-canvas hover:bg-danger/85"
+              className="btn-danger"
               onClick={() => {
                 const dow = removing;
                 setRemoving(null);

@@ -152,7 +152,7 @@ export function WheelPicker({
               aria-hidden
               onClick={() => select(v)}
               className={`flex snap-center items-center justify-center num transition-[opacity,color] duration-150 select-none ${
-                distance === 0 ? "text-3xl font-bold text-white" : distance === 1 ? "text-2xl text-muted opacity-80" : "text-xl text-faint opacity-50"
+                distance === 0 ? "text-3xl font-bold text-ink" : distance === 1 ? "text-2xl text-muted opacity-80" : "text-xl text-faint opacity-50"
               }`}
               style={{ height: ITEM_H }}
             >

@@ -58,3 +58,37 @@ export function formatShortDate(date: string): string {
   const [y, m, d] = date.split("-");
   return `${Number(d)}/${Number(m)}/${y}`;
 }
+
+const DAY_LABEL_FORMATS = {
+  header: { weekday: "long", day: "numeric", month: "short" },
+  short: { day: "numeric", month: "short" },
+  weekday: { weekday: "short" },
+} as const satisfies Record<string, Intl.DateTimeFormatOptions>;
+
+/** Spanish month/weekday abbreviations without the trailing dot ("dic.", "sáb." → "dic", "sáb"). */
+function stripDots(text: string): string {
+  return text.replace(/\./g, "");
+}
+
+/**
+ * A `YYYY-MM-DD` day for people (Spanish, lowercase; capitalize in the UI when it starts a line):
+ * header → "sábado 12 dic", short → "12 dic", weekday → "sáb".
+ */
+export function formatDayLabel(isoDay: string, style: keyof typeof DAY_LABEL_FORMATS): string {
+  const date = new Date(`${isoDay}T00:00:00Z`);
+  const parts = new Intl.DateTimeFormat("es-ES", { timeZone: "UTC", ...DAY_LABEL_FORMATS[style] }).formatToParts(date);
+  const get = (type: Intl.DateTimeFormatPartTypes) => stripDots(parts.find((p) => p.type === type)?.value ?? "");
+  if (style === "weekday") return get("weekday");
+  const dayMonth = `${get("day")} ${get("month")}`;
+  return style === "header" ? `${get("weekday")} ${dayMonth}` : dayMonth;
+}
+
+/** Relative time for activity feeds: "ahora", "hace 5 min", "hace 2 h", "ayer", otherwise "12 dic". */
+export function formatRelative(date: Date, now: Date): string {
+  const minutes = Math.floor((now.getTime() - date.getTime()) / 60_000);
+  if (minutes < 1) return "ahora";
+  if (minutes < 60) return `hace ${minutes} min`;
+  if (toDateString(date) === toDateString(now)) return `hace ${Math.floor(minutes / 60)} h`;
+  if (toDateString(date) === addDays(toDateString(now), -1)) return "ayer";
+  return formatDayLabel(toDateString(date), "short");
+}

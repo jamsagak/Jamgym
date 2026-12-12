@@ -72,7 +72,7 @@ export function TntCard({ state, memberCode }: { state: "disabled" | "unlinked" 
           onClose={() => setConfirming(false)}
         >
           <div className="flex flex-col gap-2 pt-1">
-            <button type="button" className="btn-primary h-12 bg-danger text-canvas hover:bg-danger/85" disabled={pending} onClick={unlink}>
+            <button type="button" className="btn-danger" disabled={pending} onClick={unlink}>
               <Unlink className="size-4" /> Desvincular
             </button>
             <button type="button" className="btn-secondary h-12" onClick={() => setConfirming(false)}>

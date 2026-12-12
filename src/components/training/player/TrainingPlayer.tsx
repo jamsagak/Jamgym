@@ -367,7 +367,7 @@ function Shell({
   clock?: string;
 }) {
   return (
-    <div className="onb-shell fixed inset-0 z-50 flex flex-col text-white">
+    <div className="onb-shell fixed inset-0 z-50 flex flex-col text-ink">
       <header className="mx-auto w-full max-w-xl px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <div className="flex h-12 items-center gap-3">
           {onClose ? (
@@ -375,7 +375,7 @@ function Shell({
               type="button"
               onClick={onClose}
               aria-label="Salir del entrenamiento"
-              className="-ml-2 flex size-11 items-center justify-center rounded-full text-ink transition hover:bg-white/5 focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:outline-none"
+              className="-ml-2 flex size-11 items-center justify-center rounded-full text-ink transition hover:bg-tint focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:outline-none"
             >
               <X className="size-6" />
             </button>
@@ -420,7 +420,7 @@ function ExitSheet({
   hasProgress: boolean;
 }) {
   return (
-    <div className="fixed inset-0 z-[60] flex items-end bg-black/60" role="dialog" aria-modal="true" aria-labelledby="exit-title" onClick={onResume}>
+    <div className="fixed inset-0 z-[60] flex items-end bg-scrim" role="dialog" aria-modal="true" aria-labelledby="exit-title" onClick={onResume}>
       <div
         className="mx-auto flex w-full max-w-xl flex-col gap-3 rounded-t-3xl border-t border-line bg-surface px-5 pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
         onClick={(e) => e.stopPropagation()}

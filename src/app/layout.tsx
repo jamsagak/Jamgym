@@ -32,7 +32,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="es" className={`${archivo.variable} ${spaceMono.variable}`} style={brandCssVariables() as React.CSSProperties}>
       <body>
         <ToastProvider>
-          <div className="mx-auto min-h-dvh max-w-xl px-4 pt-4 pb-28">{children}</div>
+          {/* Bottom padding clears the tab bar, the install bar (while shown) and the coach button. */}
+          <div className="mx-auto min-h-dvh max-w-xl px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[calc(var(--nav-h)+var(--install-h)+env(safe-area-inset-bottom)+5.5rem)]">
+            {children}
+          </div>
           <BottomNav />
           {/* The coach button resolves the user; streaming keeps it from delaying the page. */}
           <Suspense fallback={null}>

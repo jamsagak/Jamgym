@@ -209,7 +209,7 @@ function DayCard({ day, today }: { day: WeekPlanDay; today: string }) {
           <Link
             href={`/rutina/editar?dia=${day.dayOfWeek}`}
             aria-label={`Editar ${day.dayName}`}
-            className="-mr-2 flex h-9 items-center gap-1 rounded-full px-2.5 text-xs font-semibold text-ink-2 hover:bg-raised hover:text-white"
+            className="-mr-2 flex h-9 items-center gap-1 rounded-full px-2.5 text-xs font-semibold text-ink-2 hover:bg-raised hover:text-ink"
           >
             <Pencil className="size-3.5" /> Editar
           </Link>

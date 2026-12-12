@@ -25,8 +25,8 @@ function QrCode({ text }: { text: string }) {
     return { size: n + 4, path: d };
   }, [text]);
   return (
-    <svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Código QR de tu enlace" className="size-52 rounded-xl bg-white" shapeRendering="crispEdges">
-      <path d={path} fill="#09090b" />
+    <svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Código QR de tu enlace" className="size-52 rounded-xl bg-qr-plate" shapeRendering="crispEdges">
+      <path d={path} className="fill-canvas" />
     </svg>
   );
 }

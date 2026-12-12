@@ -188,7 +188,7 @@ export function FriendActions({
               <button
                 type="button"
                 disabled={pending}
-                className="btn-primary flex-1 bg-danger text-canvas hover:bg-danger/85"
+                className="btn-danger flex-1"
                 onClick={() =>
                   act(
                     () => (confirm === "remove" ? removeFriendAction(username) : blockUserAction(username)),

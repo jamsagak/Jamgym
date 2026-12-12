@@ -66,7 +66,7 @@ export function PlanSummary({ guidelines: g, profile }: { guidelines: TrainingGu
       {g.body.bmi !== null && g.body.bmiGauge && (
         <Card title="Índice de masa corporal">
           <div className="flex items-baseline justify-between">
-            <span className="text-3xl font-bold text-white num">{dec(g.body.bmi)}</span>
+            <span className="text-3xl font-bold text-ink num">{dec(g.body.bmi)}</span>
             <span className="text-sm font-semibold text-ink">{g.body.bmiLabel}</span>
           </div>
           <div className="relative mt-3" role="img" aria-label={`IMC ${dec(g.body.bmi)}: ${g.body.bmiGauge.label}`}>
@@ -77,7 +77,7 @@ export function PlanSummary({ guidelines: g, profile }: { guidelines: TrainingGu
             </div>
             <span
               aria-hidden
-              className="absolute -top-1 h-4.5 w-1.5 -translate-x-1/2 rounded-full border-2 border-canvas bg-white"
+              className="absolute -top-1 h-4.5 w-1.5 -translate-x-1/2 rounded-full border-2 border-canvas bg-ink"
               style={{ left: `${g.body.bmiGauge.positionPct}%` }}
             />
           </div>
@@ -86,7 +86,7 @@ export function PlanSummary({ guidelines: g, profile }: { guidelines: TrainingGu
               <span
                 key={b.band}
                 style={{ width: `${((b.to - b.from) / BMI_SCALE) * 100}%` }}
-                className={b.band === g.body.bmiGauge!.band ? "font-semibold text-white" : ""}
+                className={b.band === g.body.bmiGauge!.band ? "font-semibold text-ink" : ""}
               >
                 {b.label}
               </span>
@@ -116,7 +116,7 @@ export function PlanSummary({ guidelines: g, profile }: { guidelines: TrainingGu
 
       {n && (
         <Card title="Nutrición orientativa" icon={<Flame className="size-4 text-orange-400" />}>
-          <p className="text-3xl font-bold text-white num">
+          <p className="text-3xl font-bold text-ink num">
             {n.calories.target} <span className="text-base font-medium text-muted">kcal al día</span>
           </p>
           <p className="text-sm text-muted">
@@ -124,12 +124,12 @@ export function PlanSummary({ guidelines: g, profile }: { guidelines: TrainingGu
           </p>
           <div className="mt-3 grid grid-cols-3 gap-2">
             <Macro label="Proteína" grams={n.macros.proteinG} pct={n.macros.pct.protein} color="bg-brand" />
-            <Macro label="Grasas" grams={n.macros.fatG} pct={n.macros.pct.fat} color="bg-amber-400" />
-            <Macro label="Carbohidratos" grams={n.macros.carbsG} pct={n.macros.pct.carbs} color="bg-sky-400" />
+            <Macro label="Grasas" grams={n.macros.fatG} pct={n.macros.pct.fat} color="bg-reward" />
+            <Macro label="Carbohidratos" grams={n.macros.carbsG} pct={n.macros.pct.carbs} color="bg-info" />
           </div>
           <p className="mt-2 text-xs text-muted">{n.proteinG.explanation}</p>
           <p className="mt-3 flex items-center gap-2 text-sm text-ink">
-            <Droplets className="size-4 text-sky-400" aria-hidden />
+            <Droplets className="size-4 text-info" aria-hidden />
             Agua: ~{dec(n.waterL)} L al día ({n.waterGlasses} vasos de 250 ml)
           </p>
         </Card>
@@ -141,7 +141,7 @@ export function PlanSummary({ guidelines: g, profile }: { guidelines: TrainingGu
           <Stat value={`${profile.sessionMinutes}`} label="min por sesión" icon={<Clock className="size-3.5" aria-hidden />} />
           <Stat value={`${minutes(g.rest.min)}–${minutes(g.rest.max)}`} label="min de descanso" icon={<Timer className="size-3.5" aria-hidden />} />
         </div>
-        <p className="mt-3 text-sm font-semibold text-white">{g.split.label}</p>
+        <p className="mt-3 text-sm font-semibold text-ink">{g.split.label}</p>
         <p className="text-sm text-muted">{g.split.explanation}</p>
         <p className="mt-2 text-sm text-ink-2">
           {range(g.split.exercisesPerSession)} ejercicios por sesión · {g.split.setsPerExercise} series · {range(g.split.weeklySetsPerMuscle)} series
@@ -159,7 +159,7 @@ export function PlanSummary({ guidelines: g, profile }: { guidelines: TrainingGu
             <li key={w.weekInCycle} className="flex flex-col items-center gap-1 rounded-xl bg-surface px-1 py-2.5">
               <span className={`h-1.5 w-8 rounded-full ${PHASE_STYLES[w.phase].bar}`} aria-hidden />
               <span className="text-[11px] text-muted">Semana {w.weekInCycle}</span>
-              <span className="text-sm font-semibold text-white">{w.label}</span>
+              <span className="text-sm font-semibold text-ink">{w.label}</span>
               <span className="text-[11px] text-muted">RPE {formatRange(w.rpeRange)}</span>
             </li>
           ))}
@@ -170,7 +170,7 @@ export function PlanSummary({ guidelines: g, profile }: { guidelines: TrainingGu
         </p>
       </Card>
 
-      <Card title="Cardio" icon={<HeartPulse className="size-4 text-rose-400" />}>
+      <Card title="Cardio" icon={<HeartPulse className="size-4 text-heart" />}>
         <p className="text-sm text-ink">
           {g.cardio.modality}: {range(g.cardio.sessionsPerWeek)} veces por semana, {range(g.cardio.minutesPerSession, " min")}.
         </p>
@@ -331,7 +331,7 @@ function GoalsItem({ goals, primary }: { goals: Goal[]; primary: Goal }) {
                 {GOAL_LABELS[goal]} <span className="font-normal text-accent/80">· principal</span>
               </li>
             ) : (
-              <li key={goal} className="rounded-full border border-line px-2.5 py-1 text-xs font-semibold text-white">
+              <li key={goal} className="rounded-full border border-line px-2.5 py-1 text-xs font-semibold text-ink">
                 {GOAL_LABELS[goal]}
               </li>
             ),
@@ -346,7 +346,7 @@ function Item({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <dt className="text-xs text-muted">{label}</dt>
-      <dd className="font-semibold text-white">{value}</dd>
+      <dd className="font-semibold text-ink">{value}</dd>
     </div>
   );
 }
@@ -367,7 +367,7 @@ function Macro({ label, grams, pct, color }: { label: string; grams: number; pct
   return (
     <div className="rounded-xl bg-surface p-2.5">
       <p className="text-[11px] text-muted">{label}</p>
-      <p className="text-xl font-bold text-white num">
+      <p className="text-xl font-bold text-ink num">
         {grams}
         <span className="text-xs font-medium text-muted"> g</span>
       </p>

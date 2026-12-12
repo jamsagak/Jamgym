@@ -71,7 +71,7 @@ describe("brand", () => {
 
   it("keeps text colors at WCAG AA (4.5:1) on every dark surface", () => {
     const { canvas, surface, raised } = brand.colors;
-    for (const fg of ["ink", "ink2", "muted", "faint", "accent", "accentSoft", "success", "warning", "warningSoft", "danger", "info", "infoSoft", "phaseBase", "phasePeak", "phaseDeload"] as const) {
+    for (const fg of ["ink", "ink2", "muted", "faint", "accent", "accentSoft", "success", "warning", "warningSoft", "danger", "info", "infoSoft", "phaseBase", "phasePeak", "phaseDeload", "reward", "rewardSoft", "heart"] as const) {
       for (const bg of [canvas, surface, raised]) {
         expect(contrast(brand.colors[fg], bg), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
       }

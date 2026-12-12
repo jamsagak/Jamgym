@@ -99,7 +99,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <div className="mb-1 flex items-center gap-2">
           {routine && (
             <p
-              className={`chip ${streak > 0 ? "bg-amber-400/15 text-amber-200" : "text-muted"}`}
+              className={`chip ${streak > 0 ? "bg-reward/12 text-reward-soft" : "text-muted"}`}
               title="Días de entrenamiento seguidos según tu rutina"
             >
               <Flame className="size-3.5" /> Racha: {streak}
@@ -267,7 +267,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <section>
         <div className="flex items-center justify-between">
           <h2 className="section-title">
-            <Trophy className="size-4 text-amber-300" /> Últimos logros
+            <Trophy className="size-4 text-reward" /> Últimos logros
           </h2>
           <Link href="/logros" className="flex items-center text-xs text-muted hover:text-ink">
             Ver todos <ChevronRight className="size-3" />

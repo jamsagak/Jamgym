@@ -84,7 +84,7 @@ function PlanSheet({ current, weeks, onClose }: { current: MesocyclePhase; weeks
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-end bg-black/60" role="dialog" aria-modal="true" aria-labelledby="plan-title" onClick={onClose}>
+    <div className="fixed inset-0 z-[60] flex items-end bg-scrim" role="dialog" aria-modal="true" aria-labelledby="plan-title" onClick={onClose}>
       <div
         className="mx-auto flex max-h-[90dvh] w-full max-w-xl flex-col gap-3 overflow-y-auto rounded-t-3xl border-t border-line bg-canvas px-5 pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
         onClick={(e) => e.stopPropagation()}

@@ -30,7 +30,7 @@ export function Stepper({
   const id = useId();
   const set = (n: number) => onChange(clean(Math.min(max, Math.max(min, n))));
   const btn =
-    "flex size-14 shrink-0 items-center justify-center rounded-2xl bg-raised text-white transition active:scale-95 disabled:opacity-30 focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:outline-none";
+    "flex size-14 shrink-0 items-center justify-center rounded-2xl bg-raised text-ink transition active:scale-95 disabled:opacity-30 focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:outline-none";
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -57,7 +57,7 @@ export function Stepper({
             onKeyDown={(e) => {
               if (e.key === "Enter") e.currentTarget.blur();
             }}
-            className="h-14 min-w-0 flex-1 rounded-xl bg-canvas text-center text-3xl font-bold text-white num outline-none focus:ring-2 focus:ring-brand-strong"
+            className="h-14 min-w-0 flex-1 rounded-xl bg-canvas text-center text-3xl font-bold text-ink num outline-none focus:ring-2 focus:ring-brand-strong"
           />
         ) : (
           <button
@@ -65,7 +65,7 @@ export function Stepper({
             type="button"
             onClick={() => setEditing(true)}
             aria-label={`${label}: ${value}${unit ? ` ${unit}` : ""}. Toca para escribir`}
-            className="flex h-14 min-w-0 flex-1 items-baseline justify-center gap-1 rounded-xl text-white focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:outline-none"
+            className="flex h-14 min-w-0 flex-1 items-baseline justify-center gap-1 rounded-xl text-ink focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:outline-none"
           >
             <span className="text-4xl font-bold num">{value}</span>
             {unit && <span className="text-base font-medium text-muted">{unit}</span>}
@@ -173,7 +173,7 @@ export function CompactGuide({ name, images, instructions }: { name: string; ima
       {images.length > 0 && (
         <div className={`mx-auto w-full max-w-48 ${images.length === 2 ? "guide-frames" : "relative aspect-[3/2]"}`}>
           {images.map((path, i) => (
-            <figure key={path} className="guide-frame overflow-hidden rounded-xl bg-white">
+            <figure key={path} className="guide-frame media-plate overflow-hidden rounded-xl">
               <Image
                 src={guideImageUrl(path)}
                 alt={`${name}: ${i === 0 ? "posición inicial" : "posición final"}`}

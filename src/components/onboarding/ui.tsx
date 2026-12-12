@@ -31,7 +31,7 @@ export function OptionCard({
       <input type={type} name={name} checked={checked} onChange={onChange} disabled={disabled} className="sr-only" />
       {icon && <span className="shrink-0">{icon}</span>}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-base font-semibold text-white">{title}</span>
+        <span className="text-base font-semibold text-ink">{title}</span>
         {description && <span className="text-sm leading-snug text-muted">{description}</span>}
       </span>
       <span

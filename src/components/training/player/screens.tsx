@@ -143,7 +143,7 @@ export function PreviewScreen({
                 onClick={() => setMenuFor(item)}
                 disabled={today.busy}
                 aria-label={`Opciones de ${item.name}`}
-                className="-mr-1 flex size-11 shrink-0 items-center justify-center rounded-full text-muted transition hover:bg-white/5 hover:text-white focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:outline-none disabled:opacity-40"
+                className="-mr-1 flex size-11 shrink-0 items-center justify-center rounded-full text-muted transition hover:bg-tint hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:outline-none disabled:opacity-40"
               >
                 <MoreHorizontal className="size-5" />
               </button>
@@ -254,7 +254,7 @@ function CheckRow({
       <label className="group flex min-h-16 cursor-pointer items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3 transition-colors has-[:checked]:border-success/60 has-[:checked]:bg-success/10 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent/70">
         <input type="checkbox" checked={checked} onChange={() => onToggle(id)} className="sr-only" />
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className={`font-semibold ${checked ? "text-ink-2 line-through decoration-success/60" : "text-white"}`}>{title}</span>
+          <span className={`font-semibold ${checked ? "text-ink-2 line-through decoration-success/60" : "text-ink"}`}>{title}</span>
           <span className="text-sm text-muted">{detail}</span>
         </span>
         <span
@@ -663,8 +663,8 @@ export function FinishScreen({
         </div>
 
         {streak > 0 && (
-          <p className="flex items-center gap-3 rounded-2xl border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-amber-100">
-            <Flame className="size-6 shrink-0 text-amber-300" />
+          <p className="flex items-center gap-3 rounded-2xl border border-reward/30 bg-reward/12 px-4 py-3 text-reward-soft">
+            <Flame className="size-6 shrink-0 text-reward" />
             <span>
               Racha de <span className="font-bold">{streak}</span> {streak === 1 ? "entrenamiento" : "entrenamientos"} seguidos
             </span>
@@ -684,7 +684,7 @@ export function FinishScreen({
             <ul className="flex flex-col gap-2">
               {[...records, ...others].map((a) => (
                 <li key={a.code} className="flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3">
-                  {a.record ? <Trophy className="size-5 shrink-0 text-amber-300" /> : <Medal className="size-5 shrink-0 text-accent" />}
+                  {a.record ? <Trophy className="size-5 shrink-0 text-reward" /> : <Medal className="size-5 shrink-0 text-accent" />}
                   <span className="flex-1 text-sm font-medium">{a.title}</span>
                   <span className="text-xs font-semibold text-accent">+{a.xp} XP</span>
                 </li>
@@ -712,7 +712,7 @@ export function FinishScreen({
               maxLength={1000}
               rows={3}
               placeholder="Con energía, la última serie costó, me molestó el hombro…"
-              className="rounded-2xl border border-line bg-surface px-4 py-3 text-base text-white outline-none placeholder:text-faint focus:border-brand-strong"
+              className="rounded-2xl border border-line bg-surface px-4 py-3 text-base text-ink outline-none placeholder:text-faint focus:border-brand-strong"
             />
           </label>
         )}

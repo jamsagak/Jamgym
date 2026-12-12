@@ -437,7 +437,7 @@ export function OnboardingWizard({
     : COPY[id];
 
   return (
-    <div className="onb-shell fixed inset-0 z-50 flex flex-col text-white">
+    <div className="onb-shell fixed inset-0 z-50 flex flex-col text-ink">
       <header className="mx-auto w-full max-w-xl px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <div className="flex h-12 items-center gap-3">
           {!creating && step > 0 ? (
@@ -445,7 +445,7 @@ export function OnboardingWizard({
               type="button"
               onClick={() => go(step - 1)}
               aria-label="Atrás"
-              className="-ml-2 flex size-11 items-center justify-center rounded-full text-ink transition hover:bg-white/5 focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:outline-none"
+              className="-ml-2 flex size-11 items-center justify-center rounded-full text-ink transition hover:bg-tint focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:outline-none"
             >
               <ArrowLeft className="size-6" />
             </button>
@@ -453,7 +453,7 @@ export function OnboardingWizard({
             <Link
               href="/perfil"
               aria-label="Salir del cuestionario"
-              className="-ml-2 flex size-11 items-center justify-center rounded-full text-ink transition hover:bg-white/5 focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:outline-none"
+              className="-ml-2 flex size-11 items-center justify-center rounded-full text-ink transition hover:bg-tint focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:outline-none"
             >
               <X className="size-6" />
             </Link>
@@ -747,7 +747,7 @@ function StepBody({
               placeholder="Déjalo vacío si no lo sabes"
               aria-invalid={bodyFat === "invalid"}
               aria-describedby="body-fat-hint"
-              className="h-12 rounded-2xl border border-line bg-surface px-4 text-base text-white outline-none placeholder:text-faint focus:border-brand-strong focus:ring-2 focus:ring-brand-strong/20"
+              className="h-12 rounded-2xl border border-line bg-surface px-4 text-base text-ink outline-none placeholder:text-faint focus:border-brand-strong focus:ring-2 focus:ring-brand-strong/20"
             />
             <span id="body-fat-hint" className={`text-xs ${bodyFat === "invalid" ? "text-danger" : "text-muted"}`}>
               {bodyFat === "invalid"
@@ -871,7 +871,7 @@ function StepBody({
             rows={5}
             maxLength={1000}
             placeholder="Ej.: me molesta la rodilla derecha al hacer sentadilla profunda"
-            className="rounded-2xl border border-line bg-surface p-4 text-base text-white outline-none placeholder:text-faint focus:border-brand-strong focus:ring-2 focus:ring-brand-strong/20"
+            className="rounded-2xl border border-line bg-surface p-4 text-base text-ink outline-none placeholder:text-faint focus:border-brand-strong focus:ring-2 focus:ring-brand-strong/20"
           />
           <span className="text-xs text-muted">Si no tienes ninguna, deja el campo vacío y continúa.</span>
         </label>
@@ -906,7 +906,7 @@ function FocusCard({ area, checked, onChange }: { area: FocusArea; checked: bool
     <label className="group flex cursor-pointer flex-col items-center gap-2 rounded-2xl border border-line bg-surface px-3 py-4 text-center transition-colors has-[:checked]:border-brand-strong has-[:checked]:bg-brand/10 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent/70 hover:border-line-strong">
       <input type="checkbox" name="focus" checked={checked} onChange={onChange} className="sr-only" />
       <BodyIcon area={area} />
-      <span className="text-sm font-semibold text-white">{FOCUS_AREA_LABELS[area]}</span>
+      <span className="text-sm font-semibold text-ink">{FOCUS_AREA_LABELS[area]}</span>
     </label>
   );
 }

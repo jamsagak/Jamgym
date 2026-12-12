@@ -74,13 +74,13 @@ export default async function FriendAchievementsPage({
           <ul className="card flex flex-col divide-y divide-line p-0">
             {month.items.map((a) => (
               <li key={a.id} className="flex items-start gap-3 px-4 py-3">
-                <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl border border-amber-400/30 bg-amber-400/10">
-                  <AchievementIcon code={a.code} className="size-5 text-amber-300" />
+                <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl border border-reward/30 bg-reward/12">
+                  <AchievementIcon code={a.code} className="size-5 text-reward" />
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-2">
                     <p className="font-medium">{a.title}</p>
-                    <span className="shrink-0 text-xs font-semibold text-amber-200">+{a.xp} XP</span>
+                    <span className="shrink-0 text-xs font-semibold text-reward-soft">+{a.xp} XP</span>
                   </div>
                   <p className="mt-1 text-xs text-faint">
                     <time dateTime={a.unlockedAt.toISOString()}>{a.dateLabel}</time>

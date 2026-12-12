@@ -38,9 +38,10 @@ function useWakeLock() {
 }
 
 const TONE: Record<string, string> = {
-  success: "bg-green-100 text-green-900",
-  warning: "bg-amber-100 text-amber-900",
-  danger: "bg-rose-100 text-rose-900",
+  // The screen sits on the white QR plate: tinted status fills with dark (canvas) text.
+  success: "bg-success/20 text-canvas",
+  warning: "bg-warning/25 text-canvas",
+  danger: "bg-danger/20 text-canvas",
   neutral: "bg-neutral-100 text-neutral-800",
 };
 
@@ -95,7 +96,7 @@ export function AccessQr({ pass, userId }: { pass: AccessPass; userId: string })
   const status = pass.state === "ok" ? pass.status : pass.state === "unavailable" ? pass.lastKnownStatus : null;
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col items-center overflow-y-auto bg-white px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-8 text-black">
+    <div className="fixed inset-0 z-50 flex flex-col items-center overflow-y-auto bg-qr-plate px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-8 text-canvas">
       <div className="flex w-full max-w-sm items-center justify-between">
         <p className="text-sm font-semibold tracking-wide text-neutral-600 uppercase">Acceso</p>
         <Link href="/" aria-label="Cerrar" className="flex size-11 items-center justify-center rounded-full text-neutral-700 hover:bg-neutral-100">
@@ -153,7 +154,7 @@ export function AccessQr({ pass, userId }: { pass: AccessPass; userId: string })
                   : "TNT no responde y este teléfono no tiene un QR guardado. Inténtalo en unos minutos o acércate a recepción."}
           </p>
           {pass.state === "unlinked" && (
-            <Link href="/vincular" className="rounded-xl bg-black px-5 py-3 font-semibold text-white">
+            <Link href="/vincular" className="rounded-xl bg-canvas px-5 py-3 font-semibold text-ink">
               Vincular membresía
             </Link>
           )}

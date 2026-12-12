@@ -71,7 +71,7 @@ export default async function TrainTogetherPage() {
 
           <section id="ranking" className="flex scroll-mt-4 flex-col gap-2">
             <h2 className="section-title mb-0">
-              <Trophy className="size-4 text-amber-300" /> Ranking semanal
+              <Trophy className="size-4 text-reward" /> Ranking semanal
             </h2>
             <p className="text-xs text-muted">Cuenta sesiones hechas frente a las planeadas en tu rutina. No importa cuánto peso levantes.</p>
             <MyWeekProgress progress={myWeek} />

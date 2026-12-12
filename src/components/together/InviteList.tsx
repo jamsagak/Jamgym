@@ -101,7 +101,7 @@ export function InviteList({ kind, invites, today }: { kind: InviteListKind; inv
               <button
                 type="button"
                 disabled={pending}
-                className="btn-primary flex-1 bg-danger text-canvas hover:bg-danger/85"
+                className="btn-danger flex-1"
                 onClick={() => act(() => cancelTrainingInviteAction(confirm.id), "Entreno cancelado", () => setConfirm(null))}
               >
                 Cancelar entreno
@@ -129,7 +129,7 @@ function SentStatus({ invite }: { invite: InviteView }) {
 function RecentBadge({ invite }: { invite: InviteView }) {
   if (invite.bonus === "awarded") {
     return (
-      <span className="chip shrink-0 bg-amber-400/15 text-amber-200">
+      <span className="chip shrink-0 bg-reward/12 text-reward-soft">
         <Users className="size-3" /> ¡Entrenaron juntos! +{DUO_XP} XP
       </span>
     );

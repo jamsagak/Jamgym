@@ -1,26 +1,50 @@
-/** Round profile photo (Google) or the first letter of the name. */
+/** Letter-avatar tones, picked deterministically from the username. */
+const TONES = [
+  "bg-brand/25 text-accent-soft",
+  "bg-reward/15 text-reward-soft",
+  "bg-success/15 text-success",
+  "bg-phase-deload/20 text-phase-deload",
+  "bg-phase-peak/15 text-phase-peak",
+  "bg-tint text-ink-2",
+] as const;
+
+function toneFor(username: string): string {
+  let sum = 0;
+  for (let i = 0; i < username.length; i++) sum += username.charCodeAt(i);
+  return TONES[sum % TONES.length]!;
+}
+
+const RINGS = {
+  success: "ring-2 ring-success ring-offset-2 ring-offset-canvas",
+  brand: "ring-2 ring-brand-strong ring-offset-2 ring-offset-canvas",
+} as const;
+
+/** Round profile photo (Google) or the first letter of the name. `ring` marks "trained today" / level. */
 export function Avatar({
   name,
   username,
   image,
   size = "md",
+  ring,
 }: {
   name: string | null;
   username: string;
   image: string | null;
   size?: "sm" | "md" | "lg";
+  ring?: keyof typeof RINGS;
 }) {
   const box = size === "lg" ? "size-20 text-3xl" : size === "sm" ? "size-8 text-sm" : "size-11 text-lg";
+  const outline = ring ? RINGS[ring] : "ring-1 ring-hairline";
   const label = (name || username || "?").trim();
   if (image) {
     // Google profile photos are external and tiny: a plain <img> avoids image-optimizer config.
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={image} alt="" referrerPolicy="no-referrer" className={`${box} shrink-0 rounded-full object-cover`} />;
+    return <img src={image} alt="" referrerPolicy="no-referrer" className={`${box} ${outline} shrink-0 rounded-full object-cover`} />;
   }
   return (
     <span
       aria-hidden="true"
-      className={`${box} flex shrink-0 items-center justify-center rounded-full bg-raised font-semibold text-ink-2`}
+      className={`${box} ${outline} ${toneFor(username)} flex shrink-0 items-center justify-center rounded-full font-display font-extrabold`}
     >
       {label.slice(0, 1).toUpperCase()}
     </span>

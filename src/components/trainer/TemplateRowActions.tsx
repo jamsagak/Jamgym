@@ -51,7 +51,7 @@ export function TemplateRowActions({ id, name, mine }: { id: string; name: strin
       {confirming && (
         <BottomSheet title={`¿Eliminar «${name}»?`} subtitle="Las rutinas que ya enviaste con ella no cambian." onClose={() => setConfirming(false)}>
           <div className="flex flex-col gap-2 pt-1">
-            <button type="button" className="btn-primary h-12 bg-danger text-canvas hover:bg-danger/85" disabled={pending} onClick={remove}>
+            <button type="button" className="btn-danger" disabled={pending} onClick={remove}>
               <Trash2 className="size-4" /> Eliminar plantilla
             </button>
             <button type="button" className="btn-secondary h-12" onClick={() => setConfirming(false)}>

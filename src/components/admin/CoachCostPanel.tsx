@@ -30,7 +30,7 @@ export function CoachCostPanel({ report, models }: { report: CoachCostReport; mo
   return (
     <section>
       <h2 className="section-title">
-        <CircleDollarSign className="size-4 text-emerald-300" /> Coste del coach
+        <CircleDollarSign className="size-4 text-success" /> Coste del coach
       </h2>
       <div className="card flex flex-col gap-4">
         <p className="text-sm text-muted">
@@ -52,12 +52,12 @@ export function CoachCostPanel({ report, models }: { report: CoachCostReport; mo
             <div className="flex flex-col gap-1.5">
               <p className="text-sm font-medium">Modelo que respondió</p>
               <div className="flex h-2 overflow-hidden rounded-full bg-raised" aria-hidden>
-                <div className="bg-sky-400" style={{ width: `${report.fastPct}%` }} />
-                <div className="bg-amber-400" style={{ width: `${report.smartPct}%` }} />
+                <div className="bg-info" style={{ width: `${report.fastPct}%` }} />
+                <div className="bg-reward" style={{ width: `${report.smartPct}%` }} />
               </div>
               <p className="text-xs text-muted">
-                <span className="text-sky-300">Rápido ({models.fast}): {report.fastPct} %</span> ·{" "}
-                <span className="text-amber-300">Avanzado ({models.smart}): {report.smartPct} %</span>
+                <span className="text-info">Rápido ({models.fast}): {report.fastPct} %</span> ·{" "}
+                <span className="text-reward">Avanzado ({models.smart}): {report.smartPct} %</span>
                 {report.escalations > 0 &&
                   ` · ${report.escalations} ${report.escalations === 1 ? "mensaje reintentado" : "mensajes reintentados"} con el avanzado`}
               </p>
