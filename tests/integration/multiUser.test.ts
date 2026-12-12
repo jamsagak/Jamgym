@@ -197,6 +197,17 @@ describe.skipIf(!TEST_URL)("multi-user isolation (services + coach tools, real d
     expect((await athlete.getAthleteSummary(a)).totalWorkouts).toBe(1);
   });
 
+  it("the achievement log and totals only include the user's own achievements", async () => {
+    const own = await gamification.listAchievements(a);
+    const log = await gamification.getAchievementLog(a);
+    expect(log.total).toBe(own.length);
+    expect(log.totalXp).toBe(own.reduce((sum, x) => sum + x.xp, 0));
+    expect(log.months.flatMap((m) => m.items.map((i) => i.id)).sort()).toEqual(own.map((x) => x.id).sort());
+    expect(await gamification.getAchievementTotals(a)).toEqual({ count: log.total, xp: log.totalXp });
+    expect((await gamification.getAchievementLog(b)).total).toBe(0);
+    expect(await gamification.getAchievementTotals(b)).toEqual({ count: 0, xp: 0 });
+  });
+
   it("coach tools are bound to the turn's user", async () => {
     const tools = createCoachTools({ userId: b, isAdmin: false, unlocked: [], mutations: [] });
     const run = async (name: string, input: unknown) => {

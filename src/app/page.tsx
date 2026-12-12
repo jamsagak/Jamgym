@@ -182,7 +182,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <h2 className="section-title">
             <Trophy className="size-4 text-amber-300" /> Últimos logros
           </h2>
-          <Link href="/perfil" className="flex items-center text-xs text-zinc-400 hover:text-zinc-200">
+          <Link href="/logros" className="flex items-center text-xs text-zinc-400 hover:text-zinc-200">
             Ver todos <ChevronRight className="size-3" />
           </Link>
         </div>

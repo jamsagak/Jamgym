@@ -4,9 +4,14 @@ function iconFor(code: string) {
   if (code.startsWith("pr_")) return Trophy;
   if (code.startsWith("skill_level")) return TrendingUp;
   if (code.startsWith("mission")) return Target;
-  if (code.startsWith("week_")) return Flame;
+  if (code.startsWith("week_") || code.startsWith("streak")) return Flame;
   if (code.startsWith("workouts")) return Medal;
   return Award;
+}
+
+export function AchievementIcon({ code, className }: { code: string; className?: string }) {
+  const Icon = iconFor(code);
+  return <Icon className={className} aria-hidden="true" />;
 }
 
 export function AchievementBadge({

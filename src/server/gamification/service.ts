@@ -1,13 +1,14 @@
 import { and, between, count, desc, eq, like, or, sum } from "drizzle-orm";
 import { getDb, type DbExecutor } from "@/db/client";
 import { achievements, workouts, type AchievementRow } from "@/db/schema";
+import { buildAchievementLog, type AchievementCategory, type AchievementLog } from "@/domain/achievementLog";
 import type { AchievementCandidate } from "@/domain/achievements";
 import { addDays, isoWeekKey, isoWeekRange, isoDayOfWeek } from "@/domain/dates";
 import { computeWeeklyMissions, type Mission } from "@/domain/missions";
 import { trainingStreak } from "@/domain/streak";
 import { MUSCLE_GROUP_LABELS, MUSCLE_GROUPS, type MuscleGroup } from "@/domain/types";
 import { accumulateSkillXp, levelProgress, totalXp, type LevelProgress, type SkillXp } from "@/domain/xp";
-import { today } from "../clock";
+import { appTimeZone, today } from "../clock";
 import { getActiveRoutineRow } from "../routines/repository";
 import { getProfileRow } from "../athlete/repository";
 import { getStepsForMissions } from "../body/repository";
@@ -57,6 +58,40 @@ export async function listAchievements(userId: string, limit?: number, db: DbExe
     .where(eq(achievements.userId, userId))
     .orderBy(desc(achievements.unlockedAt), desc(achievements.code));
   return limit ? query.limit(limit) : query;
+}
+
+/** Number of achievements and the bonus XP they gave. */
+export async function getAchievementTotals(userId: string, db: DbExecutor = getDb()): Promise<{ count: number; xp: number }> {
+  const [row] = await db
+    .select({ count: count(), xp: sum(achievements.xp).mapWith(Number) })
+    .from(achievements)
+    .where(eq(achievements.userId, userId));
+  return { count: row?.count ?? 0, xp: row?.xp ?? 0 };
+}
+
+/** The "Logros" page: every achievement of the athlete, grouped by month, optionally filtered. */
+export async function getAchievementLog(
+  userId: string,
+  options: { category?: AchievementCategory | null; limit?: number } = {},
+  db: DbExecutor = getDb(),
+): Promise<AchievementLog> {
+  const rows = await db
+    .select({
+      id: achievements.id,
+      code: achievements.code,
+      title: achievements.title,
+      description: achievements.description,
+      xp: achievements.xp,
+      unlockedAt: achievements.unlockedAt,
+      workoutSource: workouts.source,
+    })
+    .from(achievements)
+    .leftJoin(workouts, eq(workouts.id, achievements.workoutId))
+    .where(eq(achievements.userId, userId));
+  return buildAchievementLog(
+    rows.map(({ workoutSource, ...a }) => ({ ...a, fromWatch: workoutSource === "google_health" })),
+    { ...options, timeZone: appTimeZone() },
+  );
 }
 
 export async function listRecentRecords(userId: string, limit: number, db: DbExecutor = getDb()): Promise<AchievementRow[]> {

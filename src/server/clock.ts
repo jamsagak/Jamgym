@@ -9,3 +9,8 @@ export function today(now: Date = new Date()): string {
   if (!timeZone) return toDateString(now);
   return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 }
+
+/** Time zone for calendar labels (APP_TIMEZONE); undefined = server local time. */
+export function appTimeZone(): string | undefined {
+  return process.env.APP_TIMEZONE || undefined;
+}

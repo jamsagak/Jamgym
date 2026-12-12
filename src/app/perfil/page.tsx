@@ -3,19 +3,21 @@ import Link from "next/link";
 import { coachModelConfig } from "@/ai/models";
 import { CoachCostPanel } from "@/components/admin/CoachCostPanel";
 import { InvitesPanel } from "@/components/admin/InvitesPanel";
-import { AchievementBadge } from "@/components/game/AchievementBadge";
+import { AchievementIcon } from "@/components/game/AchievementBadge";
 import { PlayerCard } from "@/components/game/PlayerCard";
 import { GoogleHealthCard } from "@/components/health/GoogleHealthCard";
 import { ProgressBar } from "@/components/game/ProgressBar";
 import { AccountCard } from "@/components/profile/AccountCard";
 import { ProfileForm } from "@/components/profile/ProfileForm";
 import { InstallAppButton } from "@/components/pwa/InstallAppButton";
+import { formatAchievementDate } from "@/domain/achievementLog";
 import { goalsOf } from "@/domain/goals";
 import type { EquipmentItem, FocusArea, Motivation } from "@/domain/types";
 import { coachDailyLimit, isAuthEnabled, isDevLoginEnabled } from "@/lib/auth";
 import { getProfile } from "@/server/athlete/service";
 import { getCoachCostReport } from "@/server/coach/usageEvents";
-import { getPlayerLevel, getSkills, listAchievements } from "@/server/gamification/service";
+import { appTimeZone } from "@/server/clock";
+import { getAchievementTotals, getPlayerLevel, getSkills, listAchievements } from "@/server/gamification/service";
 import { getHealthConnection } from "@/server/health/connection";
 import { requireUser } from "@/server/users/currentUser";
 import { listInvites } from "@/server/users/service";
@@ -25,16 +27,19 @@ export const metadata = { title: "Perfil · Jamgym" };
 
 export default async function ProfilePage({ searchParams }: { searchParams: Promise<{ health?: string }> }) {
   const user = await requireUser();
-  const [{ health: healthFlash }, profile, player, skills, achievements, invites, health, coachCost] = await Promise.all([
-    searchParams,
-    getProfile(user.id),
-    getPlayerLevel(user.id),
-    getSkills(user.id),
-    listAchievements(user.id),
-    user.isAdmin ? listInvites(user) : Promise.resolve([]),
-    getHealthConnection(user.id),
-    user.isAdmin ? getCoachCostReport(user) : Promise.resolve(null),
-  ]);
+  const [{ health: healthFlash }, profile, player, skills, recentAchievements, achievementTotals, invites, health, coachCost] =
+    await Promise.all([
+      searchParams,
+      getProfile(user.id),
+      getPlayerLevel(user.id),
+      getSkills(user.id),
+      listAchievements(user.id, 3),
+      getAchievementTotals(user.id),
+      user.isAdmin ? listInvites(user) : Promise.resolve([]),
+      getHealthConnection(user.id),
+      user.isAdmin ? getCoachCostReport(user) : Promise.resolve(null),
+    ]);
+  const timeZone = appTimeZone();
 
   return (
     <main className="flex flex-col gap-5">
@@ -101,17 +106,37 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
 
       <section>
         <h2 className="section-title">
-          <Award className="size-4 text-amber-300" /> Logros ({achievements.length})
+          <Award className="size-4 text-amber-300" /> Logros
         </h2>
-        {achievements.length ? (
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {achievements.map((a) => (
-              <AchievementBadge key={a.id} code={a.code} title={a.title} xp={a.xp} compact />
-            ))}
-          </div>
-        ) : (
-          <p className="card text-sm text-zinc-400">Todavía no hay logros. ¡A entrenar!</p>
-        )}
+        <Link href="/logros" className="card flex flex-col gap-3 hover:border-zinc-700">
+          <span className="flex items-center justify-between text-sm">
+            <span>
+              <span className="font-semibold">{achievementTotals.count}</span>{" "}
+              <span className="text-zinc-400">
+                {achievementTotals.count === 1 ? "logro" : "logros"}
+                {achievementTotals.count > 0 && <> · +{achievementTotals.xp} XP</>}
+              </span>
+            </span>
+            <span className="flex items-center text-xs text-zinc-400">
+              Ver todos <ChevronRight className="size-3" />
+            </span>
+          </span>
+          {recentAchievements.length ? (
+            <ul className="flex flex-col gap-2">
+              {recentAchievements.map((a) => (
+                <li key={a.id} className="flex items-center gap-2 text-sm">
+                  <AchievementIcon code={a.code} className="size-4 shrink-0 text-amber-300" />
+                  <span className="min-w-0 flex-1 truncate">{a.title}</span>
+                  <time dateTime={a.unlockedAt.toISOString()} className="shrink-0 text-xs text-zinc-500">
+                    {formatAchievementDate(a.unlockedAt, timeZone)}
+                  </time>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <span className="text-sm text-zinc-400">Todavía no hay logros. ¡A entrenar!</span>
+          )}
+        </Link>
       </section>
 
       <ProfileForm
