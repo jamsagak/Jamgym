@@ -2,6 +2,7 @@
  * Achievement log ("Logros" page): category derived from the achievement code,
  * month grouping and Spanish date labels. Pure: the caller passes the time zone.
  */
+import { isTogetherAchievementCode } from "./together";
 
 export const ACHIEVEMENT_CATEGORIES = [
   "records",
@@ -10,6 +11,7 @@ export const ACHIEVEMENT_CATEGORIES = [
   "consistency",
   "missions",
   "levels",
+  "together",
   "other",
 ] as const;
 export type AchievementCategory = (typeof ACHIEVEMENT_CATEGORIES)[number];
@@ -21,11 +23,16 @@ export const ACHIEVEMENT_CATEGORY_LABELS: Record<AchievementCategory, string> = 
   consistency: "Constancia",
   missions: "Misiones",
   levels: "Niveles",
+  together: "Juntos",
   other: "Otros",
 };
 
-/** Category from the code prefix (see domain/achievements, streak and missions). */
+/**
+ * Category from the code prefix (see domain/achievements, streak, missions and together).
+ * The train-together mission belongs to "together", not "missions".
+ */
 export function achievementCategory(code: string): AchievementCategory {
+  if (isTogetherAchievementCode(code)) return "together";
   if (code.startsWith("pr_cardio")) return "cardio";
   if (code.startsWith("pr_")) return "records";
   if (code.startsWith("workouts:")) return "workouts";

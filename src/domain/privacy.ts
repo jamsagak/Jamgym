@@ -12,6 +12,8 @@
  * and never see the coach chat or the coach's notes.
  */
 
+import { isTogetherAchievementCode } from "./together";
+
 export const ACTIVITY_VISIBILITY = ["friends", "nobody"] as const;
 export type ActivityVisibility = (typeof ACTIVITY_VISIBILITY)[number];
 
@@ -88,12 +90,13 @@ export function decideProfileAccess(relation: Relation, settings: PrivacySetting
 
 /**
  * Whether an achievement may be listed for a viewer with `access`. Record achievements
- * reveal lifts (they follow the workouts toggle) and the steps mission reveals watch
- * data (it follows the body opt-in).
+ * reveal lifts and train-together achievements (duo, challenge, train_together mission)
+ * reveal training days: both follow the workouts toggle. The steps mission reveals
+ * watch data (it follows the body opt-in).
  */
 export function achievementVisible(code: string, access: Pick<ProfileAccess, "achievements" | "workouts" | "bodyWeightTrend">): boolean {
   if (!access.achievements) return false;
-  if (code.startsWith("pr_")) return access.workouts;
+  if (code.startsWith("pr_") || isTogetherAchievementCode(code)) return access.workouts;
   if (code.startsWith("mission:") && code.endsWith(":steps")) return access.bodyWeightTrend;
   return true;
 }

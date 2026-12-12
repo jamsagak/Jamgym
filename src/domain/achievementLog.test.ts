@@ -28,6 +28,11 @@ describe("achievementCategory", () => {
     ["week_3:2026-W50", "consistency"],
     ["mission:2026-W50:steps", "missions"],
     ["skill_level:chest:3", "levels"],
+    ["duo:2026-12-09", "together"],
+    ["duos:5", "together"],
+    ["challenge:0b5c1f8e-0000-4000-8000-000000000000", "together"],
+    ["mission:2026-W50:train_together", "together"],
+    ["mission:2026-W50:train_days", "missions"],
     ["something_new", "other"],
   ])("%s → %s", (code, category) => {
     expect(achievementCategory(code)).toBe(category);
@@ -35,6 +40,7 @@ describe("achievementCategory", () => {
 
   it("validates category ids", () => {
     expect(isAchievementCategory("records")).toBe(true);
+    expect(isAchievementCategory("together")).toBe(true);
     expect(isAchievementCategory("nope")).toBe(false);
     expect(isAchievementCategory(undefined)).toBe(false);
   });
@@ -82,6 +88,23 @@ describe("buildAchievementLog", () => {
     expect(log.total).toBe(4);
     expect(log.matching).toBe(1);
     expect(log.months.flatMap((m) => m.items.map((i) => i.code))).toEqual(["pr_weight:ex:40"]);
+  });
+
+  it("lists the together category after levels and before other, labelled Juntos", () => {
+    const log = buildAchievementLog(
+      [item("something_new", "2026-12-01T10:00:00Z"), item("duo:2026-12-09", "2026-12-09T10:00:00Z"), item("skill_level:chest:2", "2026-12-02T10:00:00Z")],
+      { timeZone: "UTC" },
+    );
+    expect(log.categories.map((c) => [c.id, c.label])).toEqual([
+      ["levels", "Niveles"],
+      ["together", "Juntos"],
+      ["other", "Otros"],
+    ]);
+    const together = buildAchievementLog([item("duo:2026-12-09", "2026-12-09T10:00:00Z"), item("streak:3", "2026-12-08T10:00:00Z")], {
+      category: "together",
+      timeZone: "UTC",
+    });
+    expect(together.months.flatMap((m) => m.items.map((i) => i.code))).toEqual(["duo:2026-12-09"]);
   });
 
   it("caps the list and reports there is more", () => {

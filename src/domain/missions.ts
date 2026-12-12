@@ -3,8 +3,9 @@
  * the achievement granted when a mission is completed: `mission:<isoWeek>:<id>`).
  */
 import type { AchievementCandidate } from "./achievements";
+import { TRAIN_TOGETHER_MISSION_XP } from "./together";
 
-export type MissionId = "train_days" | "set_pr" | "cardio_sessions" | "routine_today" | "steps";
+export type MissionId = "train_days" | "set_pr" | "cardio_sessions" | "routine_today" | "steps" | "train_together";
 
 /** Steps mission: STEPS_GOAL+ steps on STEPS_DAYS_TARGET days of the week. */
 export const STEPS_GOAL = 7000;
@@ -38,6 +39,13 @@ export interface MissionInput {
    * data: the mission is only shown to people who sync steps.
    */
   stepsThisWeek?: number[] | null;
+  /** Duo bonuses (`duo:<date>`) earned during the ISO week. Defaults to 0. */
+  duoSessionsThisWeek?: number;
+  /**
+   * The athlete is a party to an accepted training invite this ISO week. Defaults to false:
+   * the train-together mission is only shown to people with a session agreed.
+   */
+  hasSessionThisWeek?: boolean;
 }
 
 function mission(
@@ -98,6 +106,19 @@ export function computeWeeklyMissions(input: MissionInput): Mission[] {
         input.stepsThisWeek.filter((n) => n >= STEPS_GOAL).length,
         STEPS_DAYS_TARGET,
         30,
+      ),
+    );
+  }
+
+  if (input.hasSessionThisWeek) {
+    missions.push(
+      mission(
+        "train_together",
+        "Entrena con un amigo",
+        "Registra un entreno el día que acordaste entrenar con un amigo.",
+        input.duoSessionsThisWeek ?? 0,
+        1,
+        TRAIN_TOGETHER_MISSION_XP,
       ),
     );
   }
