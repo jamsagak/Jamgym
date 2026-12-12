@@ -8,12 +8,15 @@ export function EmptyState({
   body,
   action,
   compact = false,
+  titleAs: Title = "p",
 }: {
   icon: LucideIcon;
   title: string;
   body?: string;
   action?: ReactNode;
   compact?: boolean;
+  /** Heading level when the empty state is the page's main content. */
+  titleAs?: "p" | "h1" | "h2";
 }) {
   return (
     <div className={`flex flex-col items-center gap-3 text-center ${compact ? "py-5" : "py-8"}`}>
@@ -27,7 +30,7 @@ export function EmptyState({
           <Icon className="size-6" strokeWidth={1.75} aria-hidden="true" />
         </span>
       </span>
-      <p className="t-headline text-lg">{title}</p>
+      <Title className="t-headline font-sans text-lg">{title}</Title>
       {body && <p className="t-meta max-w-[28ch]">{body}</p>}
       {action && <div className="mt-1 flex flex-col items-center gap-2">{action}</div>}
     </div>

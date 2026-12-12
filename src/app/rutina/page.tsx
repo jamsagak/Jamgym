@@ -1,13 +1,15 @@
-import { CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, Coffee, MessageCircle, Pencil } from "lucide-react";
+import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Coffee, MessageCircle, Pencil } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CycleCard } from "@/components/cycle/CycleCard";
 import { RoutineProposals } from "@/components/routine/RoutineProposals";
 import { SavedRoutines } from "@/components/routine/SavedRoutines";
 import { ExerciseThumb } from "@/components/exercises/ExerciseThumb";
-import { RecommendationSummary } from "@/components/training/RecommendationCard";
+import { ExerciseRow } from "@/components/routine/ExerciseRow";
 import { StartTrainingButton, TrainThisDayButton } from "@/components/training/TrainingEntry";
-import { addDays } from "@/domain/dates";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { addDays, formatDayLabel } from "@/domain/dates";
 import type { WeekDayStatus } from "@/domain/routineWeek";
 import { today } from "@/server/clock";
 import { getActiveRoutineTrainer, getWeekPlan, listSavedRoutines, type WeekPlanDay } from "@/server/routines/service";
@@ -22,19 +24,40 @@ export const metadata: Metadata = { title: "Mi rutina" };
 const SHORT_DAYS = ["", "L", "M", "X", "J", "V", "S", "D"] as const;
 const WEEK_LABELS: Record<number, string> = { [-1]: "Semana pasada", 0: "Esta semana", 1: "Próxima semana" };
 
-const STATUS: Record<WeekDayStatus, { label: string; chip: string; dot: string }> = {
-  rest: { label: "Descanso", chip: "bg-raised text-muted", dot: "border-line bg-surface text-faint" },
-  done: { label: "Completado", chip: "bg-success/15 text-success", dot: "border-success bg-success text-canvas" },
-  partial: { label: "A medias", chip: "bg-warning/15 text-warning", dot: "border-warning bg-warning/20 text-warning" },
-  today: { label: "Hoy", chip: "bg-brand/15 text-accent-soft", dot: "border-brand-strong bg-brand/20 text-ink" },
-  missed: { label: "Pendiente", chip: "bg-warning/10 text-warning", dot: "border-warning/60 bg-surface text-warning" },
-  upcoming: { label: "Próximo", chip: "bg-raised text-ink-2", dot: "border-dim bg-surface text-ink" },
-  inactive: { label: "Antes de empezar", chip: "bg-raised text-faint", dot: "border-line bg-surface text-faint" },
+/** Day status: label for screen readers and the day card chip (null = no chip). */
+const STATUS: Record<WeekDayStatus, { label: string; chip: string | null }> = {
+  rest: { label: "Descanso", chip: "chip" },
+  done: { label: "Completado", chip: "chip-success" },
+  partial: { label: "A medias", chip: "chip bg-warning/12 text-warning" },
+  today: { label: "Hoy", chip: "chip-brand" },
+  missed: { label: "Pendiente", chip: "chip bg-warning/10 text-warning" },
+  upcoming: { label: "Próximo", chip: null },
+  inactive: { label: "Antes de empezar", chip: "chip text-faint" },
 };
 
-function shortDate(date: string): string {
-  const [, m, d] = date.split("-");
-  return `${Number(d)}/${Number(m)}`;
+/** Week-strip pill per status: fill/border, text color and the marker under the date. */
+function pillStyle(status: WeekDayStatus): { box: string; marker: "dot" | "check" | "warn" | null } {
+  switch (status) {
+    case "rest":
+      return { box: "border-transparent text-dim", marker: null };
+    case "done":
+      return { box: "border-success/30 bg-success/15 text-success", marker: "check" };
+    case "partial":
+    case "missed":
+      return { box: "border-hairline bg-raised text-ink", marker: "warn" };
+    case "inactive":
+      return { box: "border-hairline bg-raised/50 text-faint", marker: null };
+    default:
+      return { box: "border-hairline bg-raised text-ink", marker: "dot" };
+  }
+}
+
+/** "14–20 dic", or "28 dic–3 ene" across months. */
+function weekRange(start: string, end: string): string {
+  const startLabel = formatDayLabel(start, "short");
+  const endLabel = formatDayLabel(end, "short");
+  const [startDay, startMonth] = startLabel.split(" ");
+  return startMonth === endLabel.split(" ")[1] ? `${startDay}–${endLabel}` : `${startLabel}–${endLabel}`;
 }
 
 const MAX_WEEK_OFFSET = 8;
@@ -66,193 +89,208 @@ export default async function RoutinePage({ searchParams }: { searchParams: Prom
 
   if (!week) {
     return (
-      <main className="flex flex-col gap-5">
-        <h1 className="text-2xl font-bold">Mi rutina</h1>
-        <RoutineProposals proposals={proposals} />
-        <div className="card flex flex-col gap-3">
-          <p className="text-sm text-ink-2">
-            {coachOn
-              ? "Aún no tienes una rutina activa. Responde el cuestionario o pídele al coach que te arme una."
-              : "Aún no tienes una rutina activa. Responde el cuestionario y te armamos una."}
-          </p>
-          <div className="flex gap-2">
-            {coachOn && (
-              <Link href="/coach" className="btn-primary flex-1">
-                <MessageCircle className="size-4" /> Pedir rutina
-              </Link>
-            )}
-            <Link href="/onboarding" className={`${coachOn ? "btn-secondary" : "btn-primary"} flex-1`}>
-              Cuestionario
-            </Link>
+      <main>
+        <PageHeader title="Mi rutina" />
+        <div className="flex flex-col gap-8">
+          <RoutineProposals proposals={proposals} />
+          <div className="card">
+            <EmptyState
+              icon={CalendarDays}
+              title="Arma tu rutina"
+              body={
+                coachOn
+                  ? "Aún no tienes una rutina activa. Responde el cuestionario o pídele al coach que te arme una."
+                  : "Aún no tienes una rutina activa. Responde el cuestionario y te armamos una."
+              }
+              action={
+                <>
+                  {coachOn && (
+                    <Link href="/coach" className="btn-primary">
+                      <MessageCircle className="size-4" aria-hidden="true" /> Pedir rutina
+                    </Link>
+                  )}
+                  <Link href="/onboarding" className={coachOn ? "btn-ghost" : "btn-primary"}>
+                    Cuestionario
+                  </Link>
+                </>
+              }
+            />
           </div>
+          <SavedRoutines routines={saved} />
         </div>
-        <SavedRoutines routines={saved} />
       </main>
     );
   }
 
   const trainingDays = week.days.filter((d) => d.status !== "rest");
   const completed = trainingDays.filter((d) => d.status === "done").length;
+  // The one card that opens by default and carries the primary action: today's, else the next one.
+  const focusDay =
+    week.days.find((d) => d.isToday && d.status !== "rest")?.dayOfWeek ?? week.days.find((d) => d.status === "upcoming")?.dayOfWeek ?? null;
 
   return (
-    <main className="flex flex-col gap-5">
-      <header>
-        <div className="flex items-center justify-between gap-2">
-          {offset > -MAX_WEEK_OFFSET ? (
-            <Link href={`/rutina?semana=${offset - 1}`} aria-label="Semana anterior" className="p-1 text-muted">
-              <ChevronLeft className="size-5" />
-            </Link>
-          ) : (
-            <span className="w-7" />
-          )}
-          <p className="text-center text-sm text-muted">
-            <span className="font-semibold text-ink">{WEEK_LABELS[offset] ?? "Semana"}</span> ·{" "}
-            {shortDate(week.weekStart)} al {shortDate(week.weekEnd)}
-          </p>
-          {offset < MAX_WEEK_OFFSET ? (
-            <Link href={`/rutina?semana=${offset + 1}`} aria-label="Semana siguiente" className="p-1 text-muted">
-              <ChevronRight className="size-5" />
-            </Link>
-          ) : (
-            <span className="w-7" />
-          )}
+    <main>
+      <PageHeader
+        title="Mi rutina"
+        subtitle={
+          <>
+            {week.routineName}
+            {trainer && (
+              <span className="chip ml-2 align-middle">Rutina de tu entrenador{trainer.name ? ` ${trainer.name}` : ""}</span>
+            )}
+          </>
+        }
+      />
+
+      <div className="flex flex-col gap-8">
+        <div className="sticky top-[env(safe-area-inset-top)] z-10 -mx-4 -my-2 bg-canvas/85 px-4 py-2 backdrop-blur-xl">
+          <nav className="card p-3" aria-label="Semana">
+            <div className="flex items-center justify-between gap-2">
+              {offset > -MAX_WEEK_OFFSET ? (
+                <Link href={`/rutina?semana=${offset - 1}`} aria-label="Semana anterior" className="btn-icon hit-44 size-9">
+                  <ChevronLeft className="size-5" aria-hidden="true" />
+                </Link>
+              ) : (
+                <span className="size-9" />
+              )}
+              <div className="min-w-0 text-center">
+                <p className="t-headline text-[15px]">{WEEK_LABELS[offset] ?? "Semana"}</p>
+                <p className="t-meta">
+                  <span className="num">{weekRange(week.weekStart, week.weekEnd)}</span> ·{" "}
+                  <span className="num">
+                    {completed}/{trainingDays.length}
+                  </span>{" "}
+                  entrenamientos
+                </p>
+              </div>
+              {offset < MAX_WEEK_OFFSET ? (
+                <Link href={`/rutina?semana=${offset + 1}`} aria-label="Semana siguiente" className="btn-icon hit-44 size-9">
+                  <ChevronRight className="size-5" aria-hidden="true" />
+                </Link>
+              ) : (
+                <span className="size-9" />
+              )}
+            </div>
+            <ol className="mt-3 grid grid-cols-7 gap-1.5">
+              {week.days.map((d) => {
+                const pill = pillStyle(d.status);
+                return (
+                  <li key={d.dayOfWeek}>
+                    <a
+                      href={`#dia-${d.dayOfWeek}`}
+                      aria-label={`${d.dayName}: ${STATUS[d.status].label}`}
+                      aria-current={d.isToday ? "date" : undefined}
+                      className={`flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-control border transition duration-(--dur-fast) active:scale-95 motion-reduce:active:scale-100 ${pill.box} ${
+                        d.isToday ? "shadow-glow ring-2 ring-brand-strong" : ""
+                      }`}
+                    >
+                      <span className="text-eyebrow font-semibold uppercase opacity-80">{SHORT_DAYS[d.dayOfWeek]}</span>
+                      <span className="num text-sm leading-none">{Number(d.date.slice(8))}</span>
+                      <span className="flex h-3 items-center" aria-hidden="true">
+                        {pill.marker === "check" ? (
+                          <Check className="size-3" strokeWidth={3} />
+                        ) : pill.marker === "dot" ? (
+                          <span className="size-1 rounded-full bg-ink-2" />
+                        ) : pill.marker === "warn" ? (
+                          <span className="size-1 rounded-full bg-warning" />
+                        ) : null}
+                      </span>
+                    </a>
+                  </li>
+                );
+              })}
+            </ol>
+          </nav>
         </div>
-        <h1 className="mt-2 text-2xl font-bold">Mi rutina</h1>
-        <p className="text-sm text-muted">{week.routineName}</p>
-        {trainer && (
-          <p className="chip mt-1 bg-brand/15 text-accent-soft">
-            Rutina de tu entrenador{trainer.name ? ` ${trainer.name}` : ""}
-          </p>
-        )}
-      </header>
 
-      <RoutineProposals proposals={proposals} />
+        <RoutineProposals proposals={proposals} />
 
-      <CycleCard cycle={week.cycle} />
+        <CycleCard cycle={week.cycle} />
 
-      <section className="card flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <h2 className="section-title mb-0">
-            <CalendarDays className="size-4 text-accent" /> Calendario
-          </h2>
-          <span className="text-sm text-muted">
-            {completed}/{trainingDays.length} entrenamientos
-          </span>
-        </div>
-        <ol className="grid grid-cols-7 gap-1.5">
+        <div className="flex flex-col gap-3">
           {week.days.map((d) => (
-            <li key={d.dayOfWeek}>
-              <a
-                href={`#dia-${d.dayOfWeek}`}
-                aria-label={`${d.dayName}: ${STATUS[d.status].label}`}
-                className={`flex aspect-square flex-col items-center justify-center rounded-xl border text-sm font-semibold ${
-                  STATUS[d.status].dot
-                } ${d.isToday ? "ring-2 ring-brand-strong/80 ring-offset-2 ring-offset-canvas" : ""}`}
-              >
-                {d.status === "done" ? <Check className="size-4" strokeWidth={3} /> : SHORT_DAYS[d.dayOfWeek]}
-              </a>
-            </li>
+            <DayCard key={d.dayOfWeek} day={d} today={date} focus={d.dayOfWeek === focusDay} />
           ))}
-        </ol>
-      </section>
+        </div>
 
-      <div className="flex flex-col gap-3">
-        {week.days.map((d) => (
-          <DayCard key={d.dayOfWeek} day={d} today={date} />
-        ))}
+        {coachOn && (
+          <Link href="/coach" className="btn-secondary">
+            <MessageCircle className="size-4" aria-hidden="true" /> Pedir cambios al coach
+          </Link>
+        )}
+        <SavedRoutines routines={saved} />
       </div>
-
-      <p className="text-center text-xs text-faint">
-        Toca «Editar» en un día para cambiar, quitar, añadir u ordenar sus ejercicios.
-      </p>
-      {coachOn && (
-        <Link href="/coach" className="btn-secondary">
-          <MessageCircle className="size-4" /> Pedir cambios al coach
-        </Link>
-      )}
-      <SavedRoutines routines={saved} />
     </main>
   );
 }
 
-function DayCard({ day, today }: { day: WeekPlanDay; today: string }) {
+const THUMBS = 3;
+
+function DayCard({ day, today, focus }: { day: WeekPlanDay; today: string; focus: boolean }) {
   const status = STATUS[day.status];
+  const dateLabel = formatDayLabel(day.date, "short");
 
   if (day.status === "rest") {
     return (
-      <section id={`dia-${day.dayOfWeek}`} className="flex items-center gap-3 rounded-2xl border border-surface px-4 py-3">
-        <Coffee className="size-4 text-dim" />
-        <p className="flex-1 text-sm text-faint">
-          <span className="font-medium text-muted">{day.dayName}</span> · {shortDate(day.date)}
+      <section id={`dia-${day.dayOfWeek}`} className="card-quiet flex min-h-14 scroll-mt-48 items-center gap-3 py-3">
+        <Coffee className="size-5 shrink-0 text-muted" strokeWidth={1.75} aria-hidden="true" />
+        <p className="t-meta flex-1">
+          <span className="font-medium text-ink-2">{day.dayName}</span> · <span className="num">{dateLabel}</span>
+          {day.isToday && <span className="text-ink-2"> · hoy</span>}
         </p>
-        <span className={`chip ${status.chip}`}>{status.label}</span>
+        <span className="chip">{status.label}</span>
       </section>
     );
   }
 
   return (
-    <section
+    <details
       id={`dia-${day.dayOfWeek}`}
-      className={`card flex scroll-mt-4 flex-col gap-1 ${day.isToday ? "border-brand-strong/60" : ""} ${
-        day.status === "inactive" ? "opacity-60" : ""
-      }`}
+      open={focus}
+      className={`card group scroll-mt-48 p-0 ${day.isToday ? "border-brand-strong/40" : ""} ${day.status === "inactive" ? "opacity-60" : ""}`}
     >
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <h2 className="font-semibold">
-            {day.dayName} <span className="font-normal text-faint">· {shortDate(day.date)}</span>
-          </h2>
-          <p className="text-sm text-accent-soft">{day.title}</p>
-        </div>
-        <div className="flex shrink-0 items-center gap-1">
-          <span className={`chip ${status.chip}`}>{status.label}</span>
-          <Link
-            href={`/rutina/editar?dia=${day.dayOfWeek}`}
-            aria-label={`Editar ${day.dayName}`}
-            className="-mr-2 flex h-9 items-center gap-1 rounded-full px-2.5 text-xs font-semibold text-ink-2 hover:bg-raised hover:text-ink"
-          >
-            <Pencil className="size-3.5" /> Editar
-          </Link>
+      <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 rounded-card px-4 py-3 [&::-webkit-details-marker]:hidden">
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="flex items-center gap-2">
+            <span className="t-eyebrow">
+              {day.dayName} · <span className="num">{dateLabel}</span>
+            </span>
+            {status.chip && <span className={`${status.chip} h-5 px-2 text-[11px]`}>{status.label}</span>}
+          </span>
+          <span className="t-headline mt-0.5 truncate">{day.title}</span>
+          <span className="t-meta">
+            <span className="num">{day.items.length}</span> {day.items.length === 1 ? "ejercicio" : "ejercicios"}
+          </span>
+        </span>
+        <span className="flex shrink-0 -space-x-3 group-open:hidden max-[380px]:hidden" aria-hidden="true">
+          {day.items.slice(0, THUMBS).map((item) => (
+            <span key={item.exerciseId} className="block rounded-control ring-2 ring-canvas">
+              <ExerciseThumb image={item.thumbnail} cardio={item.recommendation.type === "cardio"} />
+            </span>
+          ))}
+        </span>
+        <ChevronDown
+          className="size-5 shrink-0 text-dim group-open:rotate-180 motion-safe:transition-transform motion-safe:duration-(--dur-base)"
+          aria-hidden="true"
+        />
+      </summary>
+      <div className="divide-y divide-hairline border-t border-hairline">
+        {day.items.map((item) => (
+          <ExerciseRow key={item.exerciseId} item={item} href={`/ejercicios/${item.exerciseId}${day.isToday ? "#registrar" : ""}`} />
+        ))}
+      </div>
+      <div className="flex items-center gap-2 border-t border-hairline p-3">
+        <Link href={`/rutina/editar?dia=${day.dayOfWeek}`} aria-label={`Editar ${day.dayName}`} className="btn-ghost btn-sm shrink-0">
+          <Pencil className="size-4" aria-hidden="true" /> Editar
+        </Link>
+        <div className="min-w-0 flex-1">
+          {day.isToday ? (
+            <StartTrainingButton date={today} dayOfWeek={day.dayOfWeek} compact />
+          ) : (
+            <TrainThisDayButton date={today} dayOfWeek={day.dayOfWeek} primary={focus} />
+          )}
         </div>
       </div>
-      <ul className="mt-1 flex flex-col divide-y divide-line">
-        {day.items.map((item) => (
-          <li key={item.exerciseId}>
-            <Link
-              href={`/ejercicios/${item.exerciseId}${day.isToday ? "#registrar" : ""}`}
-              className="flex items-center gap-3 py-2.5"
-            >
-              <ExerciseThumb image={item.thumbnail} cardio={item.recommendation.type === "cardio"} />
-              <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-1.5 text-sm leading-snug font-medium">
-                  {item.doneToday && <CheckCircle2 className="size-4 text-success" />}
-                  {item.exerciseName}
-                </p>
-                <p className="text-xs text-muted">
-                  {item.recommendation.type === "cardio" ? (
-                    <RecommendationSummary rec={item.recommendation} />
-                  ) : (
-                    <>
-                      {item.sets} series · {item.repMin}–{item.repMax} reps ·{" "}
-                      <span className="text-accent-soft">
-                        <RecommendationSummary rec={item.recommendation} />
-                      </span>
-                    </>
-                  )}
-                </p>
-              </div>
-              <ChevronRight className="size-4 text-dim" />
-            </Link>
-          </li>
-        ))}
-      </ul>
-      {day.isToday ? (
-        <div className="mt-2">
-          <StartTrainingButton date={today} dayOfWeek={day.dayOfWeek} compact />
-        </div>
-      ) : (
-        <TrainThisDayButton date={today} dayOfWeek={day.dayOfWeek} />
-      )}
-    </section>
+    </details>
   );
 }

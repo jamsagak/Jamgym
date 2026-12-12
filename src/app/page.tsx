@@ -1,4 +1,4 @@
-import { CalendarDays, CheckCircle2, ChevronRight, ClipboardList, Flame, MessageCircle, Scale, Sparkles, Trophy, Users } from "lucide-react";
+import { ChevronRight, ClipboardList, Flame, MessageCircle, Trophy, Users, Weight } from "lucide-react";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -9,13 +9,16 @@ import { PhaseChip } from "@/components/cycle/PhaseChip";
 import { AchievementBadge } from "@/components/game/AchievementBadge";
 import { MissionList } from "@/components/game/MissionList";
 import { ExerciseThumb } from "@/components/exercises/ExerciseThumb";
+import { ExerciseRow } from "@/components/routine/ExerciseRow";
 import { PlayerCard } from "@/components/game/PlayerCard";
 import { FriendsTrainingTodayCard } from "@/components/social/FriendsTrainingToday";
 import { MembershipCard } from "@/components/tnt/MembershipCard";
 import { NotificationBell } from "@/components/social/NotificationBell";
-import { RecommendationSummary } from "@/components/training/RecommendationCard";
 import { StaleSessionBanner, StartTrainingButton } from "@/components/training/TrainingEntry";
-import { addDays, DAY_NAMES_ES, isoDayOfWeek } from "@/domain/dates";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ListRow } from "@/components/ui/ListRow";
+import { SectionHeader } from "@/components/ui/SectionHeader";
+import { addDays, formatDayLabel, isoDayOfWeek } from "@/domain/dates";
 import { getProfile } from "@/server/athlete/service";
 import { getRecoveryHint } from "@/server/body/metrics";
 import { today } from "@/server/clock";
@@ -33,6 +36,11 @@ import { coachEntitled } from "@/server/users/service";
 import { isCoachEnabled } from "@/ai/coach";
 
 export const dynamic = "force-dynamic";
+
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** Thumbnails shown in the hero stack before the "+N" bubble. */
+const HERO_THUMBS = 4;
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ rutina?: string }> }) {
   const user = await requireUser();
@@ -87,202 +95,216 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const nextDay = plan ? null : (routineDays.find((d) => d.dayOfWeek > todayDow) ?? routineDays[0] ?? null);
 
   return (
-    <main className="flex flex-col gap-5">
-      <header className="flex items-end justify-between gap-3">
-        <div>
-          <BrandLogo variant="compact" width={64} className="mb-3" />
-          <p className="font-mono text-xs text-faint uppercase">
-            {DAY_NAMES_ES[isoDayOfWeek(date)]} · {date}
-          </p>
-          <h1 className="text-2xl font-bold">Hoy</h1>
+    <main>
+      <header className="mb-6">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <BrandLogo variant="compact" width={72} />
+          <div className="flex items-center gap-2">
+            {routine &&
+              (streak > 0 ? (
+                <p className="chip-reward" title="Días de entrenamiento seguidos según tu rutina">
+                  <Flame className="size-3.5 text-reward" aria-hidden="true" />
+                  <span>
+                    <span className="num">{streak}</span> {streak === 1 ? "día" : "días"}
+                  </span>
+                </p>
+              ) : (
+                <p className="chip border border-hairline bg-transparent" title="Días de entrenamiento seguidos según tu rutina">
+                  <Flame className="size-3.5 text-muted" aria-hidden="true" /> Empieza tu racha
+                </p>
+              ))}
+            <NotificationBell unread={unread} />
+          </div>
         </div>
-        <div className="mb-1 flex items-center gap-2">
-          {routine && (
-            <p
-              className={`chip ${streak > 0 ? "bg-reward/12 text-reward-soft" : "text-muted"}`}
-              title="Días de entrenamiento seguidos según tu rutina"
-            >
-              <Flame className="size-3.5" /> Racha: {streak}
-            </p>
-          )}
-          <NotificationBell unread={unread} />
-        </div>
+        <p className="t-eyebrow mb-1">{capitalize(formatDayLabel(date, "header"))}</p>
+        <h1 className="t-display">Hoy</h1>
       </header>
 
-      <StaleSessionBanner date={date} />
+      <div className="flex flex-col gap-8">
+        <StaleSessionBanner date={date} />
 
-      <MembershipCard view={membership} today={date} />
+        {proposals.length > 0 && (
+          <div className="list-group">
+            <ListRow
+              href="/rutina#propuestas"
+              icon={ClipboardList}
+              title={`Tu entrenador${proposals[0]!.trainerName ? ` ${proposals[0]!.trainerName}` : ""} te preparó una rutina`}
+              subtitle="Revísala y acéptala o recházala"
+              chevron
+            />
+          </div>
+        )}
 
-      {trainer && (
-        <Link href="/entrenador" className="card flex items-center gap-3 py-3 hover:border-line-strong">
-          <Users className="size-5 text-accent" aria-hidden="true" />
-          <span className="flex-1 text-sm">
-            <span className="font-medium">Socios</span>
-            <span className="text-muted"> · fichas, rutinas y plantillas</span>
-          </span>
-          <ChevronRight className="size-4 text-faint" aria-hidden="true" />
-        </Link>
-      )}
-
-      {proposals.length > 0 && (
-        <Link href="/rutina#propuestas" className="card flex items-center gap-3 border-brand-strong/40 py-3 hover:border-brand-strong">
-          <ClipboardList className="size-5 text-accent" aria-hidden="true" />
-          <span className="flex-1 text-sm">
-            <span className="font-medium">
-              Tu entrenador{proposals[0]!.trainerName ? ` ${proposals[0]!.trainerName}` : ""} te preparó una rutina
-            </span>
-            <span className="block text-muted">Revísala y acéptala o recházala</span>
-          </span>
-          <ChevronRight className="size-4 text-faint" aria-hidden="true" />
-        </Link>
-      )}
-
-      <PlayerCard name={profile.name || user.name || ""} progress={player} />
-
-      {recovery && <RecoveryCard hint={recovery} link />}
-
-      {rutina === "nueva" && routine && (
-        <section className="card flex flex-col gap-2 border-brand-strong/40">
-          <h2 className="section-title mb-0">
-            <Sparkles className="size-4 text-accent" /> ¡Tu rutina está lista!
-          </h2>
-          <p className="text-sm text-ink-2">{routine.name}</p>
-          <ul className="flex flex-col gap-1 text-sm">
-            {routine.days.map((d) => (
-              <li key={d.dayOfWeek} className="flex justify-between gap-2">
-                <span className="font-medium">{d.dayName}</span>
-                <span className="text-right text-muted">
-                  {d.title} · {d.exercises.length} ejercicios
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <section>
-        <div className="flex items-center justify-between">
-          <h2 className="section-title">
-            <CalendarDays className="size-4 text-accent" /> Entrenamiento de hoy
-          </h2>
-          {routine && (
-            <Link href="/rutina" className="mb-2 flex items-center text-xs text-muted hover:text-ink">
-              Ver semana <ChevronRight className="size-3.5" />
-            </Link>
-          )}
-        </div>
-        {plan ? (
-          <div className="card flex flex-col gap-1">
-            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-              <p className="text-sm text-muted">
-                {plan.routineName} · <span className="text-ink">{plan.title}</span>
-              </p>
-              <PhaseChip phase={plan.phase} />
+        {rutina === "nueva" && routine && (
+          <section className="card flex flex-col gap-3">
+            <div>
+              <p className="t-eyebrow">¡Tu rutina está lista!</p>
+              <p className="t-headline mt-1">{routine.name}</p>
             </div>
-            {plan.phase.phase === "deload" && <p className="text-xs text-phase-deload">{plan.phase.explanation}</p>}
-            <div className="mt-2">
-              <StartTrainingButton date={date} dayOfWeek={todayDow} />
-            </div>
-            <ul className="mt-2 flex flex-col divide-y divide-line">
-              {plan.items.map((item) => (
-                <li key={item.exerciseId} className="flex items-center gap-3 py-3">
-                  <Link href={`/ejercicios/${item.exerciseId}`} className="shrink-0" aria-hidden="true" tabIndex={-1}>
-                    <ExerciseThumb image={item.thumbnail} cardio={item.recommendation.type === "cardio"} />
-                  </Link>
-                  <div className="min-w-0 flex-1">
-                    <p className="flex items-center gap-1.5 leading-snug font-medium">
-                      {item.doneToday && <CheckCircle2 className="size-4 text-success" />}
-                      {item.exerciseName}
-                    </p>
-                    <p className="text-sm text-accent-soft">
-                      <RecommendationSummary rec={item.recommendation} />
-                    </p>
-                    <p className="text-xs text-faint">{item.recommendation.recommendation.reason}</p>
-                  </div>
-                  <Link href={`/ejercicios/${item.exerciseId}#registrar`} className="btn-secondary px-3 py-2 text-sm">
-                    Registrar
-                  </Link>
+            <ul className="flex flex-col divide-y divide-hairline">
+              {routine.days.map((d) => (
+                <li key={d.dayOfWeek} className="flex justify-between gap-3 py-2 text-body">
+                  <span className="font-medium text-ink">{d.dayName}</span>
+                  <span className="t-meta text-right">
+                    {d.title} · <span className="num">{d.exercises.length}</span> ejercicios
+                  </span>
                 </li>
               ))}
             </ul>
-          </div>
-        ) : nextDay ? (
-          <div className="card flex flex-col gap-3">
-            {phase && <PhaseChip phase={phase} className="self-start" />}
-            <StartTrainingButton date={date} dayOfWeek={null} compact />
-            <p className="text-sm text-ink-2">
-              Hoy toca descanso: tus músculos crecen mientras te recuperas. Próximo entrenamiento:{" "}
-              <span className="font-semibold text-ink">
-                {nextDay.dayName} · {nextDay.title}
-              </span>
-              . Si te apetece, una caminata suave suma para tu cardio.
-            </p>
-            {coachOn && (
-              <Link href="/coach" className="btn-secondary">
-                <MessageCircle className="size-4" /> Hablar con el coach
+          </section>
+        )}
+
+        <div className="flex flex-col gap-3">
+          {plan ? (
+            <section className="card-hero" aria-labelledby="hoy-sesion">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                <p className="t-eyebrow">Entrenamiento de hoy</p>
+                <PhaseChip phase={plan.phase} />
+              </div>
+              <h2 id="hoy-sesion" className="t-title mt-2">
+                {plan.title}
+              </h2>
+              <p className="t-meta mt-1 text-ink-2">
+                <span className="num">{plan.items.length}</span> {plan.items.length === 1 ? "ejercicio" : "ejercicios"}
+              </p>
+              {plan.phase.phase === "deload" && <p className="t-meta mt-1 text-phase-deload">{plan.phase.explanation}</p>}
+              {plan.items.length > 0 && (
+                <div className="mt-4 flex -space-x-3" aria-hidden="true">
+                  {plan.items.slice(0, HERO_THUMBS).map((item) => (
+                    <span key={item.exerciseId} className="block rounded-control ring-2 ring-canvas">
+                      <ExerciseThumb image={item.thumbnail} cardio={item.recommendation.type === "cardio"} />
+                    </span>
+                  ))}
+                  {plan.items.length > HERO_THUMBS && (
+                    <span className="num t-meta grid size-12 place-items-center rounded-control bg-overlay text-ink-2 ring-2 ring-canvas">
+                      +{plan.items.length - HERO_THUMBS}
+                    </span>
+                  )}
+                </div>
+              )}
+              <div className="mt-5">
+                <StartTrainingButton date={date} dayOfWeek={todayDow} />
+              </div>
+            </section>
+          ) : nextDay ? (
+            <section className="card-hero" aria-labelledby="hoy-sesion">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                <p className="t-eyebrow">Descanso</p>
+                {phase && <PhaseChip phase={phase} />}
+              </div>
+              <h2 id="hoy-sesion" className="t-title mt-2">
+                Día de descanso
+              </h2>
+              <p className="t-body mt-1">Tus músculos crecen mientras te recuperas.</p>
+              <Link
+                href={`/rutina#dia-${nextDay.dayOfWeek}`}
+                className="mt-4 flex min-h-14 items-center gap-3 rounded-control bg-tint px-4 py-2.5 transition duration-(--dur-fast) hover:bg-raised/70 active:scale-[0.99] motion-reduce:active:scale-100"
+              >
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="t-eyebrow">Próximo</span>
+                  <span className="t-headline truncate text-[15px]">
+                    {nextDay.dayName} · {nextDay.title}
+                  </span>
+                </span>
+                <ChevronRight className="size-5 shrink-0 text-dim" aria-hidden="true" />
               </Link>
-            )}
-          </div>
-        ) : (
-          <div className="card flex flex-col gap-3">
-            <p className="text-sm text-ink-2">
-              {coachOn
-                ? "No tienes rutina para hoy. Pídele al coach que te arme una o registra un ejercicio suelto."
-                : "No tienes rutina para hoy. Responde el cuestionario para armarla o registra un ejercicio suelto."}
-            </p>
-            <div className="flex gap-2">
-              {coachOn ? (
-                <Link href="/coach" className="btn-primary flex-1">
-                  <MessageCircle className="size-4" /> Hablar con el coach
-                </Link>
-              ) : (
-                <Link href="/onboarding" className="btn-primary flex-1">
-                  <ClipboardList className="size-4" /> Cuestionario
+              <p className="t-meta mt-3">Si te apetece, una caminata suave suma para tu cardio.</p>
+              <div className="mt-4 empty:hidden">
+                <StartTrainingButton date={date} dayOfWeek={null} compact />
+              </div>
+              {coachOn && (
+                <Link href="/coach" className="btn-ghost mt-2 w-full">
+                  <MessageCircle className="size-4" aria-hidden="true" /> Hablar con el coach
                 </Link>
               )}
-              <Link href="/ejercicios" className="btn-secondary flex-1">
-                Ejercicios
-              </Link>
-            </div>
-          </div>
-        )}
-      </section>
+            </section>
+          ) : (
+            <section className="card-hero flex flex-col gap-4">
+              <div>
+                <p className="t-eyebrow">Entrenamiento de hoy</p>
+                <p className="t-body mt-2">
+                  {coachOn
+                    ? "No tienes rutina para hoy. Pídele al coach que te arme una o registra un ejercicio suelto."
+                    : "No tienes rutina para hoy. Responde el cuestionario para armarla o registra un ejercicio suelto."}
+                </p>
+              </div>
+              <div className="flex gap-2">
+                {coachOn ? (
+                  <Link href="/coach" className="btn-primary flex-1 px-4">
+                    <MessageCircle className="size-4" aria-hidden="true" /> Hablar con el coach
+                  </Link>
+                ) : (
+                  <Link href="/onboarding" className="btn-primary flex-1 px-4">
+                    <ClipboardList className="size-4" aria-hidden="true" /> Cuestionario
+                  </Link>
+                )}
+                <Link href="/ejercicios" className="btn-secondary h-12 flex-1">
+                  Ejercicios
+                </Link>
+              </div>
+            </section>
+          )}
 
-      <FriendsTrainingTodayCard
-        friends={friendsToday}
-        tomorrow={tomorrowSession ? { name: tomorrowSession.person.name || `@${tomorrowSession.person.username}`, time: tomorrowSession.time } : null}
-      />
-
-      <MissionList missions={weekly.missions} />
-
-      <Link href="/cuerpo" className="card flex items-center gap-3 py-3 hover:border-line-strong">
-        <Scale className="size-5 text-accent" aria-hidden="true" />
-        <span className="flex-1 text-sm">
-          <span className="font-medium">Cuerpo</span>
-          <span className="text-muted"> · peso, pasos y sueño</span>
-        </span>
-        <ChevronRight className="size-4 text-faint" aria-hidden="true" />
-      </Link>
-
-      <section>
-        <div className="flex items-center justify-between">
-          <h2 className="section-title">
-            <Trophy className="size-4 text-reward" /> Últimos logros
-          </h2>
-          <Link href="/logros" className="flex items-center text-xs text-muted hover:text-ink">
-            Ver todos <ChevronRight className="size-3" />
-          </Link>
+          <PlayerCard name={profile.name || user.name || ""} progress={player} variant="strip" />
         </div>
-        {achievements.length ? (
-          <div className="flex flex-col gap-2">
-            {achievements.map((a) => (
-              <AchievementBadge key={a.id} code={a.code} title={a.title} xp={a.xp} />
-            ))}
-          </div>
-        ) : (
-          <p className="card text-sm text-muted">Registra tu primer entrenamiento para desbloquear logros.</p>
+
+        <MembershipCard view={membership} today={date} />
+
+        {recovery && <RecoveryCard hint={recovery} link />}
+
+        {plan && plan.items.length > 0 && (
+          <section>
+            <SectionHeader title="Ejercicios" action={{ href: "/rutina", label: "Ver semana" }} />
+            <div className="list-group">
+              {plan.items.map((item) => (
+                <ExerciseRow
+                  key={item.exerciseId}
+                  item={item}
+                  href={`/ejercicios/${item.exerciseId}`}
+                  trailing={
+                    <Link
+                      href={`/ejercicios/${item.exerciseId}#registrar`}
+                      className="btn-ghost btn-sm shrink-0"
+                      aria-label={`Registrar ${item.exerciseName}`}
+                    >
+                      Registrar
+                    </Link>
+                  }
+                />
+              ))}
+            </div>
+          </section>
         )}
-      </section>
+
+        <FriendsTrainingTodayCard
+          friends={friendsToday}
+          tomorrow={tomorrowSession ? { name: tomorrowSession.person.name || `@${tomorrowSession.person.username}`, time: tomorrowSession.time } : null}
+        />
+
+        <MissionList missions={weekly.missions} />
+
+        <section>
+          <SectionHeader title="Últimos logros" action={{ href: "/logros", label: "Ver todos" }} />
+          {achievements.length ? (
+            <ul className="fade-x no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-1">
+              {achievements.map((a) => (
+                <li key={a.id} className="flex">
+                  <AchievementBadge code={a.code} title={a.title} xp={a.xp} variant="tile" />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="card">
+              <EmptyState compact icon={Trophy} title="Aún sin logros" body="Registra tu primer entrenamiento para desbloquear logros." />
+            </div>
+          )}
+        </section>
+
+        <div className="list-group">
+          {trainer && <ListRow href="/entrenador" icon={Users} title="Socios" subtitle="Fichas, rutinas y plantillas" chevron />}
+          <ListRow href="/cuerpo" icon={Weight} title="Cuerpo" subtitle="Peso, pasos y sueño" chevron />
+        </div>
+      </div>
     </main>
   );
 }

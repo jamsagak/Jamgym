@@ -10,7 +10,7 @@
  *   ink / ink-2 / muted / faint / dim  text, from primary to decorative
  *   success / warning / danger / info  status colors (danger is pink-magenta, not brand red)
  *   warning-soft / info-soft           body text inside warning / info callouts
- *   phase-base / phase-peak / phase-deload  mesocycle phase accents
+ *   phase-base / -load / -peak / -deload  mesocycle phase accents
  *   overlay / track                    opaque elevation (nav, sheets) and progress tracks
  *   reward / reward-soft / reward-deep achievements and XP (brass); heart: heart-rate accents
  *   hairline / highlight / tint / scrim  derived translucent ink/canvas (borders, top light, fills, backdrops)
@@ -48,6 +48,7 @@
   --color-info-soft: var(--brand-info-soft);
 
   --color-phase-base: var(--brand-phase-base);
+  --color-phase-load: var(--brand-phase-load);
   --color-phase-peak: var(--brand-phase-peak);
   --color-phase-deload: var(--brand-phase-deload);
 

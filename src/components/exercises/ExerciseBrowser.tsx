@@ -1,8 +1,10 @@
 "use client";
 
-import { ChevronRight, Search } from "lucide-react";
-import Link from "next/link";
+import { Search, SearchX, X } from "lucide-react";
 import { useMemo, useState } from "react";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { FilterChips } from "@/components/ui/FilterChips";
+import { ListRow } from "@/components/ui/ListRow";
 import { MUSCLE_GROUP_LABELS, MUSCLE_GROUPS, type MuscleGroup } from "@/domain/types";
 import { ExerciseThumb } from "./ExerciseThumb";
 
@@ -22,6 +24,9 @@ const normalize = (s: string) =>
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase();
 
+/** Search bar height (pt-2 + 48px input + pb-3): group headers stick right under it. */
+const STICKY_HEADER = "top-[calc(env(safe-area-inset-top)+4.25rem)] scroll-mt-[calc(env(safe-area-inset-top)+4.25rem)]";
+
 export function ExerciseBrowser({ exercises }: { exercises: ExerciseItem[] }) {
   const [query, setQuery] = useState("");
   const groups = useMemo(() => {
@@ -33,34 +38,64 @@ export function ExerciseBrowser({ exercises }: { exercises: ExerciseItem[] }) {
   }, [exercises, query]);
 
   return (
-    <div className="flex flex-col gap-4">
-      <label className="relative">
-        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" />
-        <input
-          className="input pl-9"
-          placeholder="Buscar ejercicio…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          aria-label="Buscar ejercicio"
-        />
-      </label>
+    <div className="flex flex-col gap-6">
+      {/* Direct child of the list wrapper, so it stays stuck while every group scrolls by. */}
+      <div className="sticky top-[env(safe-area-inset-top)] z-10 -mx-4 -mt-2 bg-canvas/85 px-4 pt-2 pb-3 backdrop-blur-xl">
+        <label className="relative block">
+          <Search className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-dim" aria-hidden="true" />
+          <input
+            className="input pr-12 pl-11"
+            placeholder="Buscar ejercicio…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            aria-label="Buscar ejercicio"
+          />
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery("")}
+              aria-label="Borrar búsqueda"
+              className="btn-icon hit-44 absolute top-1/2 right-1.5 size-9 -translate-y-1/2"
+            >
+              <X className="size-4" aria-hidden="true" />
+            </button>
+          )}
+        </label>
+      </div>
+      {groups.length > 1 && (
+        <div className="-mt-5">
+          <FilterChips
+            label="Ir a un grupo muscular"
+            active=""
+            items={groups.map((g) => ({ key: g.muscle, label: MUSCLE_GROUP_LABELS[g.muscle], href: `#grupo-${g.muscle}` }))}
+          />
+        </div>
+      )}
 
-      {groups.length === 0 && <p className="text-sm text-muted">No hay ejercicios que coincidan.</p>}
+      {groups.length === 0 && (
+        <div className="card">
+          <EmptyState compact icon={SearchX} title="Sin resultados" body="No hay ejercicios que coincidan." />
+        </div>
+      )}
 
       {groups.map((g) => (
-        <section key={g.muscle}>
-          <h2 className="section-title">{MUSCLE_GROUP_LABELS[g.muscle]}</h2>
-          <ul className="card divide-y divide-line p-0">
+        <section key={g.muscle} aria-labelledby={`grupo-${g.muscle}`}>
+          <h2
+            id={`grupo-${g.muscle}`}
+            className={`t-label sticky z-[5] -mx-4 mb-1 bg-canvas/85 px-4 py-2 font-sans backdrop-blur-xl ${STICKY_HEADER}`}
+          >
+            {MUSCLE_GROUP_LABELS[g.muscle]} <span className="num font-normal text-faint">{g.items.length}</span>
+          </h2>
+          <ul className="list-group">
             {g.items.map((e) => (
               <li key={e.id}>
-                <Link href={`/ejercicios/${e.id}`} className="flex items-center gap-3 px-3 py-2.5 hover:bg-raised/50">
-                  <ExerciseThumb image={e.thumbnail} cardio={e.type === "cardio"} />
-                  <div className="min-w-0 flex-1">
-                    <p className="leading-snug font-medium">{e.name}</p>
-                    {e.equipment && <p className="text-xs text-faint">{e.equipment}</p>}
-                  </div>
-                  <ChevronRight className="size-4 text-dim" />
-                </Link>
+                <ListRow
+                  href={`/ejercicios/${e.id}`}
+                  leading={<ExerciseThumb image={e.thumbnail} cardio={e.type === "cardio"} size="md" />}
+                  title={e.name}
+                  subtitle={e.equipment || undefined}
+                  chevron
+                />
               </li>
             ))}
           </ul>

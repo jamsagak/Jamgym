@@ -1,7 +1,8 @@
 "use client";
 
-import { Repeat, TrendingUp, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Repeat, TrendingUp } from "lucide-react";
+import { useState } from "react";
+import { BottomSheet } from "@/components/routine/BottomSheet";
 import { effortDetail, formatRange, type MesocyclePhase, type MesocycleWeek } from "@/domain/periodization";
 import type { CycleStatus } from "@/server/routines/service";
 import { formatPhaseDate, PHASE_STYLES } from "./phaseStyles";
@@ -16,8 +17,8 @@ export function CycleCard({ cycle }: { cycle: CycleStatus }) {
     <section className="card flex flex-col gap-3" aria-labelledby="cycle-title">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-xs font-semibold tracking-wide text-muted uppercase">Tu ciclo de 4 semanas</p>
-          <h2 id="cycle-title" className="mt-0.5 font-semibold text-ink">
+          <p className="t-eyebrow">Tu ciclo de 4 semanas</p>
+          <h2 id="cycle-title" className="t-headline mt-1 font-sans">
             {adaptation ? (
               current.title
             ) : (
@@ -28,18 +29,18 @@ export function CycleCard({ cycle }: { cycle: CycleStatus }) {
             )}
           </h2>
         </div>
-        <button type="button" onClick={() => setOpen(true)} className="btn-secondary shrink-0 px-3 py-1.5 text-sm">
+        <button type="button" onClick={() => setOpen(true)} className="btn-secondary btn-sm shrink-0">
           Ver plan
         </button>
       </div>
 
       <SegmentBar current={current} weeks={weeks} />
 
-      <p className="text-sm text-ink-2">
+      <p className="t-body">
         <span className="font-medium text-ink">Esfuerzo objetivo:</span> {effortDetail(current)}.
       </p>
-      {(current.phase === "deload" || adaptation) && <p className="text-sm text-muted">{current.explanation}</p>}
-      <p className="text-xs text-faint">
+      {(current.phase === "deload" || adaptation) && <p className="t-meta">{current.explanation}</p>}
+      <p className="t-meta">
         {adaptation ? "Tu ciclo 1 empieza el " : `Semana ${current.weekInCycle === 4 ? 1 : current.weekInCycle + 1} · ${current.nextPhaseLabel} empieza el `}
         {formatPhaseDate(current.nextPhaseDate)}.
       </p>
@@ -51,21 +52,24 @@ export function CycleCard({ cycle }: { cycle: CycleStatus }) {
 
 function SegmentBar({ current, weeks }: { current: MesocyclePhase; weeks: MesocycleWeek[] }) {
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1.5">
       <ol className="grid grid-cols-4 gap-1.5" aria-label={`Semana ${current.weekInCycle} de 4`}>
         {weeks.map((w) => {
           const done = current.weekInCycle > w.weekInCycle;
           const now = current.weekInCycle === w.weekInCycle;
+          const style = PHASE_STYLES[w.phase];
           return (
             <li
               key={w.weekInCycle}
               aria-current={now ? "step" : undefined}
-              className={`h-2 rounded-full ${now ? PHASE_STYLES[w.phase].bar : done ? `${PHASE_STYLES[w.phase].bar} opacity-40` : "bg-raised"}`}
+              className={`h-1.5 rounded-full ${
+                now ? `${style.bar} ${style.text} shadow-[0_0_10px_-2px_currentColor]` : done ? `${style.bar} opacity-40` : "bg-track"
+              }`}
             />
           );
         })}
       </ol>
-      <ol aria-hidden className="grid grid-cols-4 gap-1.5 text-[11px]">
+      <ol aria-hidden className="grid grid-cols-4 gap-1.5 text-xs">
         {weeks.map((w) => (
           <li key={w.weekInCycle} className={current.weekInCycle === w.weekInCycle ? "font-semibold text-ink" : "text-faint"}>
             {w.label}
@@ -77,61 +81,42 @@ function SegmentBar({ current, weeks }: { current: MesocyclePhase; weeks: Mesocy
 }
 
 function PlanSheet({ current, weeks, onClose }: { current: MesocyclePhase; weeks: MesocycleWeek[]; onClose: () => void }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
   return (
-    <div className="fixed inset-0 z-[60] flex items-end bg-scrim" role="dialog" aria-modal="true" aria-labelledby="plan-title" onClick={onClose}>
-      <div
-        className="mx-auto flex max-h-[90dvh] w-full max-w-xl flex-col gap-3 overflow-y-auto rounded-t-3xl border-t border-line bg-canvas px-5 pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between gap-2">
-          <h2 id="plan-title" className="text-lg font-bold">
-            Tu ciclo de 4 semanas
-          </h2>
-          <button type="button" onClick={onClose} aria-label="Cerrar" className="p-1 text-muted hover:text-ink">
-            <X className="size-5" />
-          </button>
-        </div>
-        <p className="text-sm text-muted">
+    <BottomSheet title="Tu ciclo de 4 semanas" onClose={onClose}>
+      <div className="flex flex-col gap-4">
+        <p className="t-meta">
           Tres semanas subiendo el esfuerzo y una de descarga para recuperarte. El esfuerzo se mide de 1 a 10 (RPE): 7 significa que
           te quedan unas 3 repeticiones antes del fallo.
         </p>
-        <ol className="flex flex-col gap-2">
+        <ol className="list-group">
           {weeks.map((w) => {
             const now = current.weekInCycle === w.weekInCycle;
             return (
-              <li
-                key={w.weekInCycle}
-                aria-current={now ? "step" : undefined}
-                className={`rounded-2xl border p-3 ${now ? "border-brand-strong/60 bg-brand/5" : "border-line bg-surface/70"}`}
-              >
+              <li key={w.weekInCycle} aria-current={now ? "step" : undefined} className={`px-4 py-3 ${now ? "bg-raised" : ""}`}>
                 <div className="flex items-center justify-between gap-2">
-                  <p className="font-semibold">
-                    Semana {w.weekInCycle} · <span className={PHASE_STYLES[w.phase].text}>{w.label}</span>
+                  <p className="t-headline text-[15px]">
+                    Semana <span className="num">{w.weekInCycle}</span> · <span className={PHASE_STYLES[w.phase].text}>{w.label}</span>
                   </p>
-                  <span className={`chip ${PHASE_STYLES[w.phase].chip}`}>Esfuerzo {formatRange(w.rpeRange)}</span>
+                  <span className={`chip ${PHASE_STYLES[w.phase].chip}`}>
+                    Esfuerzo <span className="num">{formatRange(w.rpeRange)}</span>
+                  </span>
                 </div>
-                <p className="mt-1 text-sm text-muted">{w.explanation}</p>
-                {now && <p className="mt-1 text-xs font-semibold text-accent">Estás aquí</p>}
+                <p className="t-meta mt-1">{w.explanation}</p>
+                {now && <p className="t-eyebrow mt-1.5 text-ink">Estás aquí</p>}
               </li>
             );
           })}
         </ol>
-        <p className="flex items-start gap-2 text-sm text-ink-2">
-          <Repeat className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden />
+        <p className="t-body flex items-start gap-2">
+          <Repeat className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
           Después de la semana 4 el ciclo se repite: vuelves a Inicio con pesos de partida más altos que en el ciclo anterior.
         </p>
-        <p className="flex items-start gap-2 text-xs text-faint">
-          <TrendingUp className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+        <p className="t-meta flex items-start gap-2">
+          <TrendingUp className="mt-0.5 size-4 shrink-0" aria-hidden />
           Los pesos de cada ejercicio los sigue calculando el motor de progresión; el ciclo solo ajusta el esfuerzo y, en la descarga, las
           series y el peso.
         </p>
       </div>
-    </div>
+    </BottomSheet>
   );
 }

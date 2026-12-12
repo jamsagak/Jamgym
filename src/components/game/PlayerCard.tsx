@@ -1,8 +1,47 @@
 import { Zap } from "lucide-react";
+import { ProgressRing } from "@/components/ui/ProgressRing";
 import type { LevelProgress } from "@/domain/xp";
 import { ProgressBar } from "./ProgressBar";
 
-export function PlayerCard({ name, progress }: { name: string; progress: LevelProgress }) {
+/**
+ * Level and XP. `strip` (Hoy) is a slim row with the level ring and the XP bar; `hero`
+ * (Perfil, friend profiles) is the full card with the name and total XP.
+ */
+export function PlayerCard({
+  name,
+  progress,
+  variant = "hero",
+}: {
+  name: string;
+  progress: LevelProgress;
+  variant?: "strip" | "hero";
+}) {
+  const toNext = Math.max(0, progress.needed - progress.current);
+
+  if (variant === "strip") {
+    return (
+      <section className="card-quiet flex items-center gap-3 py-3" aria-label="Tu nivel">
+        <ProgressRing
+          ratio={progress.ratio}
+          size={44}
+          stroke={4}
+          label={`Nivel ${progress.level}: ${progress.current} de ${progress.needed} XP`}
+        >
+          <span className="num-display text-lg leading-none text-ink">{progress.level}</span>
+        </ProgressRing>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline justify-between gap-2">
+            <p className="t-headline text-[15px]">Nivel {progress.level}</p>
+            <p className="t-meta">
+              <span className="num">{toNext}</span> XP para subir
+            </p>
+          </div>
+          <ProgressBar ratio={progress.ratio} className="mt-2 h-1.5" spark />
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section className="card bg-gradient-to-br from-brand/10 via-surface to-surface">
       <div className="flex items-center gap-4">

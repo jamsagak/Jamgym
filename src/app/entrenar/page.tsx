@@ -1,7 +1,8 @@
-import { CalendarDays } from "lucide-react";
+import { CalendarX } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { TrainingPlayer } from "@/components/training/player/TrainingPlayer";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { isoDayOfWeek } from "@/domain/dates";
 import { today } from "@/server/clock";
 import { getExercisePickerData } from "@/server/routines/editor";
@@ -25,19 +26,26 @@ export default async function TrainPage({ searchParams }: { searchParams: Promis
 
   if (!plan) {
     return (
-      <div className="onb-shell fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 px-6 text-center text-ink">
-        <CalendarDays className="size-10 text-accent" />
-        <h1 className="text-2xl font-bold">No hay entrenamiento para ese día</h1>
-        <p className="max-w-sm text-muted">Tu rutina no tiene ejercicios ese día. Elige otro día en tu rutina o pídele una al coach.</p>
-        <div className="flex w-full max-w-sm flex-col gap-2">
-          <Link href="/rutina" className="flex h-14 items-center justify-center rounded-full bg-brand text-lg font-semibold text-on-brand">
-            Ver mi rutina
-          </Link>
-          <Link href="/" className="flex h-12 items-center justify-center text-sm font-medium text-muted">
-            Volver a Hoy
-          </Link>
+      <main className="onb-shell fixed inset-0 z-50 flex flex-col items-center justify-center px-6 text-ink">
+        <div className="w-full max-w-sm">
+          <EmptyState
+            icon={CalendarX}
+            title="No hay entrenamiento para ese día"
+            titleAs="h1"
+            body="Tu rutina no tiene ejercicios ese día. Elige otro día en tu rutina."
+            action={
+              <>
+                <Link href="/rutina" className="btn-primary btn-lg w-64">
+                  Ver mi rutina
+                </Link>
+                <Link href="/" className="btn-ghost w-64">
+                  Volver a Hoy
+                </Link>
+              </>
+            }
+          />
         </div>
-      </div>
+      </main>
     );
   }
 

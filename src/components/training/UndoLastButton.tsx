@@ -23,8 +23,8 @@ export function UndoLastButton() {
   }
 
   return (
-    <button type="button" onClick={undo} disabled={pending} className="mb-2 flex items-center gap-1 text-xs text-muted hover:text-danger">
-      <Undo2 className="size-3.5" /> Deshacer último registro
+    <button type="button" onClick={undo} disabled={pending} className="t-meta hit-44 -my-2 flex items-center gap-1 hover:text-danger">
+      <Undo2 className="size-3.5" aria-hidden="true" /> Deshacer último registro
     </button>
   );
 }

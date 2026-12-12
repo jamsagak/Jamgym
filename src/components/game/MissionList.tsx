@@ -1,30 +1,39 @@
-import { CheckCircle2, Target } from "lucide-react";
+import { Check } from "lucide-react";
+import { IconTile } from "@/components/ui/IconTile";
+import { SectionHeader } from "@/components/ui/SectionHeader";
 import type { Mission } from "@/domain/missions";
-import { ProgressBar } from "./ProgressBar";
+import { ProgressBar, SegmentedProgress } from "./ProgressBar";
 
 export function MissionList({ missions }: { missions: Mission[] }) {
   return (
     <section>
-      <h2 className="section-title">
-        <Target className="size-4 text-accent" /> Misiones semanales
-      </h2>
-      <ul className="card flex flex-col gap-3">
+      <SectionHeader title="Misiones semanales" />
+      <ul className="card flex flex-col divide-y divide-hairline py-1">
         {missions.map((m) => (
-          <li key={m.id}>
-            <div className="flex items-center justify-between gap-2 text-sm">
-              <span className={`flex items-center gap-1.5 font-medium ${m.completed ? "text-success" : ""}`}>
-                {m.completed && <CheckCircle2 className="size-4" />}
-                {m.title}
-              </span>
-              <span className="text-xs text-muted">
-                {m.progress}/{m.target} · +{m.xp} XP
-              </span>
+          <li key={m.id} className="flex items-center gap-3 py-3">
+            {m.completed && <IconTile icon={Check} tone="success" />}
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className={`t-headline text-[15px] ${m.completed ? "text-muted line-through" : ""}`}>{m.title}</span>
+                <span className="chip-reward num shrink-0">+{m.xp} XP</span>
+              </div>
+              <div className="mt-2 flex items-center gap-3">
+                <div className="flex-1">
+                  {m.target > 0 && m.target <= 7 ? (
+                    <SegmentedProgress value={m.progress} total={m.target} label={m.title} />
+                  ) : (
+                    <ProgressBar
+                      ratio={m.target ? m.progress / m.target : 0}
+                      color={m.completed ? "bg-success" : undefined}
+                      className="h-2"
+                    />
+                  )}
+                </div>
+                <span className="t-meta num shrink-0">
+                  {m.progress}/{m.target}
+                </span>
+              </div>
             </div>
-            <ProgressBar
-              ratio={m.target ? m.progress / m.target : 0}
-              color={m.completed ? "bg-success" : "bg-brand"}
-              className="mt-1.5 h-1.5"
-            />
           </li>
         ))}
       </ul>

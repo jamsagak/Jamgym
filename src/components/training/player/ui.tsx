@@ -30,16 +30,16 @@ export function Stepper({
   const id = useId();
   const set = (n: number) => onChange(clean(Math.min(max, Math.max(min, n))));
   const btn =
-    "flex size-14 shrink-0 items-center justify-center rounded-2xl bg-raised text-ink transition active:scale-95 disabled:opacity-30 focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:outline-none";
+    "flex size-14 shrink-0 items-center justify-center rounded-control border border-hairline bg-raised text-ink shadow-[inset_0_1px_0_var(--color-highlight)] transition duration-(--dur-fast) active:scale-95 disabled:text-dim disabled:shadow-none disabled:active:scale-100 motion-reduce:active:scale-100";
 
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-xs font-semibold tracking-wide text-muted uppercase">
+      <label htmlFor={id} className="t-label">
         {label}
       </label>
-      <div className="flex items-center gap-2 rounded-2xl border border-line bg-surface p-1.5">
+      <div className="flex items-center gap-2 rounded-card border border-hairline bg-surface p-1.5 shadow-card">
         <button type="button" aria-label={`Restar ${step} ${unit ?? ""}`.trim()} className={btn} disabled={value <= min} onClick={() => set(value - step)}>
-          <Minus className="size-6" />
+          <Minus className="size-6" aria-hidden="true" />
         </button>
         {editing ? (
           <input
@@ -57,7 +57,7 @@ export function Stepper({
             onKeyDown={(e) => {
               if (e.key === "Enter") e.currentTarget.blur();
             }}
-            className="h-14 min-w-0 flex-1 rounded-xl bg-canvas text-center text-3xl font-bold text-ink num outline-none focus:ring-2 focus:ring-brand-strong"
+            className="num-display h-14 min-w-0 flex-1 rounded-control bg-canvas text-center text-[40px] text-ink outline-none focus:ring-2 focus:ring-brand-strong"
           />
         ) : (
           <button
@@ -65,14 +65,14 @@ export function Stepper({
             type="button"
             onClick={() => setEditing(true)}
             aria-label={`${label}: ${value}${unit ? ` ${unit}` : ""}. Toca para escribir`}
-            className="flex h-14 min-w-0 flex-1 items-baseline justify-center gap-1 rounded-xl text-ink focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:outline-none"
+            className="flex h-14 min-w-0 flex-1 items-center justify-center gap-1 rounded-control text-ink"
           >
-            <span className="text-4xl font-bold num">{value}</span>
-            {unit && <span className="text-base font-medium text-muted">{unit}</span>}
+            <span className="num-display text-[40px] leading-none">{value}</span>
+            {unit && <span className="t-meta self-end pb-1.5 font-medium">{unit}</span>}
           </button>
         )}
         <button type="button" aria-label={`Sumar ${step} ${unit ?? ""}`.trim()} className={btn} disabled={value >= max} onClick={() => set(value + step)}>
-          <Plus className="size-6" />
+          <Plus className="size-6" aria-hidden="true" />
         </button>
       </div>
     </div>
@@ -83,7 +83,7 @@ export function Stepper({
 export function EffortChips({ value, onChange }: { value: number | null; onChange: (rpe: number | null) => void }) {
   return (
     <div role="radiogroup" aria-label="¿Cómo fue?" className="flex flex-col gap-1.5">
-      <span className="text-xs font-semibold tracking-wide text-muted uppercase">¿Cómo fue? (opcional)</span>
+      <span className="t-label">¿Cómo fue? (opcional)</span>
       <div className="grid grid-cols-4 gap-2">
         {EFFORT_CHIPS.map((chip) => {
           const checked = value === chip.rpe;
@@ -94,8 +94,8 @@ export function EffortChips({ value, onChange }: { value: number | null; onChang
               role="radio"
               aria-checked={checked}
               onClick={() => onChange(checked ? null : chip.rpe)}
-              className={`h-11 rounded-full border text-sm font-semibold transition focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:outline-none ${
-                checked ? "border-brand-strong bg-brand text-on-brand" : "border-line bg-surface text-ink-2"
+              className={`h-11 rounded-full border text-sm font-semibold transition duration-(--dur-fast) active:scale-95 motion-reduce:active:scale-100 ${
+                checked ? "border-transparent bg-ink text-canvas" : "border-hairline bg-surface text-ink-2 hover:bg-raised"
               }`}
             >
               {chip.label}
@@ -123,7 +123,7 @@ export function PrimaryButton({
       type={type}
       onClick={onClick}
       disabled={disabled}
-      className="flex h-14 w-full items-center justify-center gap-2 rounded-full bg-brand text-lg font-semibold text-on-brand shadow-lg shadow-black/30 transition active:scale-[0.98] focus-visible:ring-4 focus-visible:ring-accent/60 focus-visible:outline-none disabled:bg-raised disabled:text-dim disabled:shadow-none"
+      className="btn-primary btn-lg w-full text-lg"
     >
       {children}
     </button>
@@ -146,7 +146,7 @@ export function GhostButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-line bg-surface px-4 text-sm font-semibold text-ink transition hover:border-line-strong active:scale-[0.98] disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:outline-none ${className}`}
+      className={`btn-secondary gap-1.5 text-sm ${className}`}
     >
       {children}
     </button>
@@ -173,7 +173,7 @@ export function CompactGuide({ name, images, instructions }: { name: string; ima
       {images.length > 0 && (
         <div className={`mx-auto w-full max-w-48 ${images.length === 2 ? "guide-frames" : "relative aspect-[3/2]"}`}>
           {images.map((path, i) => (
-            <figure key={path} className="guide-frame media-plate overflow-hidden rounded-xl">
+            <figure key={path} className="guide-frame media-plate overflow-hidden rounded-control">
               <Image
                 src={guideImageUrl(path)}
                 alt={`${name}: ${i === 0 ? "posición inicial" : "posición final"}`}
@@ -191,16 +191,16 @@ export function CompactGuide({ name, images, instructions }: { name: string; ima
             type="button"
             onClick={() => setOpen((o) => !o)}
             aria-expanded={open}
-            className="mx-auto flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-accent focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:outline-none"
+            className="btn-ghost mx-auto text-sm"
           >
-            <BookOpen className="size-4" /> {open ? "Ocultar pasos" : "Ver cómo se hace"}
-            <ChevronDown className={`size-4 transition-transform ${open ? "rotate-180" : ""}`} />
+            <BookOpen className="size-4" aria-hidden="true" /> {open ? "Ocultar pasos" : "Ver cómo se hace"}
+            <ChevronDown className={`size-4 motion-safe:transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
           </button>
           {open && (
-            <ol className="flex flex-col gap-2 rounded-2xl border border-line bg-surface p-4 text-sm text-ink">
+            <ol className="card flex flex-col gap-2.5 text-sm text-ink">
               {instructions.map((step, i) => (
                 <li key={i} className="flex gap-3">
-                  <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-brand/15 text-xs font-semibold text-accent">
+                  <span className="num flex size-6 shrink-0 items-center justify-center rounded-full bg-tint text-xs font-semibold text-ink-2">
                     {i + 1}
                   </span>
                   <span className="pt-0.5 leading-snug">{step}</span>

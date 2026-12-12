@@ -27,24 +27,19 @@ export function StartTrainingButton({ date, dayOfWeek, compact = false }: { date
   if (day === null) return null;
   const label = session ? "Continuar entrenamiento" : "Empezar entrenamiento";
   return (
-    <Link
-      href={`/entrenar?dia=${day}`}
-      className={`flex items-center justify-center gap-2 rounded-full bg-brand font-semibold text-on-brand shadow-lg shadow-brand/10 transition hover:bg-brand-strong active:scale-[0.98] ${
-        compact ? "h-11 text-base" : "h-14 text-lg"
-      }`}
-    >
-      <Play className={`${compact ? "size-4" : "size-5"} fill-current`} /> {label}
+    <Link href={`/entrenar?dia=${day}`} className={`btn-primary w-full ${compact ? "" : "btn-lg"}`}>
+      <Play className={`${compact ? "size-4" : "size-5"} fill-current`} aria-hidden="true" /> {label}
     </Link>
   );
 }
 
 /** "Entrenar este día" for the other training days in Mi rutina (logged as today). */
-export function TrainThisDayButton({ date, dayOfWeek }: { date: string; dayOfWeek: number }) {
+export function TrainThisDayButton({ date, dayOfWeek, primary = false }: { date: string; dayOfWeek: number; primary?: boolean }) {
   const session = useTodaySession(date);
   const resuming = session?.dayOfWeek === dayOfWeek;
   return (
-    <Link href={`/entrenar?dia=${dayOfWeek}`} className="btn-secondary mt-2 py-2 text-sm">
-      <Play className="size-4" /> {resuming ? "Continuar entrenamiento" : "Entrenar este día"}
+    <Link href={`/entrenar?dia=${dayOfWeek}`} className={`${primary ? "btn-primary" : "btn-secondary"} w-full`}>
+      <Play className={`size-4 ${primary ? "fill-current" : ""}`} aria-hidden="true" /> {resuming ? "Continuar entrenamiento" : "Entrenar este día"}
     </Link>
   );
 }
@@ -96,8 +91,8 @@ export function StaleSessionBanner({ date }: { date: string }) {
 
   return (
     <section className="card flex flex-col gap-3 border-warning/40">
-      <p className="flex items-start gap-2 text-sm text-ink-2">
-        <History className="mt-0.5 size-4 shrink-0 text-warning" />
+      <p className="t-body flex items-start gap-2">
+        <History className="mt-0.5 size-5 shrink-0 text-warning" strokeWidth={1.75} aria-hidden="true" />
         <span>
           Dejaste sin terminar el entrenamiento <span className="font-semibold text-ink">{stale.title}</span> del{" "}
           {shortDate(stale.date)}.

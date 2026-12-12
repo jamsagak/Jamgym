@@ -49,17 +49,17 @@ export function RecommendationSummary({ rec, mono = false }: { rec: Recommendati
 export function RecommendationCard({ rec }: { rec: Recommendation }) {
   const kind = rec.recommendation.reasonCode;
   return (
-    <section className="card border-brand-strong/30">
-      <div className="flex items-center justify-between">
-        <h2 className="section-title mb-0">
-          <Sparkles className="size-4 text-accent" /> Próxima sesión
+    <section className="card">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="t-eyebrow flex items-center gap-1.5 font-sans">
+          <Sparkles className="size-3.5" aria-hidden="true" /> Próxima sesión
         </h2>
-        <span className="chip bg-brand/15 text-accent-soft">{KIND_LABELS[kind] ?? kind}</span>
+        <span className="chip">{KIND_LABELS[kind] ?? kind}</span>
       </div>
-      <p className="mt-2 text-2xl font-extrabold">
+      <p className="mt-2 text-2xl font-extrabold text-ink">
         <RecommendationSummary rec={rec} mono />
       </p>
-      <p className="mt-1 text-sm text-muted">{rec.recommendation.reason}</p>
+      <p className="t-meta mt-1">{rec.recommendation.reason}</p>
     </section>
   );
 }

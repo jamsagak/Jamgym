@@ -375,12 +375,12 @@ function Shell({
               type="button"
               onClick={onClose}
               aria-label="Salir del entrenamiento"
-              className="-ml-2 flex size-11 items-center justify-center rounded-full text-ink transition hover:bg-tint focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:outline-none"
+              className="btn-icon -ml-1 text-ink"
             >
-              <X className="size-6" />
+              <X className="size-5" aria-hidden="true" />
             </button>
           ) : (
-            <span className="-ml-2 size-11" aria-hidden />
+            <span className="-ml-1 size-11" aria-hidden />
           )}
           {progress !== undefined ? (
             <div
@@ -389,14 +389,17 @@ function Shell({
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round(progress * 100)}
-              className="h-1.5 flex-1 overflow-hidden rounded-full bg-raised"
+              className="h-1.5 flex-1 overflow-hidden rounded-full bg-track"
             >
-              <div className="h-full rounded-full bg-brand transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${progress * 100}%` }} />
+              <div
+                className="h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none"
+                style={{ width: `${progress * 100}%`, backgroundImage: "var(--gradient-progress)" }}
+              />
             </div>
           ) : (
             <span className="flex-1" />
           )}
-          <span className="min-w-11 text-right text-sm font-medium text-muted num" aria-label={clock ? `Tiempo: ${clock}` : undefined}>
+          <span className="num t-meta min-w-11 text-right font-medium" aria-label={clock ? `Tiempo: ${clock}` : undefined}>
             {clock ?? ""}
           </span>
         </div>
@@ -420,15 +423,22 @@ function ExitSheet({
   hasProgress: boolean;
 }) {
   return (
-    <div className="fixed inset-0 z-[60] flex items-end bg-scrim" role="dialog" aria-modal="true" aria-labelledby="exit-title" onClick={onResume}>
+    <div
+      className="fixed inset-0 z-[60] flex items-end bg-scrim backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="exit-title"
+      onClick={onResume}
+    >
       <div
-        className="mx-auto flex w-full max-w-xl flex-col gap-3 rounded-t-3xl border-t border-line bg-surface px-5 pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+        className="anim-sheet mx-auto flex w-full max-w-xl flex-col gap-3 rounded-t-hero border-t border-hairline bg-overlay px-5 pt-2.5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-card"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 id="exit-title" className="text-xl font-bold">
+        <span aria-hidden="true" className="mx-auto mb-2 h-1 w-10 shrink-0 rounded-full bg-line-strong" />
+        <h2 id="exit-title" className="t-title text-[22px] leading-tight">
           ¿Salir del entrenamiento?
         </h2>
-        <p className="text-sm text-muted">
+        <p className="t-meta">
           Lo que ya terminaste está guardado. Si sales, puedes continuar más tarde desde Hoy.
         </p>
         <PrimaryButton onClick={onResume}>Seguir entrenando</PrimaryButton>
