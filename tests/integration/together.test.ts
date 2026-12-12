@@ -591,6 +591,30 @@ describe.skipIf(!TEST_URL)("train together: session invites (real database)", ()
       expect(relog.unlocked.map((a) => a.code)).toContain(`duo:${todayStr}`);
     });
 
+    it("the partner undoing a later, non-qualifying log keeps the duo earned by an earlier one", async () => {
+      await befriend(u.a, "ana", u.b, "beto");
+      const id = await insertInvite({ inviterId: u.a, inviteeId: u.b, sessionDate: todayStr, status: "accepted" });
+      const mission = `mission:${isoWeekKey(todayStr)}:train_together`;
+      // beto logs two exercises of one guided session (two logs of the same workout)...
+      const first = await workouts.logSessionExercise(u.b, { strength: { exerciseId: benchId, sets: [{ weightKg: 20, reps: 8 }] } });
+      await workouts.logSessionExercise(u.b, {
+        workoutId: first.workoutId,
+        strength: { exerciseId: benchId, sets: [{ weightKg: 22.5, reps: 6 }] },
+      });
+      // ...then ana logs: both get the duo, beto's from ana's transaction.
+      await logBench(u.a);
+      expect(togetherCodes(await codesOf(u.b))).toEqual([`duo:${todayStr}`, "duos:1", mission].sort());
+
+      // beto undoes his second exercise: the first log still qualifies, so the duo stays.
+      expect(await workouts.deleteLastWorkout(u.b)).toMatchObject({ partial: true });
+      expect(togetherCodes(await codesOf(u.b))).toEqual([`duo:${todayStr}`, "duos:1", mission].sort());
+      expect((await invites.listTrainingInvites(u.b)).recent).toMatchObject([{ id, bonus: "awarded" }]);
+
+      // Undoing the first (now the whole workout) revokes it.
+      expect(await workouts.deleteLastWorkout(u.b)).toMatchObject({ partial: false });
+      expect(togetherCodes(await codesOf(u.b))).toEqual([]);
+    });
+
     it("different days, a stale session with a non-friend, an unfriended or cancelled pair: nothing", async () => {
       await befriend(u.a, "ana", u.b, "beto");
       await befriend(u.a, "ana", u.c, "carla");

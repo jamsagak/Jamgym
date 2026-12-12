@@ -147,12 +147,13 @@ function Outcome({ state, me, username, name }: { state: ChallengeView["state"];
   if (!me) return null;
   if (me.completed) return <p className="text-sm font-medium text-success">¡Reto cumplido!</p>;
   if (!me.failed) return null;
+  if (state !== "finished") {
+    return <p className="text-sm text-ink-2">Esta vez no salió. Puedes seguir entrenando hasta el final del reto.</p>;
+  }
   return (
     <div className="flex items-center justify-between gap-2">
       <p className="text-sm text-ink-2">Esta vez no salió. ¿Otro reto?</p>
-      {state === "finished" && (
-        <CreateChallengeButton username={username} displayName={name} label="Otro reto" className="btn-secondary shrink-0 px-3 py-1.5 text-sm" />
-      )}
+      <CreateChallengeButton username={username} displayName={name} label="Otro reto" className="btn-secondary shrink-0 px-3 py-1.5 text-sm" />
     </div>
   );
 }

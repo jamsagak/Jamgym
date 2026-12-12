@@ -11,12 +11,19 @@
  * Progress counts only on-time logs (made before the end of the next day), so a missed
  * week cannot be fixed by back-dating a workout.
  */
-import { and, asc, desc, eq, inArray, lt, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import { getDb, type DbExecutor } from "@/db/client";
 import { consistencyChallenges, type ChallengeStatus, type ConsistencyChallengeRow, type WorkoutRow } from "@/db/schema";
 import { addDays } from "@/domain/dates";
 import { decideProfileAccess } from "@/domain/privacy";
-import { challengeAchievement, challengeProgress, nextMonday, PENDING_CHALLENGE_TTL_DAYS, type ChallengeProgress } from "@/domain/together";
+import {
+  challengeAchievement,
+  challengeProgress,
+  LATE_LOG_GRACE_DAYS,
+  nextMonday,
+  PENDING_CHALLENGE_TTL_DAYS,
+  type ChallengeProgress,
+} from "@/domain/together";
 import { today } from "../clock";
 import { isUniqueViolation, UserFacingError } from "../errors";
 import { awardAchievements, type UnlockedAchievement } from "../gamification/service";
@@ -220,6 +227,8 @@ export async function cancelChallenge(actorId: string, challengeId: string): Pro
  * Runs inside writeEntries after `userId` logged into `workout`: for each of the user's
  * active challenges that already started, checks the user's own progress (own snapshot
  * target, on-time logs only) and awards `challenge:<id>` once every week is hit.
+ * Challenges finished within the late-log grace (LATE_LOG_GRACE_DAYS after their last
+ * Sunday) are checked too, so the last Sunday logged on Monday still completes them.
  * Returns the newly unlocked achievements (linked to `workout`, so an undo revokes them).
  */
 export async function evaluateChallenges(
@@ -232,7 +241,15 @@ export async function evaluateChallenges(
   const active = await tx
     .select()
     .from(c)
-    .where(and(partyOf(userId), eq(c.status, "active"), lte(c.startWeek, workout.performedOn)));
+    .where(
+      and(
+        partyOf(userId),
+        inArray(c.status, ["active", "finished"]),
+        lte(c.startWeek, workout.performedOn),
+        // Last Sunday (end_week + 6) no older than the grace: active ones always pass.
+        gte(c.endWeek, addDays(todayStr, -6 - LATE_LOG_GRACE_DAYS)),
+      ),
+    );
   const started = active.filter((r): r is ConsistencyChallengeRow & { startWeek: string; endWeek: string } => !!r.startWeek && !!r.endWeek);
   if (!started.length) return [];
 
@@ -277,7 +294,7 @@ function stateOf(row: ConsistencyChallengeRow, userId: string): ChallengeState {
 /**
  * The viewer's challenges with friends: every live one, then the last RECENT_ENDED ended
  * ones (stale rows of former friends are never shown). A challenge where both people have
- * already missed a week is finished early.
+ * already missed a week is finished early, when both share workouts and routine.
  */
 export async function listChallenges(userId: string): Promise<ChallengeView[]> {
   const db = getDb();
@@ -312,7 +329,7 @@ export async function listChallenges(userId: string): Promise<ChallengeView[]> {
   const to = withProgress.reduce<string | null>((max, r) => (max === null || r.endWeek > max ? r.endWeek : max), null);
   const [people, settings, trained] = await Promise.all([
     getPublicPeople(db, partnerIds),
-    getPrivacySettingsMap(partnerIds, db),
+    getPrivacySettingsMap([userId, ...partnerIds], db),
     from && to
       ? getTrainedDatesForUsers(db, [userId, ...withProgress.map(partnerOf)], from, addDays(to, 6), { onTimeOnly: true })
       : Promise.resolve(new Map<string, string[]>()),
@@ -332,17 +349,22 @@ export async function listChallenges(userId: string): Promise<ChallengeView[]> {
         target ? challengeProgress({ startWeek: r.startWeek!, weeks: r.weeks, target, trainedDates: trained.get(id) ?? [], today: todayStr }) : null;
       me = progressOf(userId, iCreated ? r.creatorTarget : r.opponentTarget);
       const theirs = progressOf(partnerId, iCreated ? r.opponentTarget : r.creatorTarget);
-      // Both already missed a week: nothing left to play for, so it ends now.
-      if (r.status === "active" && me?.failed && theirs?.failed) {
+      // The target reveals planned days, so a side is visible only with both workouts and routine.
+      const visible = (settingsOf: string) => {
+        const access = decideProfileAccess("friends", settings.get(settingsOf)!);
+        return access.workouts && access.routine;
+      };
+      const theirsVisible = visible(partnerId);
+      // Both already missed a week: nothing left to play for, so it ends now. Only when each
+      // side's outcome is visible to the other: the early end itself reveals both misses.
+      if (r.status === "active" && me?.failed && theirs?.failed && theirsVisible && visible(userId)) {
         await db
           .update(c)
           .set({ status: "finished", endedAt: sql`now()` })
           .where(and(eq(c.id, r.id), eq(c.status, "active")));
         state = "finished";
       }
-      // The target reveals planned days, so the friend's side needs both workouts and routine.
-      const access = decideProfileAccess("friends", settings.get(partnerId)!);
-      them = access.workouts && access.routine ? theirs : null;
+      them = theirsVisible ? theirs : null;
     }
     views.push({ id: r.id, person, weeks: r.weeks, startWeek: r.startWeek, state, me, them });
   }

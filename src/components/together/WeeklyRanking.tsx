@@ -17,8 +17,9 @@ export function WeeklyRanking({ ranking }: { ranking: WeeklyRankingData }) {
     <ol className="card flex flex-col divide-y divide-line p-0">
       {entries.map((e) => (
         <li key={e.person.username} className={`flex items-center gap-3 px-4 py-3 ${e.self ? "bg-brand/5" : ""}`}>
-          <span className="num w-6 shrink-0 text-center text-sm font-bold text-ink-2" aria-label={`Puesto ${e.rank}`}>
-            {e.rank}
+          <span className="num w-6 shrink-0 text-center text-sm font-bold text-ink-2">
+            <span aria-hidden="true">{e.rank}</span>
+            <span className="sr-only">Puesto {e.rank}</span>
           </span>
           {e.self ? (
             <Avatar name={e.person.name} username={e.person.username} image={e.person.image} size="sm" />

@@ -118,17 +118,24 @@ export async function listRecentRecords(userId: string, limit: number, db: DbExe
     .limit(limit);
 }
 
-/** Inserts candidates idempotently (codes are unique per user); returns only the ones unlocked right now. */
+/**
+ * Inserts candidates idempotently (codes are unique per user); returns only the ones unlocked right now.
+ * `unlockedAt` (a Postgres timestamptz as text, microseconds kept) overrides the default
+ * now(): awards made for another user's log carry that log's time, so undoing a later log
+ * of theirs (which deletes by `unlocked_at >=` its time) leaves them alone.
+ */
 export async function awardAchievements(
   db: DbExecutor,
   userId: string,
   candidates: AchievementCandidate[],
   workoutId: string | null,
+  unlockedAt?: string,
 ): Promise<UnlockedAchievement[]> {
   if (candidates.length === 0) return [];
+  const stamp = unlockedAt ? { unlockedAt: sql`${unlockedAt}::timestamptz` } : {};
   const inserted = await db
     .insert(achievements)
-    .values(candidates.map((c) => ({ ...c, userId, workoutId })))
+    .values(candidates.map((c) => ({ ...c, userId, workoutId, ...stamp })))
     .onConflictDoNothing({ target: [achievements.userId, achievements.code] })
     .returning({
       code: achievements.code,

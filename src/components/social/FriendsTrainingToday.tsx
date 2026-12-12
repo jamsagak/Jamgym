@@ -12,7 +12,8 @@ export interface TomorrowSession {
 
 /**
  * Hoy → "Amigos que entrenan hoy" (compact). Renders when there are friends training today
- * or a session agreed for tomorrow; otherwise nothing.
+ * or a session agreed for tomorrow (titled "Próximo entreno juntos" when that is all it
+ * shows); otherwise nothing.
  */
 export function FriendsTrainingTodayCard({ friends, tomorrow = null }: { friends: FriendTrainingToday[]; tomorrow?: TomorrowSession | null }) {
   if (!friends.length && !tomorrow) return null;
@@ -20,7 +21,7 @@ export function FriendsTrainingTodayCard({ friends, tomorrow = null }: { friends
     <section>
       <div className="flex items-center justify-between">
         <h2 className="section-title">
-          <Users className="size-4 text-accent" /> Amigos que entrenan hoy
+          <Users className="size-4 text-accent" /> {friends.length ? "Amigos que entrenan hoy" : "Próximo entreno juntos"}
         </h2>
         <Link href="/juntos#hoy" className="mb-2 flex items-center text-xs text-muted hover:text-ink">
           Entrenar juntos <ChevronRight className="size-3" />

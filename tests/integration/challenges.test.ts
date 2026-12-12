@@ -404,6 +404,33 @@ describe.skipIf(!TEST_URL)("train together: consistency challenges (real databas
       expect((await logBench(u.a)).unlocked.map((a) => a.code)).toContain(`challenge:${id}`);
     });
 
+    it("the last Sunday logged on the grace Monday still completes and awards the challenge", async () => {
+      await befriend(u.a, "ana", u.b, "beto");
+      // Two weeks whose last Sunday is the day before `lastMonday` (its grace Monday).
+      const startWeek = addDays(thisMonday, -21);
+      const sunday = addDays(startWeek, 13);
+      const graceMonday = addDays(sunday, 1);
+      const id = await insertChallenge({ creatorId: u.a, opponentId: u.b, status: "active", startWeek });
+      await trained(u.a, startWeek);
+      // Sunday's workout, logged on Monday morning (on time: before the end of the next day).
+      await trained(u.a, sunday, new Date(`${graceMonday}T09:00:00`));
+      const [sundayWorkout] = await db
+        .select()
+        .from(schema.workouts)
+        .where(and(eq(schema.workouts.userId, u.a), eq(schema.workouts.performedOn, sunday)));
+
+      // The hook as writeEntries runs it on that Monday: it finalizes first, then evaluates.
+      const unlocked = await challenges.evaluateChallenges(db, u.a, sundayWorkout!, graceMonday);
+      expect(unlocked.map((a) => a.code)).toEqual([`challenge:${id}`]);
+      expect((await challengeRow(id)).status).toBe("finished");
+      expect(await challengeCodesOf(u.a)).toEqual([`challenge:${id}`]);
+      expect(await challenges.listChallenges(u.a)).toMatchObject([{ id, state: "finished", me: { completed: true } }]);
+
+      // Past the grace day the finished challenge is no longer evaluated.
+      await db.execute(sql`delete from achievements where code = ${`challenge:${id}`}`);
+      expect(await challenges.evaluateChallenges(db, u.a, sundayWorkout!, addDays(graceMonday, 1))).toEqual([]);
+    });
+
     it("a challenge that has not started yet awards nothing", async () => {
       await befriend(u.a, "ana", u.b, "beto");
       await insertChallenge({ creatorId: u.a, opponentId: u.b, status: "active", startWeek: nextMonday(todayStr) });
@@ -427,6 +454,17 @@ describe.skipIf(!TEST_URL)("train together: consistency challenges (real databas
       await trained(u.b, lastMonday);
       expect(await challenges.listChallenges(u.a)).toMatchObject([{ id: running, state: "active" }]);
       expect((await challengeRow(running)).status).toBe("active");
+    });
+
+    it("both missed a week but one side is private: it does not finish early", async () => {
+      await befriend(u.a, "ana", u.b, "beto");
+      // The friend's progress is private to the viewer.
+      await privacy.updatePrivacySettings(u.b, { shareRoutine: false });
+      const id = await insertChallenge({ creatorId: u.a, opponentId: u.b, weeks: 4, status: "active", startWeek: lastMonday });
+      expect(await challenges.listChallenges(u.a)).toMatchObject([{ id, state: "active", me: { failed: true }, them: null }]);
+      // Nor from the private side: the viewer's own progress is what the friend cannot see.
+      expect(await challenges.listChallenges(u.b)).toMatchObject([{ id, state: "active" }]);
+      expect((await challengeRow(id)).status).toBe("active");
     });
 
     it("the friend's side is private unless they share both workouts and routine", async () => {

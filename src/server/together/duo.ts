@@ -12,7 +12,9 @@
  * - Only logs made after the invite was accepted count, for both people. Accepting after
  *   both already trained awards nothing (by design; the accept UI says so).
  * - Achievements link to each participant's own workout, so undoing it revokes them and a
- *   re-log awards the same code again. `duo_awarded_at` is never cleared.
+ *   re-log awards the same code again. `duo_awarded_at` is never cleared. The partner's
+ *   awards carry the time of their first qualifying log (not this transaction's), so the
+ *   partner undoing a later log of that workout keeps them while that log remains.
  * - Concurrent logs by both people serialize on lockPair; the second sees the first's
  *   committed logs.
  * - Known rare race: if B has sessions with A and C on the same date and all three log at
@@ -29,7 +31,7 @@ import { duoAchievements, LATE_LOG_GRACE_DAYS } from "@/domain/together";
 import { awardAchievements, countDuosBetween, getWeeklyMissions, type UnlockedAchievement } from "../gamification/service";
 import { lockPair, relationBetween } from "../social/access";
 import { createNotification } from "../social/notifications";
-import { hasLogSince } from "../workouts/repository";
+import { firstLogSince, hasLogSince } from "../workouts/repository";
 import { pairLockKey } from "./locks";
 
 /**
@@ -73,15 +75,16 @@ export async function evaluateDuoSessions(
 
     const acceptedAt = invite.respondedAt;
     if (!(await hasLogSince(tx, workout.id, acceptedAt))) continue;
-    const partnerWorkoutId = await latestQualifyingWorkout(tx, partnerId, date, acceptedAt);
-    if (!partnerWorkoutId) continue;
+    const partnerLog = await latestQualifyingWorkout(tx, partnerId, date, acceptedAt);
+    if (!partnerLog) continue;
 
+    // The actor's awards use this transaction's time (its own log); the partner's use their log's.
     const participants = [
-      { id: userId, workoutId: workout.id },
-      { id: partnerId, workoutId: partnerWorkoutId },
+      { id: userId, workoutId: workout.id, unlockedAt: undefined },
+      { id: partnerId, workoutId: partnerLog.workoutId, unlockedAt: partnerLog.firstLogAt },
     ];
     for (const p of participants) {
-      const awarded = await awardDuo(tx, p.id, date, p.workoutId);
+      const awarded = await awardDuo(tx, p.id, date, p.workoutId, p.unlockedAt);
       if (p.id === userId) unlocked.push(...awarded);
     }
 
@@ -97,7 +100,7 @@ export async function evaluateDuoSessions(
     for (const p of participants) {
       const { weekKey, missions } = await getWeeklyMissions(p.id, date, tx);
       const together = missions.filter((m) => m.id === "train_together");
-      const awarded = await awardAchievements(tx, p.id, missionAchievements(weekKey, together), p.workoutId);
+      const awarded = await awardAchievements(tx, p.id, missionAchievements(weekKey, together), p.workoutId, p.unlockedAt);
       if (p.id === userId) unlocked.push(...awarded);
     }
   }
@@ -105,10 +108,16 @@ export async function evaluateDuoSessions(
 }
 
 /**
- * The partner's latest workout on `date` with a log made after `since`, locked FOR KEY SHARE
- * so an undo running at the same time cannot delete it under the achievement inserted here.
+ * The partner's latest workout on `date` with a log made after `since`, and the time of its
+ * first such log. Locked FOR KEY SHARE so an undo running at the same time cannot delete it
+ * under the achievement inserted here.
  */
-async function latestQualifyingWorkout(tx: DbExecutor, partnerId: string, date: string, since: Date): Promise<string | null> {
+async function latestQualifyingWorkout(
+  tx: DbExecutor,
+  partnerId: string,
+  date: string,
+  since: Date,
+): Promise<{ workoutId: string; firstLogAt: string } | null> {
   const candidates = await tx
     .select({ id: workouts.id })
     .from(workouts)
@@ -116,13 +125,20 @@ async function latestQualifyingWorkout(tx: DbExecutor, partnerId: string, date: 
     .orderBy(desc(workouts.createdAt), asc(workouts.id))
     .for("key share");
   for (const c of candidates) {
-    if (await hasLogSince(tx, c.id, since)) return c.id;
+    const firstLogAt = await firstLogSince(tx, c.id, since);
+    if (firstLogAt) return { workoutId: c.id, firstLogAt };
   }
   return null;
 }
 
 /** Awards `duo:<date>` (and a milestone) to `userId` unless they already have it. */
-async function awardDuo(tx: DbExecutor, userId: string, date: string, workoutId: string): Promise<UnlockedAchievement[]> {
+async function awardDuo(
+  tx: DbExecutor,
+  userId: string,
+  date: string,
+  workoutId: string,
+  unlockedAt: string | undefined,
+): Promise<UnlockedAchievement[]> {
   const code = `duo:${date}`;
   const [existing] = await tx
     .select({ code: achievements.code })
@@ -133,7 +149,7 @@ async function awardDuo(tx: DbExecutor, userId: string, date: string, workoutId:
   const week = isoWeekRange(date);
   const weekDuoCount = await countDuosBetween(tx, userId, week.start, week.end);
   const lifetimeDuoCount = await countDuos(tx, userId);
-  return awardAchievements(tx, userId, duoAchievements({ date, weekDuoCount, lifetimeDuoCount }), workoutId);
+  return awardAchievements(tx, userId, duoAchievements({ date, weekDuoCount, lifetimeDuoCount }), workoutId, unlockedAt);
 }
 
 /** Every `duo:<date>` of the user (`duos:<n>` milestones do not match `duo:%`). */

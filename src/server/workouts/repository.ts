@@ -265,6 +265,22 @@ export async function hasLogSince(db: DbExecutor, workoutId: string, since: Date
   return Boolean(rows[0]?.found);
 }
 
+/**
+ * `logged_at` (as text, microseconds kept) of the workout's earliest strength set or cardio
+ * log with `logged_at >= since`, or null when there is none.
+ */
+export async function firstLogSince(db: DbExecutor, workoutId: string, since: Date): Promise<string | null> {
+  const ts = sql`${since.toISOString()}::timestamptz`;
+  const rows = await db.execute<{ first: string | null }>(sql`
+    select (min(logged_at))::text as first from (
+      select ${strengthSets.loggedAt} as logged_at from ${strengthSets} where ${strengthSets.workoutId} = ${workoutId} and ${strengthSets.loggedAt} >= ${ts}
+      union all
+      select ${cardioLogs.loggedAt} from ${cardioLogs} where ${cardioLogs.workoutId} = ${workoutId} and ${cardioLogs.loggedAt} >= ${ts}
+    ) logs
+  `);
+  return rows[0]?.first ?? null;
+}
+
 export async function getExerciseIdsLoggedOn(db: DbExecutor, userId: string, date: string): Promise<string[]> {
   const rows = await db.execute<{ exercise_id: string }>(sql`
     select s.exercise_id from ${strengthSets} s join ${workouts} w on w.id = s.workout_id

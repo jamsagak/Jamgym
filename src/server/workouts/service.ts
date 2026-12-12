@@ -368,7 +368,8 @@ export async function deleteLastWorkout(userId: string): Promise<DeletedWorkout 
       const ts = sql`${last.ts}::timestamptz`;
       await tx.delete(strengthSets).where(and(eq(strengthSets.workoutId, workout.id), eq(strengthSets.loggedAt, ts)));
       await tx.delete(cardioLogs).where(and(eq(cardioLogs.workoutId, workout.id), eq(cardioLogs.loggedAt, ts)));
-      // Achievements are awarded in the same transaction as the log (same now()).
+      // Achievements carry the time of the log that earned them: the same transaction's now(),
+      // or, for a duo awarded from the partner's log, this user's first qualifying log.
       await tx.execute(
         sql`delete from achievements where user_id = ${userId} and workout_id = ${workout.id} and unlocked_at >= ${last.ts}::timestamptz`,
       );
