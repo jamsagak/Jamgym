@@ -108,7 +108,7 @@ export function PlayerCard({
               <span className="t-meta">/{progress.needed} XP</span>
             </p>
             <p className="t-meta">
-              Nivel <span className="num">{progress.level + 1}</span>
+              Hacia el nivel <span className="num">{progress.level + 1}</span>
             </p>
           </div>
           <ProgressBar ratio={progress.ratio} className="mt-2 h-2" spark />
