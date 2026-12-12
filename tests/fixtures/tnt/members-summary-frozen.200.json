@@ -1,0 +1,19 @@
+{
+  "member": { "id": "mbr_000789", "code": "TNT0789", "displayName": "Bruno R.", "status": "active" },
+  "homeGym": { "id": "gym_norte", "name": "Sede Norte Demo", "address": "Calle Prueba 456", "district": "Distrito Norte" },
+  "membership": {
+    "isCurrent": true,
+    "blockReason": "none",
+    "current": {
+      "planName": "Mensual Demo",
+      "status": "frozen",
+      "startDate": "2026-11-20",
+      "endDate": "2026-12-27",
+      "accessScope": "single_gym",
+      "gymNames": ["Sede Norte Demo"]
+    },
+    "scheduled": null
+  },
+  "freeze": { "active": true, "startsOn": "2026-12-09", "resumeOn": "2026-12-16", "daysLeftThisMembership": 3 },
+  "access": { "qrPayload": "TNT0789", "qrFormat": "text" }
+}

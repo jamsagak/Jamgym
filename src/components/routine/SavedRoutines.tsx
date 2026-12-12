@@ -40,6 +40,7 @@ export function SavedRoutines({ routines }: { routines: SavedRoutine[] }) {
               <p className="text-xs text-faint">
                 {r.days} {r.days === 1 ? "día" : "días"} · {formatShortDate(r.createdOn)}
                 {r.copiedFrom && <> · copiada de @{r.copiedFrom}</>}
+                {r.fromTrainer && <> · de tu entrenador{r.trainerName ? ` ${r.trainerName}` : ""}</>}
               </p>
             </div>
             <button

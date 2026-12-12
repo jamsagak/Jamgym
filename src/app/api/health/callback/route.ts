@@ -7,7 +7,7 @@ import { GoogleHealthApi, HealthApiError } from "@/server/health/api";
 import { CALLBACK_PATH, STATE_COOKIE, appOrigin, isHealthAvailable, redirectUri } from "@/server/health/config";
 import { saveHealthConnection } from "@/server/health/connection";
 import { exchangeCode, verifyOAuthState } from "@/server/health/oauth";
-import { getCurrentUser } from "@/server/users/currentUser";
+import { gateRedirectPath } from "@/server/users/currentUser";
 
 export const dynamic = "force-dynamic";
 
@@ -22,8 +22,8 @@ export async function GET(request: NextRequest) {
     return response;
   };
 
-  const user = await getCurrentUser();
-  if (!user) return NextResponse.redirect(new URL("/login", origin));
+  const { user, path } = await gateRedirectPath();
+  if (!user) return NextResponse.redirect(new URL(path, origin));
   if (!isHealthAvailable()) return back("unavailable");
 
   const params = request.nextUrl.searchParams;

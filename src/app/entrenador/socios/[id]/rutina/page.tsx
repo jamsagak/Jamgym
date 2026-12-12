@@ -1,0 +1,78 @@
+import type { Metadata } from "next";
+import { BackButton } from "@/components/ui/BackButton";
+import { RoutineDraftEditor, type RoutineDraft } from "@/components/trainer/RoutineDraftEditor";
+import { UserFacingError } from "@/server/errors";
+import { getLibraryPickerCatalog } from "@/server/routines/editor";
+import { openMemberRoutineEditor } from "@/server/trainer/assignments";
+import { getTrainerContext } from "@/server/trainer/profiles";
+import { requestMeta } from "@/server/trainer/requestMeta";
+import { getTemplate } from "@/server/trainer/templates";
+import { requireUser } from "@/server/users/currentUser";
+
+export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "Rutina para el socio" };
+
+/**
+ * `/entrenador/socios/<id>/rutina[?plantilla=<templateId> | ?propuesta=<routineId>]`:
+ * prepare a routine for a member (from scratch or from a template, tweaked before
+ * sending) or edit a proposal the member has not answered yet.
+ */
+export default async function MemberRoutinePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ plantilla?: string; propuesta?: string }>;
+}) {
+  const user = await requireUser();
+  const trainer = await getTrainerContext(user);
+  const id = decodeURIComponent((await params).id);
+  const { plantilla, propuesta } = await searchParams;
+  const back = `/entrenador/socios/${encodeURIComponent(id)}`;
+
+  try {
+    if (!trainer) throw new UserFacingError("Esta sección es para entrenadores de TNT.");
+    // Scope check + audit ("view", with the proposal's id when one is opened).
+    const { scope, proposal } = await openMemberRoutineEditor(trainer, id, propuesta || null, await requestMeta());
+    const catalog = await getLibraryPickerCatalog();
+    let draft: RoutineDraft = { name: "", description: "", level: "beginner", goal: "general", shared: false, days: [] };
+    let names: Record<string, string> = {};
+    let templateId: string | null = null;
+    let proposalId: string | null = null;
+    if (proposal) {
+      proposalId = proposal.id;
+      draft = { ...draft, name: proposal.name, days: proposal.days };
+    } else if (plantilla) {
+      const template = await getTemplate(trainer, plantilla);
+      templateId = template.id;
+      names = template.names;
+      draft = {
+        ...draft,
+        name: template.name,
+        level: template.level,
+        goal: template.goal,
+        days: template.days.map(({ dayOfWeek, title, exercises }) => ({ dayOfWeek, title, exercises })),
+      };
+    }
+    return (
+      <RoutineDraftEditor
+        target={{ kind: "member", tntMemberId: scope.tntMemberId, memberName: scope.displayName, templateId, proposalId }}
+        initial={draft}
+        catalog={catalog}
+        names={names}
+        backHref={back}
+      />
+    );
+  } catch (error) {
+    if (!(error instanceof UserFacingError)) throw error;
+    return (
+      <main className="flex flex-col gap-5">
+        <header className="flex items-center gap-3">
+          <BackButton fallback={back} />
+          <h1 className="text-2xl font-bold">Rutina para el socio</h1>
+        </header>
+        <p className="card text-sm text-muted">{error.message}</p>
+      </main>
+    );
+  }
+}

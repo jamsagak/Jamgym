@@ -31,6 +31,7 @@ import {
   type DayExercise,
   type EditableDay,
 } from "@/domain/routineEdit";
+import type { EquipmentItem } from "@/domain/types";
 import type { DayEditorData, PickerExercise } from "@/server/routines/editor";
 import { BottomSheet } from "./BottomSheet";
 import { ExercisePicker } from "./ExercisePicker";
@@ -48,6 +49,66 @@ export function DayEditor({ data }: { data: DayEditorData }) {
     () => ({ dayOfWeek: data.dayOfWeek, title: data.title, exercises: data.exercises }),
     [data.dayOfWeek, data.title, data.exercises],
   );
+  return (
+    <DayEditorCore
+      initial={initial}
+      catalog={data.picker.catalog}
+      equipment={data.picker.equipment}
+      names={data.names}
+      eyebrow={`${data.dayName} · ${data.routineName}`}
+      backLabel="Rutina"
+      onLeave={() => router.push(`/rutina#dia-${data.dayOfWeek}`)}
+      onSave={async (day) => {
+        const result = await saveRoutineDayAction({
+          routineId: data.routineId,
+          dayOfWeek: day.dayOfWeek,
+          title: day.title.trim(),
+          exercises: day.exercises,
+        });
+        if (!result.ok) {
+          show({ variant: "error", title: "No se pudo guardar", description: result.error });
+          return false;
+        }
+        show({ variant: "info", title: "Rutina guardada", description: `${data.dayName}: ${result.data.title}` });
+        router.push(`/rutina#dia-${data.dayOfWeek}`);
+        router.refresh();
+        return true;
+      }}
+    />
+  );
+}
+
+/**
+ * The day editor itself (routine day, trainer template day, routine for a member):
+ * undo history, reorder, replace/add with the alternatives picker, sets and rep
+ * ranges. Nothing is kept until `onSave` returns true; "Cancelar" asks before
+ * discarding changes and calls `onLeave`.
+ */
+export function DayEditorCore({
+  initial,
+  catalog,
+  equipment,
+  names,
+  eyebrow,
+  heading = "Editar día",
+  backLabel,
+  saveLabel = "Guardar",
+  onSave,
+  onLeave,
+}: {
+  initial: EditableDay;
+  catalog: PickerExercise[];
+  equipment: EquipmentItem[] | null;
+  names: Record<string, string>;
+  eyebrow: string;
+  heading?: string;
+  backLabel: string;
+  saveLabel?: string;
+  /** Persists (or hands back) the day; true when it was accepted (the caller navigates). */
+  onSave: (day: EditableDay) => Promise<boolean>;
+  onLeave: () => void;
+}) {
+  const { show } = useToast();
   const [day, setDay] = useState<EditableDay>(initial);
   const [history, setHistory] = useState<EditableDay[]>([]);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -58,8 +119,8 @@ export function DayEditor({ data }: { data: DayEditorData }) {
   const [saving, startSaving] = useTransition();
   const titleTyping = useRef(false);
 
-  const byId = useMemo(() => new Map(data.picker.catalog.map((c) => [c.id, c])), [data.picker.catalog]);
-  const nameOf = (id: string) => byId.get(id)?.name ?? data.names[id] ?? "Ejercicio";
+  const byId = useMemo(() => new Map(catalog.map((c) => [c.id, c])), [catalog]);
+  const nameOf = (id: string) => byId.get(id)?.name ?? names[id] ?? "Ejercicio";
   const dirty = !sameDay(day, initial);
   const problem = dayProblem(day);
 
@@ -124,26 +185,11 @@ export function DayEditor({ data }: { data: DayEditorData }) {
     if (dirty) setDiscarding(true);
     else leave();
   };
-  const leave = () => {
-    router.push(`/rutina#dia-${data.dayOfWeek}`);
-  };
+  const leave = () => onLeave();
 
   const save = () =>
     startSaving(async () => {
-      const result = await saveRoutineDayAction({
-        routineId: data.routineId,
-        dayOfWeek: day.dayOfWeek,
-        title: day.title.trim(),
-        exercises: day.exercises,
-      });
-      if (!result.ok) {
-        show({ variant: "error", title: "No se pudo guardar", description: result.error });
-        return;
-      }
-      show({ variant: "info", title: "Rutina guardada", description: `${data.dayName}: ${result.data.title}` });
-      setHistory([]);
-      router.push(`/rutina#dia-${data.dayOfWeek}`);
-      router.refresh();
+      if (await onSave({ ...day, title: day.title.trim() })) setHistory([]);
     });
 
   const drag = useDragReorder(move);
@@ -153,7 +199,7 @@ export function DayEditor({ data }: { data: DayEditorData }) {
     <main className="flex flex-col gap-5 pb-24">
       <header className="flex items-center gap-2">
         <button type="button" onClick={cancel} className="-ml-2 flex h-11 items-center gap-1 rounded-full px-2 text-sm font-medium text-muted hover:text-ink">
-          <ChevronLeft className="size-5" /> Rutina
+          <ChevronLeft className="size-5" /> {backLabel}
         </button>
         <span className="flex-1" />
         <button
@@ -167,10 +213,8 @@ export function DayEditor({ data }: { data: DayEditorData }) {
       </header>
 
       <div>
-        <p className="text-sm text-muted">
-          {data.dayName} · {data.routineName}
-        </p>
-        <h1 className="text-2xl font-bold">Editar día</h1>
+        <p className="text-sm text-muted">{eyebrow}</p>
+        <h1 className="text-2xl font-bold">{heading}</h1>
       </div>
 
       <label className="flex flex-col gap-1.5">
@@ -242,7 +286,7 @@ export function DayEditor({ data }: { data: DayEditorData }) {
               Cancelar
             </button>
             <button type="button" onClick={save} className="btn-primary h-12" disabled={!dirty || !!problem || saving}>
-              {saving ? "Guardando…" : "Guardar"}
+              {saving ? "Guardando…" : saveLabel}
             </button>
           </div>
         </div>
@@ -252,8 +296,8 @@ export function DayEditor({ data }: { data: DayEditorData }) {
         <ExercisePicker
           title={picker.mode === "replace" ? "Reemplazar ejercicio" : "Añadir ejercicio"}
           target={replaceTarget ?? null}
-          catalog={data.picker.catalog}
-          equipment={data.picker.equipment}
+          catalog={catalog}
+          equipment={equipment}
           excludeIds={day.exercises.map((x) => x.exerciseId)}
           onPick={pick}
           onClose={() => setPicker(null)}

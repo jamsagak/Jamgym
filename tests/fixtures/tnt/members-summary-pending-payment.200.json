@@ -1,0 +1,7 @@
+{
+  "member": { "id": "mbr_000654", "code": "TNT0654", "displayName": "Pablo S.", "status": "active" },
+  "homeGym": { "id": "gym_centro", "name": "Sede Centro Demo", "address": "Av. Ejemplo 100", "district": "Distrito Demo" },
+  "membership": { "isCurrent": false, "blockReason": "pending_payment", "current": null, "scheduled": null },
+  "freeze": null,
+  "access": { "qrPayload": "TNT0654", "qrFormat": "text" }
+}

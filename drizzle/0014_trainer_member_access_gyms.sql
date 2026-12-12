@@ -1,0 +1,1 @@
+ALTER TABLE "trainer_members" ADD COLUMN "access_gym_names" text[] DEFAULT '{}'::text[] NOT NULL;

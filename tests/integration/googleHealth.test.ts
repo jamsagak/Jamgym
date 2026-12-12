@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ALL_TABLES, createTestUser } from "./helpers";
+import { createTestUser, truncateTables } from "./helpers";
 
 const TEST_URL = process.env.TEST_DATABASE_URL;
 const ALL_SCOPES = [
@@ -130,7 +130,7 @@ describe.skipIf(!TEST_URL)("Google Health sync (mocked Google, real database)", 
     closeDb = client.closeDb;
     db = client.getDb();
     await migrate(db, { migrationsFolder: "./drizzle" });
-    await db.execute(sql.raw(`truncate table ${ALL_TABLES} restart identity cascade`));
+    await truncateTables();
     await (await import("@/db/seed")).seed();
     a = await createTestUser("watch.a@example.com");
     b = await createTestUser("watch.b@example.com");

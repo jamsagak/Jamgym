@@ -1,0 +1,19 @@
+{
+  "member": { "id": "mbr_000321", "code": "TNT0321", "displayName": "Elena V.", "status": "active" },
+  "homeGym": { "id": "gym_centro", "name": "Sede Centro Demo", "address": "Av. Ejemplo 100", "district": "Distrito Demo" },
+  "membership": {
+    "isCurrent": false,
+    "blockReason": "expired",
+    "current": {
+      "planName": "Mensual Demo",
+      "status": "expired",
+      "startDate": "2026-10-01",
+      "endDate": "2026-11-01",
+      "accessScope": "single_gym",
+      "gymNames": ["Sede Centro Demo"]
+    },
+    "scheduled": null
+  },
+  "freeze": { "active": false, "startsOn": null, "resumeOn": null, "daysLeftThisMembership": 0 },
+  "access": { "qrPayload": "TNT0321", "qrFormat": "text" }
+}

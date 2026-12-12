@@ -14,12 +14,19 @@ const TABS = [
 
 export function BottomNav() {
   const pathname = usePathname();
-  // Login and the full-screen flows (onboarding, guided training, routine editor) have no tab bar.
+  // Login, the access screens (no invitation, membership not current, linking — a mandatory gate for
+  // TNT members who have not linked yet; voluntary visitors get a back button there) and the full-screen flows (onboarding, guided training, routine editors, access QR) have no tab bar.
   if (
     pathname === "/login" ||
+    pathname === "/sin-invitacion" ||
+    pathname === "/membresia-no-vigente" ||
+    pathname === "/vincular" ||
     pathname.startsWith("/onboarding") ||
-    pathname.startsWith("/entrenar") ||
-    pathname.startsWith("/rutina/editar")
+    pathname === "/entrenar" ||
+    pathname.startsWith("/entrenar/") ||
+    pathname.startsWith("/rutina/editar") ||
+    pathname.startsWith("/acceso") ||
+    /^\/entrenador\/(plantillas\/[^/]+|socios\/[^/]+\/rutina)/.test(pathname)
   ) {
     return null;
   }
@@ -31,8 +38,9 @@ export function BottomNav() {
             href === "/"
               ? pathname === "/"
               : pathname.startsWith(href) ||
-                // Friends, notifications and achievements are reached from Perfil.
-                (href === "/perfil" && ["/amigos", "/notificaciones", "/logros"].some((p) => pathname.startsWith(p)));
+                // Friends, notifications, achievements, membership and the trainer workspace are reached from Perfil.
+                (href === "/perfil" &&
+                  ["/amigos", "/notificaciones", "/logros", "/membresia", "/entrenador"].some((p) => pathname.startsWith(p)));
           return (
             <li key={href}>
               <Link

@@ -92,7 +92,7 @@ export async function getFriendRoutine(db: DbExecutor, ownerId: string): Promise
   };
 }
 
-async function recentWorkouts(db: DbExecutor, ownerId: string, limit: number): Promise<FriendWorkoutSummary[]> {
+export async function recentWorkouts(db: DbExecutor, ownerId: string, limit: number): Promise<FriendWorkoutSummary[]> {
   const rows = await db
     .select({ id: workouts.id, date: workouts.performedOn, title: workouts.title })
     .from(workouts)
@@ -129,7 +129,7 @@ async function recentWorkouts(db: DbExecutor, ownerId: string, limit: number): P
 }
 
 /** Heaviest set per exercise (top 5). */
-async function topPrs(db: DbExecutor, ownerId: string): Promise<{ exerciseName: string; weightKg: number }[]> {
+export async function topPrs(db: DbExecutor, ownerId: string): Promise<{ exerciseName: string; weightKg: number }[]> {
   const rows = await db
     .select({ exerciseName: exercises.name, weightKg: max(strengthSets.weightKg).mapWith(Number) })
     .from(strengthSets)
@@ -142,7 +142,7 @@ async function topPrs(db: DbExecutor, ownerId: string): Promise<{ exerciseName: 
   return rows.map((r) => ({ exerciseName: r.exerciseName, weightKg: r.weightKg ?? 0 }));
 }
 
-async function weightTrend(db: DbExecutor, ownerId: string): Promise<NonNullable<FriendProfileView["bodyWeight"]>> {
+export async function weightTrend(db: DbExecutor, ownerId: string): Promise<NonNullable<FriendProfileView["bodyWeight"]>> {
   const logs = await listWeightLogs(db, ownerId, addDays(today(), -90));
   // One point per day (the last weigh-in), at most 30 points.
   const byDay = new Map<string, number>();

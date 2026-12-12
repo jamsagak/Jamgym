@@ -1,0 +1,263 @@
+/**
+ * DEVELOPMENT-ONLY in-memory TNT, to try the integration screens locally without the
+ * real TNT API. Enabled only by `TNT_DEV_FAKE=true` with NODE_ENV=development and no
+ * TNT_API_URL (src/server/tnt/config.ts); the constructor refuses to run in production.
+ * All data is fictional (example.com emails, "Demo" sedes). Shapes and status strings
+ * follow the contract (docs/integrations/jamgym.md in tnt-api).
+ *
+ * | Email / code                      | What it is                                                   |
+ * | --------------------------------- | ------------------------------------------------------------ |
+ * | socia@example.com / TNT1001       | Current member, all sedes, home Sede Demo Centro (DNI 12345678) |
+ * | socio2@example.com / TNT1002      | Frozen member (current), Sede Demo Norte only (DNI 87654321) |
+ * | TNT1003                           | Member without contact email nor membership (DNI 11112222)   |
+ * | vencida@example.com / TNT1004     | Expired membership, Sede Demo Centro (DNI 22223333)          |
+ * | pendiente@example.com / TNT1005   | Membership pending payment, Sede Demo Norte (DNI 33334444)   |
+ * | entrenador@example.com            | Active trainer of Sede Demo Centro (assigned trainer of TNT1005) |
+ * | The emailed code is always 123456.|                                                              |
+ */
+import type { DocumentType } from "@/domain/tntLink";
+import {
+  TntError,
+  type TntGateway,
+  type TntLinkChallenge,
+  type TntMemberMatch,
+  type TntMemberSummary,
+  type TntStaff,
+  type TntTrainerMemberLookup,
+} from "./port";
+
+interface FakeMember {
+  summary: Omit<TntMemberSummary, "access">;
+  email: string | null;
+  firstName: string;
+  lastInitial: string;
+  document: { type: DocumentType; number: string };
+  /** Sedes the current membership may enter ("all" = all_gyms). */
+  accessGymIds: string[] | "all";
+  assignedTrainerId: string | null;
+}
+
+const CENTRO = { id: "demo-gym-1", name: "Sede Demo Centro", address: "Av. Ejemplo 123", district: "Distrito Demo" };
+const NORTE = { id: "demo-gym-2", name: "Sede Demo Norte", address: "Calle Prueba 456", district: "Distrito Norte" };
+const GYMS = [CENTRO, NORTE];
+
+const addDaysIso = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+
+function members(): FakeMember[] {
+  return [
+    {
+      email: "socia@example.com",
+      firstName: "Ana",
+      lastInitial: "T",
+      document: { type: "dni", number: "12345678" },
+      accessGymIds: "all",
+      assignedTrainerId: null,
+      summary: {
+        member: { id: "demo-member-1001", code: "TNT1001", displayName: "Ana T.", status: "active" },
+        homeGym: CENTRO,
+        membership: {
+          isCurrent: true,
+          blockReason: "none",
+          current: {
+            planName: "Plan Demo Anual",
+            status: "active",
+            startDate: addDaysIso(-200),
+            endDate: addDaysIso(165),
+            accessScope: "all_gyms",
+            gymNames: [CENTRO.name, NORTE.name],
+          },
+          scheduled: {
+            planName: "Plan Demo Trimestral",
+            status: "scheduled",
+            startDate: addDaysIso(166),
+            endDate: addDaysIso(256),
+            accessScope: "single_gym",
+            gymNames: [CENTRO.name],
+          },
+        },
+        freeze: { active: false, startsOn: null, resumeOn: null, daysLeftThisMembership: 15 },
+      },
+    },
+    {
+      email: "socio2@example.com",
+      firstName: "Bruno",
+      lastInitial: "R",
+      document: { type: "dni", number: "87654321" },
+      accessGymIds: [NORTE.id],
+      assignedTrainerId: null,
+      summary: {
+        // Frozen is a membership state: the member stays "active" and the membership is current.
+        member: { id: "demo-member-1002", code: "TNT1002", displayName: "Bruno R.", status: "active" },
+        homeGym: NORTE,
+        membership: {
+          isCurrent: true,
+          blockReason: "none",
+          current: {
+            planName: "Plan Demo Mensual",
+            status: "frozen",
+            startDate: addDaysIso(-20),
+            endDate: addDaysIso(17),
+            accessScope: "single_gym",
+            gymNames: [NORTE.name],
+          },
+          scheduled: null,
+        },
+        freeze: { active: true, startsOn: addDaysIso(-3), resumeOn: addDaysIso(4), daysLeftThisMembership: 3 },
+      },
+    },
+    {
+      email: null,
+      firstName: "Carla",
+      lastInitial: "M",
+      document: { type: "dni", number: "11112222" },
+      accessGymIds: [],
+      assignedTrainerId: null,
+      summary: {
+        member: { id: "demo-member-1003", code: "TNT1003", displayName: "Carla M.", status: "active" },
+        homeGym: CENTRO,
+        membership: { isCurrent: false, blockReason: "no_membership", current: null, scheduled: null },
+        freeze: null,
+      },
+    },
+    {
+      email: "vencida@example.com",
+      firstName: "Elena",
+      lastInitial: "V",
+      document: { type: "dni", number: "22223333" },
+      accessGymIds: [CENTRO.id],
+      assignedTrainerId: null,
+      summary: {
+        member: { id: "demo-member-1004", code: "TNT1004", displayName: "Elena V.", status: "active" },
+        homeGym: CENTRO,
+        membership: {
+          isCurrent: false,
+          blockReason: "expired",
+          current: {
+            planName: "Plan Demo Mensual",
+            status: "expired",
+            startDate: addDaysIso(-40),
+            endDate: addDaysIso(-10),
+            accessScope: "single_gym",
+            gymNames: [CENTRO.name],
+          },
+          scheduled: null,
+        },
+        freeze: { active: false, startsOn: null, resumeOn: null, daysLeftThisMembership: 0 },
+      },
+    },
+    {
+      email: "pendiente@example.com",
+      firstName: "Pablo",
+      lastInitial: "S",
+      document: { type: "dni", number: "33334444" },
+      accessGymIds: [],
+      assignedTrainerId: "demo-staff-1",
+      summary: {
+        member: { id: "demo-member-1005", code: "TNT1005", displayName: "Pablo S.", status: "active" },
+        homeGym: NORTE,
+        membership: { isCurrent: false, blockReason: "pending_payment", current: null, scheduled: null },
+        freeze: null,
+      },
+    },
+  ];
+}
+
+const STAFF: (TntStaff & { email: string })[] = [
+  { email: "entrenador@example.com", id: "demo-staff-1", role: "trainer", active: true, gymIds: [CENTRO.id], external: false, displayName: "Diego (demo)" },
+];
+
+export const DEV_FAKE_OTP = "123456";
+
+export class DevFakeTntGateway implements TntGateway {
+  readonly kind = "dev-fake" as const;
+  private readonly challenges = new Map<string, string>();
+
+  constructor() {
+    if (process.env.NODE_ENV === "production") throw new Error("The fake TNT gateway cannot run in production");
+  }
+
+  private find(predicate: (m: FakeMember) => boolean, operation: string): FakeMember {
+    const member = members().find(predicate);
+    if (!member) throw new TntError("not_found", operation, 404);
+    return member;
+  }
+
+  async resolveMemberByEmail(email: string): Promise<TntMemberMatch> {
+    const m = this.find((x) => x.email === email.trim().toLowerCase(), "members/resolve-email");
+    const s = m.summary;
+    return {
+      id: s.member.id,
+      code: s.member.code,
+      firstName: m.firstName,
+      lastInitial: m.lastInitial,
+      status: s.member.status,
+      homeGym: { id: s.homeGym!.id, name: s.homeGym!.name },
+    };
+  }
+
+  async getMemberSummary(memberId: string): Promise<TntMemberSummary> {
+    const m = this.find((x) => x.summary.member.id === memberId, "members/summary");
+    // Contract: the QR payload is exactly the member code.
+    return {
+      ...m.summary,
+      membership: { ...m.summary.membership, isCurrent: m.summary.membership.isCurrent === true, blockReason: m.summary.membership.blockReason ?? "no_membership" },
+      access: { qrPayload: m.summary.member.code, qrFormat: "text" },
+    };
+  }
+
+  async requestLinkChallenge(input: { code: string; documentType: DocumentType; documentNumber: string }): Promise<TntLinkChallenge> {
+    const m = members().find(
+      (x) => x.summary.member.code === input.code && x.document.type === input.documentType && x.document.number === input.documentNumber,
+    );
+    // Same generic answer for a wrong code or document (no enumeration).
+    if (!m) throw new TntError("not_found", "link/challenge", 404);
+    if (!m.email) throw new TntError("no_contact", "link/challenge", 422);
+    const challengeId = `demo-challenge-${crypto.randomUUID()}`;
+    this.challenges.set(challengeId, m.summary.member.id);
+    const [user, domain] = m.email.split("@");
+    return {
+      challengeId,
+      channel: "email",
+      maskedDestination: `${user!.slice(0, 1)}***@${domain}`,
+      expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+    };
+  }
+
+  async verifyLinkChallenge(input: { challengeId: string; otp: string }): Promise<{ memberId: string }> {
+    const memberId = this.challenges.get(input.challengeId);
+    if (!memberId || input.otp !== DEV_FAKE_OTP) throw new TntError("otp_invalid", "link/verify", 400);
+    this.challenges.delete(input.challengeId);
+    return { memberId };
+  }
+
+  async resolveStaffByEmail(email: string): Promise<TntStaff> {
+    const staff = STAFF.find((s) => s.email === email.trim().toLowerCase());
+    if (!staff) throw new TntError("not_found", "staff/resolve-email", 404);
+    const { email: _email, ...rest } = staff;
+    void _email;
+    return rest;
+  }
+
+  async trainerMemberLookup(input: { staffId: string; code: string }): Promise<TntTrainerMemberLookup> {
+    const staff = STAFF.find((s) => s.id === input.staffId && s.active && s.role === "trainer");
+    if (!staff) throw new TntError("forbidden", "trainer/member-lookup", 403);
+    const m = this.find((x) => x.summary.member.code === input.code, "trainer/member-lookup");
+    // Same scope rule as TNT: assigned trainer, or the current membership's plan access
+    // covers one of the trainer's sedes (the home sede alone grants nothing).
+    const current = m.summary.membership.isCurrent === true;
+    const accessIds = !current ? [] : m.accessGymIds === "all" ? GYMS.map((g) => g.id) : m.accessGymIds;
+    const inScope = m.assignedTrainerId === staff.id || accessIds.some((id) => staff.gymIds.includes(id));
+    // Out of scope answers exactly like an unknown code.
+    if (!inScope) throw new TntError("not_found", "trainer/member-lookup", 404);
+    return {
+      id: m.summary.member.id,
+      code: m.summary.member.code,
+      displayName: m.summary.member.displayName,
+      homeGymName: m.summary.homeGym?.name ?? null,
+      membershipActive: m.summary.member.status === "active" && m.summary.membership.current?.status === "active",
+      accessGymNames: GYMS.filter((g) => accessIds.includes(g.id))
+        .map((g) => g.name)
+        .sort(),
+    };
+  }
+}

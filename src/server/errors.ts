@@ -20,3 +20,12 @@ export function toUserMessage(error: unknown): string {
   console.error(error);
   return "Algo salió mal. Inténtalo de nuevo.";
 }
+
+/**
+ * True for a Postgres unique violation (SQLSTATE 23505). drizzle-orm wraps driver errors
+ * in DrizzleQueryError, so the code may sit on the error itself or on its `cause`.
+ */
+export function isUniqueViolation(error: unknown): boolean {
+  const e = error as { code?: unknown; cause?: { code?: unknown } } | null;
+  return typeof e === "object" && e !== null && (e.code === "23505" || e.cause?.code === "23505");
+}

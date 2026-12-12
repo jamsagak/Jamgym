@@ -1,0 +1,130 @@
+/**
+ * TntGateway: the port through which the app talks to TNT (the gym's member system).
+ * Services depend on this interface only; adapters: HttpTntGateway (production),
+ * DevFakeTntGateway (local development only) and test doubles.
+ *
+ * Server-only: adapters hold the integration secret, so nothing here may be imported
+ * from a client component.
+ */
+import type { TntMembershipSnapshot } from "@/domain/tntMembership";
+import type { DocumentType } from "@/domain/tntLink";
+
+/** A member found by email (contract: POST members/resolve-email). */
+export interface TntMemberMatch {
+  id: string;
+  code: string;
+  firstName: string;
+  lastInitial: string;
+  status: string;
+  homeGym: { id: string; name: string };
+}
+
+/** Member summary (contract: GET members/:id/summary), including the access QR payload. */
+export interface TntMemberSummary extends TntMembershipSnapshot {
+  membership: TntMembershipSnapshot["membership"] & { isCurrent: boolean; blockReason: string };
+  access: { qrPayload: string; qrFormat: "text" };
+}
+
+export interface TntLinkChallenge {
+  challengeId: string;
+  channel: "email";
+  maskedDestination: string;
+  /** TNT's expiry of the emailed code (ISO), when it sent one. */
+  expiresAt?: string;
+}
+
+export interface TntStaff {
+  id: string;
+  role: string;
+  active: boolean;
+  gymIds: string[];
+  external: boolean;
+  displayName: string;
+}
+
+export interface TntTrainerMemberLookup {
+  id: string;
+  code: string;
+  displayName: string;
+  homeGymName: string | null;
+  membershipActive: boolean;
+  /** Sedes the member's current membership may enter (TNT's plan access); [] without one. */
+  accessGymNames: string[];
+}
+
+/**
+ * Typed failures. `disabled`: integration not configured; `unavailable`: network error,
+ * timeout, 5xx, rejected secret, open circuit or a 404 without the contract's error
+ * body; `not_found`: 404 with `{"error":"not_found"}` (also TNT's generic
+ * "no match"); `rate_limited`: 429; `invalid`: unexpected response shape or a 4xx we do
+ * not model; `forbidden`: 403 (trainer outside their scope); `no_contact`: the member has
+ * no email on file; `otp_invalid`: wrong or expired code.
+ */
+export type TntErrorKind =
+  | "disabled"
+  | "unavailable"
+  | "not_found"
+  | "rate_limited"
+  | "invalid"
+  | "forbidden"
+  | "no_contact"
+  | "otp_invalid";
+
+export class TntError extends Error {
+  constructor(
+    readonly kind: TntErrorKind,
+    /** Operation name for logs (never request bodies, ids or secrets). */
+    readonly operation: string,
+    readonly status?: number,
+  ) {
+    super(`TNT ${operation}: ${kind}${status ? ` (HTTP ${status})` : ""}`);
+    this.name = "TntError";
+  }
+}
+
+/**
+ * Duck-typed on purpose: Next.js may load this module more than once (one copy per
+ * bundle layer) while the gateway instance is shared through globalThis, so
+ * `instanceof TntError` can be false for a real TntError.
+ */
+export const isTntError = (error: unknown, kind?: TntErrorKind): error is TntError =>
+  typeof error === "object" &&
+  error !== null &&
+  (error as { name?: unknown }).name === "TntError" &&
+  typeof (error as { kind?: unknown }).kind === "string" &&
+  (kind === undefined || (error as TntError).kind === kind);
+
+export interface TntGateway {
+  /** Which adapter this is (shown nowhere to members; used for logs and the dev banner). */
+  readonly kind: "http" | "dev-fake" | "disabled" | "test";
+  resolveMemberByEmail(email: string): Promise<TntMemberMatch>;
+  getMemberSummary(memberId: string): Promise<TntMemberSummary>;
+  /** The document number goes only in this request body; callers never keep it. */
+  requestLinkChallenge(input: { code: string; documentType: DocumentType; documentNumber: string }): Promise<TntLinkChallenge>;
+  verifyLinkChallenge(input: { challengeId: string; otp: string }): Promise<{ memberId: string }>;
+  resolveStaffByEmail(email: string): Promise<TntStaff>;
+  trainerMemberLookup(input: { staffId: string; code: string }): Promise<TntTrainerMemberLookup>;
+}
+
+/** Adapter used when TNT_API_URL / JAMGYM_INTEGRATION_SECRET are not set: every call is `disabled`. */
+export class DisabledTntGateway implements TntGateway {
+  readonly kind = "disabled" as const;
+  resolveMemberByEmail(): Promise<TntMemberMatch> {
+    return Promise.reject(new TntError("disabled", "members/resolve-email"));
+  }
+  getMemberSummary(): Promise<TntMemberSummary> {
+    return Promise.reject(new TntError("disabled", "members/summary"));
+  }
+  requestLinkChallenge(): Promise<TntLinkChallenge> {
+    return Promise.reject(new TntError("disabled", "link/challenge"));
+  }
+  verifyLinkChallenge(): Promise<{ memberId: string }> {
+    return Promise.reject(new TntError("disabled", "link/verify"));
+  }
+  resolveStaffByEmail(): Promise<TntStaff> {
+    return Promise.reject(new TntError("disabled", "staff/resolve-email"));
+  }
+  trainerMemberLookup(): Promise<TntTrainerMemberLookup> {
+    return Promise.reject(new TntError("disabled", "trainer/member-lookup"));
+  }
+}

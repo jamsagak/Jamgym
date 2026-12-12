@@ -15,7 +15,7 @@ import {
   validateDisplayName,
   validateUsername,
 } from "@/domain/username";
-import { UserFacingError } from "../errors";
+import { isUniqueViolation, UserFacingError } from "../errors";
 
 async function usernameTaken(db: DbExecutor, username: string, exceptUserId?: string): Promise<boolean> {
   const [row] = await db
@@ -44,7 +44,7 @@ export async function ensureUsername(user: Pick<UserRow, "id" | "name" | "userna
       if (current?.username) return current.username;
     } catch (error) {
       // Unique violation (another user took it concurrently): try the next candidate.
-      if ((error as { code?: string }).code !== "23505") throw error;
+      if (!isUniqueViolation(error)) throw error;
     }
   }
   throw new Error("Could not generate a unique username");
@@ -84,7 +84,7 @@ export async function changeUsername(userId: string, raw: string, now: Date = ne
   try {
     await db.update(users).set({ username: check.username, usernameChangedAt: now }).where(eq(users.id, userId));
   } catch (error) {
-    if ((error as { code?: string }).code === "23505") throw new UserFacingError("Ese nombre de usuario ya está en uso.");
+    if (isUniqueViolation(error)) throw new UserFacingError("Ese nombre de usuario ya está en uso.");
     throw error;
   }
   return check.username;

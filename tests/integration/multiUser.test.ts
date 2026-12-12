@@ -8,7 +8,7 @@
 import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { ALL_TABLES, createTestUser } from "./helpers";
+import { createTestUser, truncateTables } from "./helpers";
 
 const TEST_URL = process.env.TEST_DATABASE_URL;
 
@@ -37,7 +37,7 @@ describe.skipIf(!TEST_URL)("multi-user isolation (services + coach tools, real d
     closeDb = client.closeDb;
     db = client.getDb();
     await migrate(db, { migrationsFolder: "./drizzle" });
-    await db.execute(sql.raw(`truncate table ${ALL_TABLES} restart identity cascade`));
+    await truncateTables();
     await (await import("@/db/seed")).seed();
     a = await createTestUser("athlete.a@example.com");
     b = await createTestUser("athlete.b@example.com");
@@ -281,14 +281,20 @@ describe.skipIf(!TEST_URL)("multi-user isolation (services + coach tools, real d
 
     await users.markInviteAccepted("athlete.b@example.com");
     const [listed] = await users.listInvites(admin);
-    expect(listed).toMatchObject({ email: "athlete.b@example.com", user: { id: b, coachDisabled: false } });
+    expect(listed).toMatchObject({ email: "athlete.b@example.com", user: { id: b, coachAccess: "enabled" } });
     expect(listed!.acceptedAt).toBeInstanceOf(Date);
 
     // Admins can switch the coach off for a friend, never for an admin.
-    await users.setCoachDisabled(admin, b, true);
-    expect((await users.getUserById(b))!.coachDisabled).toBe(true);
-    await expect(users.setCoachDisabled(admin, admin.id, true)).rejects.toThrow();
-    await expect(users.setCoachDisabled(friend, a, true)).rejects.toThrow();
+    await users.setCoachAccess(admin, b, "disabled");
+    const disabled = (await users.getUserById(b))!;
+    expect(disabled.coachAccess).toBe("disabled");
+    // The legacy column follows the entitlement (rollback safety).
+    expect(disabled.coachDisabled).toBe(true);
+    expect(users.coachEntitled(users.toAppUser(disabled))).toBe(false);
+    await users.setCoachAccess(admin, b, "enabled");
+    expect(users.coachEntitled(users.toAppUser((await users.getUserById(b))!))).toBe(true);
+    await expect(users.setCoachAccess(admin, admin.id, "disabled")).rejects.toThrow();
+    await expect(users.setCoachAccess(friend, a, "disabled")).rejects.toThrow();
 
     // Removing the invitation revokes access on the next request; the data stays.
     await users.removeInvite(admin, invite.id);
@@ -312,7 +318,9 @@ describe.skipIf(!TEST_URL)("multi-user isolation (services + coach tools, real d
     // Other users are unaffected; admins are unlimited.
     expect(await usage.checkCoachAccess({ ...c, id: a })).toMatchObject({ allowed: true });
     expect(await usage.checkCoachAccess({ ...c, isAdmin: true })).toEqual({ allowed: true, remaining: null });
-    expect(await usage.checkCoachAccess({ ...c, coachDisabled: true })).toMatchObject({ allowed: false, reason: "disabled" });
+    expect(await usage.checkCoachAccess({ ...c, coachAccess: "disabled" })).toMatchObject({ allowed: false, reason: "disabled" });
+    // "plan" (future paid add-on) keeps today's behaviour: enabled.
+    expect(await usage.checkCoachAccess({ ...c, id: a, coachAccess: "plan" })).toMatchObject({ allowed: true });
   });
 
   it("OAuth tokens for extra scopes are encrypted at rest and per user", async () => {

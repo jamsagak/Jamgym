@@ -5,13 +5,13 @@
 import { NextResponse } from "next/server";
 import { isHealthAvailable } from "@/server/health/config";
 import { syncGoogleHealth } from "@/server/health/sync";
-import { getCurrentUser } from "@/server/users/currentUser";
+import { requireApiUser } from "@/server/users/currentUser";
 
 export const dynamic = "force-dynamic";
 
 export async function POST() {
-  const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+  const { user, response } = await requireApiUser();
+  if (response) return response;
   if (!isHealthAvailable()) return NextResponse.json({ status: "not_connected" });
   try {
     const result = await syncGoogleHealth(user.id, "auto");

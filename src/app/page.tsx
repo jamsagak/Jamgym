@@ -1,6 +1,8 @@
-import { CalendarDays, CheckCircle2, ChevronRight, Flame, MessageCircle, Scale, Sparkles, Trophy } from "lucide-react";
+import { CalendarDays, CheckCircle2, ChevronRight, ClipboardList, Flame, MessageCircle, Scale, Sparkles, Trophy, Users } from "lucide-react";
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { RecoveryCard } from "@/components/body/RecoveryCard";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { PhaseChip } from "@/components/cycle/PhaseChip";
@@ -9,6 +11,7 @@ import { MissionList } from "@/components/game/MissionList";
 import { ExerciseThumb } from "@/components/exercises/ExerciseThumb";
 import { PlayerCard } from "@/components/game/PlayerCard";
 import { FriendsTrainingTodayCard } from "@/components/social/FriendsTrainingToday";
+import { MembershipCard } from "@/components/tnt/MembershipCard";
 import { NotificationBell } from "@/components/social/NotificationBell";
 import { RecommendationSummary } from "@/components/training/RecommendationCard";
 import { StaleSessionBanner, StartTrainingButton } from "@/components/training/TrainingEntry";
@@ -20,18 +23,40 @@ import { getPlayerLevel, getTrainingStreak, getWeeklyMissions, listAchievements 
 import { getActiveRoutine, getCycleStatus, getTodayPlan } from "@/server/routines/service";
 import { getFriendsTrainingToday } from "@/server/social/activity";
 import { countUnreadNotifications } from "@/server/social/notifications";
+import { LINK_PROMPT_COOKIE, shouldPromptLink } from "@/server/tnt/linkPrompt";
+import { getMembership } from "@/server/tnt/membership";
+import { listRoutineProposals } from "@/server/trainer/assignments";
+import { getTrainerContext } from "@/server/trainer/profiles";
 import { requireUser } from "@/server/users/currentUser";
 
 export const dynamic = "force-dynamic";
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ rutina?: string }> }) {
   const user = await requireUser();
+  // Right after sign-in: if the email matched a TNT member, ask "¿Eres tú?" first (once per device).
+  const dismissed = (await cookies()).get(LINK_PROMPT_COOKIE)?.value === "dismissed";
+  if (await shouldPromptLink(user, dismissed)) redirect("/vincular");
   const profile = await getProfile(user.id);
   // First run: the questionnaire comes before everything else (other pages stay reachable).
   if (!profile.onboardingCompletedAt) redirect("/onboarding");
 
   const date = today();
-  const [{ rutina }, player, weekly, plan, achievements, routine, streak, cycle, recovery, unread, friendsToday] = await Promise.all([
+  const [
+    { rutina },
+    player,
+    weekly,
+    plan,
+    achievements,
+    routine,
+    streak,
+    cycle,
+    recovery,
+    unread,
+    friendsToday,
+    membership,
+    proposals,
+    trainer,
+  ] = await Promise.all([
     searchParams,
     getPlayerLevel(user.id),
     getWeeklyMissions(user.id, date),
@@ -43,6 +68,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     getRecoveryHint(user.id, date),
     countUnreadNotifications(user.id),
     getFriendsTrainingToday(user.id, date),
+    getMembership(user.id, { schedule: (task) => after(task) }),
+    listRoutineProposals(user.id),
+    getTrainerContext(user),
   ]);
   const phase = cycle?.current ?? null;
 
@@ -75,6 +103,32 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       </header>
 
       <StaleSessionBanner date={date} />
+
+      <MembershipCard view={membership} today={date} />
+
+      {trainer && (
+        <Link href="/entrenador" className="card flex items-center gap-3 py-3 hover:border-line-strong">
+          <Users className="size-5 text-accent" aria-hidden="true" />
+          <span className="flex-1 text-sm">
+            <span className="font-medium">Socios</span>
+            <span className="text-muted"> · fichas, rutinas y plantillas</span>
+          </span>
+          <ChevronRight className="size-4 text-faint" aria-hidden="true" />
+        </Link>
+      )}
+
+      {proposals.length > 0 && (
+        <Link href="/rutina#propuestas" className="card flex items-center gap-3 border-brand-strong/40 py-3 hover:border-brand-strong">
+          <ClipboardList className="size-5 text-accent" aria-hidden="true" />
+          <span className="flex-1 text-sm">
+            <span className="font-medium">
+              Tu entrenador{proposals[0]!.trainerName ? ` ${proposals[0]!.trainerName}` : ""} te preparó una rutina
+            </span>
+            <span className="block text-muted">Revísala y acéptala o recházala</span>
+          </span>
+          <ChevronRight className="size-4 text-faint" aria-hidden="true" />
+        </Link>
+      )}
 
       <PlayerCard name={profile.name || user.name || ""} progress={player} />
 

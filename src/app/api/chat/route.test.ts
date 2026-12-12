@@ -3,8 +3,18 @@ import { COACH_DISABLED_MESSAGE, isCoachEnabled } from "@/ai/coach";
 import type { AppUser } from "@/server/users/service";
 
 // The route reads the user from the session; tests swap in a fake current user.
-const current = vi.hoisted(() => ({ user: null as AppUser | null }));
-vi.mock("@/server/users/currentUser", () => ({ getCurrentUser: async () => current.user }));
+// `blocked`: the membership gate refuses the session user (see users/currentUser.ts).
+const current = vi.hoisted(() => ({ user: null as AppUser | null, blocked: false }));
+vi.mock("@/server/users/currentUser", async () => {
+  const { NextResponse } = await import("next/server");
+  return {
+    requireApiUser: async () => {
+      if (!current.user) return { response: NextResponse.json({ error: "No autorizado" }, { status: 401 }) };
+      if (current.blocked) return { response: NextResponse.json({ error: "membership_inactive", reason: "expired" }, { status: 403 }) };
+      return { user: current.user };
+    },
+  };
+});
 const access = vi.hoisted(() => ({ check: vi.fn() }));
 vi.mock("@/server/coach/usage", () => ({ checkCoachAccess: access.check }));
 const coachTurn = vi.hoisted(() => ({ run: vi.fn() }));
@@ -24,7 +34,7 @@ const USER: AppUser = {
   username: "ana",
   isOwner: false,
   isAdmin: false,
-  coachDisabled: false,
+  coachAccess: "enabled" as const,
 };
 const post = (body: string) => POST(new Request("http://localhost/api/chat", { method: "POST", body }));
 
@@ -32,6 +42,7 @@ describe("POST /api/chat", () => {
   beforeEach(() => {
     for (const key of KEYS) vi.stubEnv(key, "");
     current.user = USER;
+    current.blocked = false;
     access.check.mockReset();
     coachTurn.run.mockReset();
   });
@@ -41,6 +52,16 @@ describe("POST /api/chat", () => {
     current.user = null;
     const res = await post(JSON.stringify({ message: "hola" }));
     expect(res.status).toBe(401);
+  });
+
+  it("refuses a member whose membership is not current (403) before anything else", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-test");
+    current.blocked = true;
+    const res = await post(JSON.stringify({ message: "hola" }));
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "membership_inactive", reason: "expired" });
+    expect(access.check).not.toHaveBeenCalled();
+    expect(coachTurn.run).not.toHaveBeenCalled();
   });
 
   it("without credentials returns the friendly Spanish message and never calls the API", async () => {

@@ -85,6 +85,27 @@
       "when": 1797058533941,
       "tag": "0011_user_discoverable",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797061886388,
+      "tag": "0012_tnt_integration",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797064505730,
+      "tag": "0013_audit_log_no_truncate",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797065922275,
+      "tag": "0014_trainer_member_access_gyms",
+      "breakpoints": true
     }
   ]
 }

@@ -28,6 +28,8 @@ import {
 import type { CoachTier } from "../domain/coachRouting";
 import type { HealthDataType, HealthTypeSummary } from "../domain/health";
 import type { ActivityVisibility } from "../domain/privacy";
+import type { CoachAccess } from "../domain/coachEntitlement";
+import type { TntMembershipSnapshot } from "../domain/tntMembership";
 
 /** How one Claude attempt of a coach turn ended (coach_usage_events.outcome). */
 export type CoachAttemptOutcome = "ok" | "empty" | "refusal" | "max_iterations" | "truncated" | "error" | "unavailable";
@@ -70,8 +72,13 @@ export const users = pgTable(
     image: text("image"),
     /** The original single-user owner (password fallback signs in as this user). At most one. */
     isOwner: boolean("is_owner").notNull().default(false),
-    /** Set by an admin from the invitations list: the coach answers with a friendly notice. */
+    /**
+     * Legacy flag, kept in sync with `coach_access` for rollbacks. Read the entitlement
+     * through domain/coachEntitlement.ts (users.coach_access), never this column.
+     */
     coachDisabled: boolean("coach_disabled").notNull().default(false),
+    /** Coach entitlement: "enabled" | "disabled" | "plan" (future paid add-on). See domain/coachEntitlement.ts. */
+    coachAccess: text("coach_access").$type<CoachAccess>().notNull().default("enabled"),
     /**
      * Public handle for friends (lowercase, 3–20 of [a-z0-9_.], see domain/username.ts).
      * NULL only until the person's next request (assigned by server/social/usernames.ts).
@@ -361,6 +368,11 @@ export interface RoutineExercise {
   repMax: number;
 }
 
+export const ROUTINE_SOURCES = ["user", "trainer"] as const;
+export type RoutineSource = (typeof ROUTINE_SOURCES)[number];
+export const ROUTINE_STATUSES = ["proposed", "accepted", "rejected"] as const;
+export type RoutineStatus = (typeof ROUTINE_STATUSES)[number];
+
 export interface RoutineDay {
   /** ISO day of week: 1 = Monday … 7 = Sunday. */
   dayOfWeek: number;
@@ -383,6 +395,19 @@ export const routines = pgTable(
     cycleStartDate: date("cycle_start_date", { mode: "string" }),
     /** Set when the routine was copied from a friend's routine (provenance only). */
     copiedFromUserId: uuid("copied_from_user_id").references(() => users.id, { onDelete: "set null" }),
+    /** "user" (the person, the coach, onboarding or a copy) or "trainer" (prepared by a TNT trainer). */
+    source: text("source").$type<RoutineSource>().notNull().default("user"),
+    /**
+     * "accepted" for every routine the person owns; a trainer's routine starts "proposed"
+     * and becomes "accepted" (and active) or "rejected" when the person answers.
+     */
+    status: text("status").$type<RoutineStatus>().notNull().default("accepted"),
+    /** Trainer who prepared it (source "trainer"). */
+    assignedByUserId: uuid("assigned_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    /** Template it came from (provenance only). */
+    templateId: uuid("template_id"),
+    /** When the person accepted or rejected a proposed routine. */
+    respondedAt: timestamp("responded_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   // At most one active routine per user.
@@ -567,7 +592,7 @@ export const userPrivacy = pgTable("user_privacy", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-export const NOTIFICATION_TYPES = ["friend_request", "friend_accepted", "routine_copied"] as const;
+export const NOTIFICATION_TYPES = ["friend_request", "friend_accepted", "routine_copied", "trainer_routine"] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
 /** In-app notifications. `entity_id` is the related row (e.g. the friendship of a request). */
@@ -590,6 +615,208 @@ export const notifications = pgTable(
   ],
 );
 
+// ---------------------------------------------------------------------------
+// TNT integration (members, membership, access QR, trainers). See src/server/tnt/.
+// ---------------------------------------------------------------------------
+
+export const TNT_LINK_METHODS = ["email", "otp", "staff"] as const;
+export type TntLinkMethod = (typeof TNT_LINK_METHODS)[number];
+
+/**
+ * A person's link to their TNT member record. At most one ACTIVE link per user and
+ * per TNT member (partial unique indexes on revoked_at IS NULL); unlinking sets
+ * `revoked_at`, so the history stays and the person can link again later.
+ */
+export const tntMemberLinks = pgTable(
+  "tnt_member_links",
+  {
+    id: id(),
+    userId: ownedBy(),
+    tntMemberId: text("tnt_member_id").notNull(),
+    memberCode: text("member_code").notNull(),
+    method: text("method").$type<TntLinkMethod>().notNull(),
+    linkedAt: timestamp("linked_at", { withTimezone: true }).notNull().defaultNow(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("tnt_member_links_user_active_idx")
+      .on(t.userId)
+      .where(sql`${t.revokedAt} is null`),
+    uniqueIndex("tnt_member_links_member_active_idx")
+      .on(t.tntMemberId)
+      .where(sql`${t.revokedAt} is null`),
+  ],
+);
+
+/**
+ * The open OTP challenge of the fallback linking form (one per user). Holds TNT's
+ * challenge id so the code can only be verified by the person who asked for it.
+ * Never holds the document number.
+ */
+export const tntLinkChallenges = pgTable("tnt_link_challenges", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  challengeId: text("challenge_id").notNull(),
+  memberCode: text("member_code").notNull(),
+  maskedDestination: text("masked_destination").notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  createdAt: createdAt(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
+
+/**
+ * Short-lived cache of what TNT says about a signed-in email (member / staff), used by
+ * the invite gate, the "¿Eres tú?" link suggestion and the trainer role. Keyed by the
+ * lowercased email. Holds ids and flags only.
+ */
+export const tntIdentityChecks = pgTable("tnt_identity_checks", {
+  email: text("email").primaryKey(),
+  memberId: text("member_id"),
+  memberActive: boolean("member_active").notNull().default(false),
+  staffId: text("staff_id"),
+  staffActive: boolean("staff_active").notNull().default(false),
+  staffRole: text("staff_role"),
+  checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * Last membership summary TNT returned for a linked person (stale-while-revalidate).
+ * The access QR payload is NOT stored here: /acceso asks TNT on every online open
+ * and the device keeps its own offline copy.
+ */
+export const tntMembershipCache = pgTable("tnt_membership_cache", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  tntMemberId: text("tnt_member_id").notNull(),
+  summary: jsonb("summary").$type<TntMembershipSnapshot>().notNull(),
+  fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull(),
+  /** Last failed refresh (TNT down); newer than fetched_at → the page says the data may be old. */
+  lastErrorAt: timestamp("last_error_at", { withTimezone: true }),
+});
+
+export const TRAINER_SOURCES = ["tnt", "admin"] as const;
+export type TrainerSource = (typeof TRAINER_SOURCES)[number];
+
+/**
+ * Trainer role. Granted automatically when the signed-in email resolves to an active
+ * TNT staff user with role "trainer" (source "tnt", re-verified at sign-in and every
+ * 24 h, revoked when TNT says inactive), or manually by an admin (source "admin").
+ */
+export const trainerProfiles = pgTable("trainer_profiles", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  tntStaffId: text("tnt_staff_id"),
+  gymIds: text("gym_ids").array().notNull().default(sql`'{}'::text[]`),
+  external: boolean("external").notNull().default(false),
+  displayName: text("display_name"),
+  source: text("source").$type<TrainerSource>().notNull(),
+  grantedAt: timestamp("granted_at", { withTimezone: true }).notNull().defaultNow(),
+  verifiedAt: timestamp("verified_at", { withTimezone: true }).notNull().defaultNow(),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+});
+
+/**
+ * Members a trainer may work with: written only after TNT's trainer/member-lookup
+ * allowed it (TNT decides the scope from the member's plan access), and re-asked to
+ * TNT on every view or change.
+ */
+export const trainerMembers = pgTable(
+  "trainer_members",
+  {
+    id: id(),
+    trainerUserId: uuid("trainer_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    tntMemberId: text("tnt_member_id").notNull(),
+    memberCode: text("member_code").notNull(),
+    displayName: text("display_name").notNull(),
+    homeGymName: text("home_gym_name"),
+    membershipActive: boolean("membership_active").notNull().default(false),
+    /** Sedes the member's current membership may enter, as TNT's lookup reported them. */
+    accessGymNames: text("access_gym_names").array().notNull().default(sql`'{}'::text[]`),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("trainer_members_pair_idx").on(t.trainerUserId, t.tntMemberId)],
+);
+
+/** `scope_denied`: TNT said the member is no longer in the trainer's scope when they tried to open it. */
+export const TRAINER_AUDIT_ACTIONS = ["lookup", "view", "create_routine", "update_routine", "assign_template", "scope_denied"] as const;
+export type TrainerAuditAction = (typeof TRAINER_AUDIT_ACTIONS)[number];
+
+/**
+ * Append-only log of every trainer view of, or change to, a member's data. No foreign
+ * keys (rows outlive accounts) and a trigger rejects UPDATE and DELETE.
+ */
+export const trainerAuditLog = pgTable(
+  "trainer_audit_log",
+  {
+    id: id(),
+    trainerUserId: uuid("trainer_user_id").notNull(),
+    tntStaffId: text("tnt_staff_id"),
+    memberUserId: uuid("member_user_id"),
+    tntMemberId: text("tnt_member_id").notNull(),
+    action: text("action").$type<TrainerAuditAction>().notNull(),
+    routineId: uuid("routine_id"),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    ip: text("ip"),
+    userAgent: text("user_agent"),
+  },
+  (t) => [index("trainer_audit_log_member_idx").on(t.tntMemberId, t.at), index("trainer_audit_log_trainer_idx").on(t.trainerUserId, t.at)],
+);
+
+/**
+ * Reusable routine templates of trainers: sets and rep ranges only (never weights:
+ * the progression engine uses each member's own history). Personal, or shared with
+ * the trainer's sedes (`shared_gym_ids`, copied from the trainer when saved).
+ */
+export const trainerTemplates = pgTable(
+  "trainer_templates",
+  {
+    id: id(),
+    ownerUserId: uuid("owner_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    level: experienceEnum("level").notNull().default("beginner"),
+    goal: goalEnum("goal").notNull().default("general"),
+    days: jsonb("days")
+      .$type<RoutineDay[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    shared: boolean("shared").notNull().default(false),
+    sharedGymIds: text("shared_gym_ids").array().notNull().default(sql`'{}'::text[]`),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("trainer_templates_owner_idx").on(t.ownerUserId)],
+);
+
+/**
+ * A routine a trainer prepared for a TNT member who has not linked the app yet. When
+ * that member links, it becomes a proposed routine (and a notification).
+ */
+export const pendingTrainerRoutines = pgTable(
+  "pending_trainer_routines",
+  {
+    id: id(),
+    tntMemberId: text("tnt_member_id").notNull(),
+    trainerUserId: uuid("trainer_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    days: jsonb("days").$type<RoutineDay[]>().notNull(),
+    templateId: uuid("template_id"),
+    createdAt: createdAt(),
+    deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+    deliveredRoutineId: uuid("delivered_routine_id").references(() => routines.id, { onDelete: "set null" }),
+  },
+  (t) => [index("pending_trainer_routines_member_idx").on(t.tntMemberId)],
+);
+
 export type UserRow = typeof users.$inferSelect;
 export type InviteRow = typeof invites.$inferSelect;
 export type AthleteProfileRow = typeof athleteProfile.$inferSelect;
@@ -605,3 +832,6 @@ export type HealthConnectionRow = typeof healthConnections.$inferSelect;
 export type FriendshipRow = typeof friendships.$inferSelect;
 export type UserPrivacyRow = typeof userPrivacy.$inferSelect;
 export type NotificationRow = typeof notifications.$inferSelect;
+export type TntMemberLinkRow = typeof tntMemberLinks.$inferSelect;
+export type TrainerProfileRow = typeof trainerProfiles.$inferSelect;
+export type TrainerTemplateRow = typeof trainerTemplates.$inferSelect;

@@ -9,7 +9,7 @@ import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppUser } from "@/server/users/service";
-import { ALL_TABLES, createTestUser } from "./helpers";
+import { createTestUser, truncateTables } from "./helpers";
 
 // Server actions read the user from the session: tests choose who is signed in.
 const session = vi.hoisted(() => ({ user: null as AppUser | null }));
@@ -57,7 +57,7 @@ describe.skipIf(!TEST_URL)("friends (real database)", () => {
     username,
     isOwner: false,
     isAdmin: false,
-    coachDisabled: false,
+    coachAccess: "enabled" as const,
   });
 
   async function resetSocial() {
@@ -76,7 +76,7 @@ describe.skipIf(!TEST_URL)("friends (real database)", () => {
     closeDb = client.closeDb;
     db = client.getDb();
     await migrate(db, { migrationsFolder: "./drizzle" });
-    await db.execute(sql.raw(`truncate table ${ALL_TABLES} restart identity cascade`));
+    await truncateTables();
     await (await import("@/db/seed")).seed();
 
     schema = await import("@/db/schema");

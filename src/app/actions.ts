@@ -32,6 +32,7 @@ import {
   type TrainingPlan,
 } from "@/server/training/service";
 import { requireUser } from "@/server/users/currentUser";
+import { coachEntitled } from "@/server/users/service";
 import { deleteLastWorkout, logSessionExercise, logWorkout } from "@/server/workouts/service";
 
 export type ActionResult<T = undefined> = { ok: true; data: T } | { ok: false; error: string };
@@ -135,7 +136,7 @@ export async function updateProfileAction(input: UpdateProfileInput): Promise<Ac
 export async function completeOnboardingAction(input: OnboardingInput): Promise<ActionResult<{ next: string }>> {
   const user = await requireUser();
   try {
-    const coach = isCoachEnabled() && !user.coachDisabled;
+    const coach = isCoachEnabled() && coachEntitled(user);
     // Always create the rule-based starter routine, so the user has a routine even
     // if the coach call fails afterwards. The coach then personalizes it.
     await completeOnboarding(user.id, input, { createStarterRoutine: true });

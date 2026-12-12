@@ -1,6 +1,7 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { getDb } from "@/db/client";
-import { exercises, routines, users, type RoutineDay } from "@/db/schema";
+import { exercises, routines, trainerProfiles, users, type RoutineDay } from "@/db/schema";
 import { addDays, DAY_NAMES_ES, isoDayOfWeek, isoWeekRange } from "@/domain/dates";
 import { GUIDE_IMAGE_PATH_RE } from "@/domain/exerciseGuide";
 import {
@@ -445,8 +446,16 @@ export interface SavedRoutine {
   days: number;
   /** Username of the friend it was copied from (null when not a copy or the account is gone). */
   copiedFrom: string | null;
+  /** Prepared by a trainer (source "trainer"). */
+  fromTrainer: boolean;
+  /** That trainer's name, when known (null: not a trainer routine, or the name is gone). */
+  trainerName: string | null;
 }
 
+const copiedFromUser = alias(users, "copied_from_user");
+const assignedByUser = alias(users, "assigned_by_user");
+
+/** Inactive routines the person owns (accepted ones: trainer proposals waiting for an answer or rejected are left out). */
 export async function listSavedRoutines(userId: string, limit = 10): Promise<SavedRoutine[]> {
   const rows = await getDb()
     .select({
@@ -454,14 +463,42 @@ export async function listSavedRoutines(userId: string, limit = 10): Promise<Sav
       name: routines.name,
       days: routines.days,
       createdAt: routines.createdAt,
-      copiedFrom: users.username,
+      copiedFrom: copiedFromUser.username,
+      source: routines.source,
+      trainerName: sql<string | null>`coalesce(${trainerProfiles.displayName}, ${assignedByUser.name})`,
     })
     .from(routines)
-    .leftJoin(users, eq(users.id, routines.copiedFromUserId))
-    .where(and(eq(routines.userId, userId), eq(routines.active, false)))
+    .leftJoin(copiedFromUser, eq(copiedFromUser.id, routines.copiedFromUserId))
+    .leftJoin(assignedByUser, eq(assignedByUser.id, routines.assignedByUserId))
+    .leftJoin(trainerProfiles, eq(trainerProfiles.userId, routines.assignedByUserId))
+    .where(and(eq(routines.userId, userId), eq(routines.active, false), eq(routines.status, "accepted")))
     .orderBy(desc(routines.createdAt))
     .limit(limit);
-  return rows.map((r) => ({ id: r.id, name: r.name, createdOn: today(r.createdAt), days: r.days.length, copiedFrom: r.copiedFrom }));
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    createdOn: today(r.createdAt),
+    days: r.days.length,
+    copiedFrom: r.copiedFrom,
+    fromTrainer: r.source === "trainer",
+    trainerName: r.source === "trainer" ? r.trainerName : null,
+  }));
+}
+
+/**
+ * Who prepared the active routine, when a trainer did: `{ name }` (name null when the
+ * trainer account or its name is gone; the UI then says just "tu entrenador"), else null.
+ */
+export async function getActiveRoutineTrainer(userId: string): Promise<{ name: string | null } | null> {
+  const [row] = await getDb()
+    .select({ source: routines.source, name: sql<string | null>`coalesce(${trainerProfiles.displayName}, ${users.name})` })
+    .from(routines)
+    .leftJoin(users, eq(users.id, routines.assignedByUserId))
+    .leftJoin(trainerProfiles, eq(trainerProfiles.userId, routines.assignedByUserId))
+    .where(and(eq(routines.userId, userId), eq(routines.active, true)))
+    .limit(1);
+  if (!row || row.source !== "trainer") return null;
+  return { name: row.name };
 }
 
 /**
@@ -474,7 +511,7 @@ export async function activateSavedRoutine(userId: string, routineId: string, da
     const [target] = await tx
       .select({ id: routines.id })
       .from(routines)
-      .where(and(eq(routines.id, routineId), eq(routines.userId, userId)))
+      .where(and(eq(routines.id, routineId), eq(routines.userId, userId), eq(routines.status, "accepted")))
       .limit(1);
     if (!target) throw new UserFacingError("Rutina no encontrada.");
     await tx

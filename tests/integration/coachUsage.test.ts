@@ -2,10 +2,9 @@
  * Coach usage tracking against a real Postgres (runs only with TEST_DATABASE_URL; the
  * database is wiped): routing signals from the latest attempts and the admins' cost report.
  */
-import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ALL_TABLES, createTestUser } from "./helpers";
+import { createTestUser, truncateTables } from "./helpers";
 
 const TEST_URL = process.env.TEST_DATABASE_URL;
 
@@ -38,7 +37,7 @@ describe.skipIf(!TEST_URL)("coach usage events (real database)", () => {
     closeDb = client.closeDb;
     const db = client.getDb();
     await migrate(db, { migrationsFolder: "./drizzle" });
-    await db.execute(sql.raw(`truncate table ${ALL_TABLES} restart identity cascade`));
+    await truncateTables();
     a = await createTestUser("member.a@example.com");
     b = await createTestUser("member.b@example.com");
     usage = await import("@/server/coach/usageEvents");
@@ -73,7 +72,7 @@ describe.skipIf(!TEST_URL)("coach usage events (real database)", () => {
     // Older than the 30-day window: ignored.
     await usage.recordCoachUsage(event(b, { createdAt: new Date(NOW.getTime() - 40 * 24 * 3600 * 1000), estimatedCostUsd: 5 }));
 
-    const member = { id: b, name: null, email: "member.b@example.com", image: null, username: "memberb", isOwner: false, isAdmin: false, coachDisabled: false };
+    const member = { id: b, name: null, email: "member.b@example.com", image: null, username: "memberb", isOwner: false, isAdmin: false, coachAccess: "enabled" as const };
     await expect(usage.getCoachCostReport(member, NOW)).rejects.toThrow(/administrador/);
 
     const report = await usage.getCoachCostReport({ ...member, isAdmin: true }, NOW);

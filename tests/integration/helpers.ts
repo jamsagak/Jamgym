@@ -2,7 +2,22 @@
 
 /** Every table, for `truncate … restart identity cascade`. */
 export const ALL_TABLES =
-  "notifications, friendships, user_blocks, user_privacy, achievements, strength_sets, cardio_logs, workouts, body_weight_logs, daily_metrics, health_connections, routines, chat_messages, coach_usage_events, athlete_profile, exercises, oauth_tokens, invites, accounts, sessions, verification_tokens, users";
+  "trainer_audit_log, trainer_members, trainer_templates, pending_trainer_routines, trainer_profiles, tnt_membership_cache, tnt_link_challenges, tnt_member_links, tnt_identity_checks, notifications, friendships, user_blocks, user_privacy, achievements, strength_sets, cardio_logs, workouts, body_weight_logs, daily_metrics, health_connections, routines, chat_messages, coach_usage_events, athlete_profile, exercises, oauth_tokens, invites, accounts, sessions, verification_tokens, users";
+
+/**
+ * Truncates `tables` (default: every table). trainer_audit_log rejects TRUNCATE in
+ * production (append-only trigger), so tests disable that trigger inside the same
+ * transaction (table owner only; it is re-enabled before commit).
+ */
+export async function truncateTables(tables: string = ALL_TABLES): Promise<void> {
+  const { getDb } = await import("@/db/client");
+  const { sql } = await import("drizzle-orm");
+  await getDb().transaction(async (tx) => {
+    await tx.execute(sql.raw(`alter table trainer_audit_log disable trigger trainer_audit_log_no_truncate`));
+    await tx.execute(sql.raw(`truncate table ${tables} restart identity cascade`));
+    await tx.execute(sql.raw(`alter table trainer_audit_log enable trigger trainer_audit_log_no_truncate`));
+  });
+}
 
 /** Inserts a user (as Google sign-in would) and returns its id. Emails use reserved example domains. */
 export async function createTestUser(email: string, username?: string): Promise<string> {

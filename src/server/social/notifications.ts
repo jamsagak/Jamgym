@@ -1,7 +1,7 @@
-/** In-app notifications (friend requests, accepted requests, copied routines). Always scoped by user. */
+/** In-app notifications (friend requests, accepted requests, copied routines, trainer routines). Always scoped by user. */
 import { and, count, desc, eq, inArray, isNull, notExists, or, sql } from "drizzle-orm";
 import { getDb, type DbExecutor } from "@/db/client";
-import { friendships, notifications, userBlocks, users, type NotificationType } from "@/db/schema";
+import { friendships, notifications, trainerProfiles, userBlocks, users, type NotificationType } from "@/db/schema";
 import { UserFacingError } from "../errors";
 
 export async function createNotification(
@@ -33,21 +33,25 @@ type RequestState = "pending" | "accepted" | "other";
 
 function describe(
   type: NotificationType,
-  actorName: string,
+  actorName: string | null,
   actorUsername: string | null,
   request: RequestState,
 ): { text: string; href: string } {
   const profile = actorUsername ? `/amigos/${actorUsername}` : "/amigos";
+  const who = actorName ?? (actorUsername ? `@${actorUsername}` : "Alguien");
   switch (type) {
     case "friend_request":
       // Only a request still waiting for an answer leads to Solicitudes.
-      if (request === "pending") return { text: `${actorName} te ha enviado una solicitud de amistad.`, href: "/amigos?tab=solicitudes" };
-      if (request === "accepted") return { text: `Tú y ${actorName} ahora sois amigos.`, href: profile };
-      return { text: `${actorName} te envió una solicitud de amistad.`, href: profile };
+      if (request === "pending") return { text: `${who} te ha enviado una solicitud de amistad.`, href: "/amigos?tab=solicitudes" };
+      if (request === "accepted") return { text: `Tú y ${who} ahora sois amigos.`, href: profile };
+      return { text: `${who} te envió una solicitud de amistad.`, href: profile };
     case "friend_accepted":
-      return { text: `${actorName} ha aceptado tu solicitud de amistad.`, href: profile };
+      return { text: `${who} ha aceptado tu solicitud de amistad.`, href: profile };
     case "routine_copied":
-      return { text: `${actorName} ha copiado tu rutina.`, href: profile };
+      return { text: `${who} ha copiado tu rutina.`, href: profile };
+    case "trainer_routine":
+      // Never carries membership data (code, QR): only who prepared the routine.
+      return { text: `Tu entrenador${actorName ? ` ${actorName}` : ""} te preparó una rutina.`, href: "/rutina#propuestas" };
   }
 }
 
@@ -61,17 +65,21 @@ export async function listNotifications(userId: string, limit = 50): Promise<Not
       username: users.username,
       name: users.name,
       image: users.image,
+      trainerDisplayName: trainerProfiles.displayName,
       requestStatus: friendships.status,
       requestAddresseeId: friendships.addresseeId,
     })
     .from(notifications)
     .leftJoin(users, eq(users.id, notifications.actorUserId))
+    // Trainers appear under their gym display name (as on the proposal cards), not their Google name.
+    .leftJoin(trainerProfiles, and(eq(notifications.type, "trainer_routine"), eq(trainerProfiles.userId, notifications.actorUserId)))
     .leftJoin(friendships, and(eq(notifications.type, "friend_request"), eq(friendships.id, notifications.entityId)))
     .where(and(eq(notifications.userId, userId), actorNotBlocked))
     .orderBy(desc(notifications.createdAt))
     .limit(limit);
   return rows.map((r) => {
-    const actorName = r.name || (r.username ? `@${r.username}` : "Alguien");
+    const isTrainerRoutine = r.type === "trainer_routine";
+    const name = (isTrainerRoutine ? r.trainerDisplayName || r.name : r.name) || null;
     const request: RequestState =
       r.requestStatus === "accepted"
         ? "accepted"
@@ -83,8 +91,8 @@ export async function listNotifications(userId: string, limit = 50): Promise<Not
       type: r.type,
       read: r.readAt !== null,
       createdAt: r.createdAt,
-      actor: r.username || r.name ? { username: r.username, name: r.name, image: r.image } : null,
-      ...describe(r.type, actorName, r.username, request),
+      actor: r.username || name ? { username: r.username, name, image: r.image } : null,
+      ...describe(r.type, name, r.username, request),
     };
   });
 }
@@ -128,6 +136,14 @@ export async function markRequestNotificationsRead(db: DbExecutor, userId: strin
         isNull(notifications.readAt),
       ),
     );
+}
+
+/** Marks as read the "trainer_routine" notification of a proposal the member just answered. */
+export async function markRoutineProposalNotificationsRead(db: DbExecutor, userId: string, routineId: string): Promise<void> {
+  await db
+    .update(notifications)
+    .set({ readAt: sql`coalesce(${notifications.readAt}, now())` })
+    .where(and(eq(notifications.userId, userId), eq(notifications.type, "trainer_routine"), eq(notifications.entityId, routineId)));
 }
 
 /** Deletes every notification between two people (blocking, cancelled requests). */

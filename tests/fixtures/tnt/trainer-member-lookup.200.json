@@ -1,0 +1,10 @@
+{
+  "member": {
+    "id": "mbr_000123",
+    "code": "TNT0123",
+    "displayName": "Lucía P.",
+    "homeGymName": "Sede Centro Demo",
+    "membershipActive": true,
+    "accessGymNames": ["Sede Centro Demo", "Sede Norte Demo"]
+  }
+}

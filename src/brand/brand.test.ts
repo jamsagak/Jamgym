@@ -49,7 +49,10 @@ describe("brand", () => {
             const after = code.charAt(at + word.length);
             const quotedWord = before.endsWith('"') && after === '"';
             const hkdfLabel = /^jamgym [a-z ]+ v\d"/.test(code.slice(at));
-            const internal = word === "jamgym" && (/^[:._-]$/.test(after) || before.endsWith("__") || quotedWord || hkdfLabel);
+            // TNT integration contract names (not user-facing): env var and API base path.
+            const tntContract = /^JAMGYM_INTEGRATION_SECRET\b/.test(code.slice(at)) || code.slice(Math.max(0, at - 14), at) === "/integrations/";
+            const internal =
+              tntContract || (word === "jamgym" && (/^[:._-]$/.test(after) || before.endsWith("__") || quotedWord || hkdfLabel));
             if (!internal) offenders.push(`${relative(SRC, file)}:${i + 1}: ${code.slice(0, 120)}`);
           }
         });

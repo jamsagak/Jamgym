@@ -5,10 +5,9 @@
  *
  *   TEST_DATABASE_URL=postgres://jamgym:jamgym@localhost:5433/jamgym_test npm test
  */
-import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ALL_TABLES, createTestUser } from "./helpers";
+import { createTestUser, truncateTables } from "./helpers";
 
 const TEST_URL = process.env.TEST_DATABASE_URL;
 /** The athlete every call acts as (services take the user id first). */
@@ -34,9 +33,7 @@ describe.skipIf(!TEST_URL)("training flow (service layer, real database)", () =>
     closeDb = client.closeDb;
     const db = client.getDb();
     await migrate(db, { migrationsFolder: "./drizzle" });
-    await db.execute(
-      sql.raw(`truncate table ${ALL_TABLES} restart identity cascade`),
-    );
+    await truncateTables();
     uid = await createTestUser("athlete@example.com");
     await (await import("@/db/seed")).seed();
 

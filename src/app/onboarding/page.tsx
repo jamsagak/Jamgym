@@ -7,6 +7,7 @@ import type { EquipmentItem, FocusArea, Motivation } from "@/domain/types";
 import { getProfile } from "@/server/athlete/service";
 import { today } from "@/server/clock";
 import { requireUser } from "@/server/users/currentUser";
+import { coachEntitled } from "@/server/users/service";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Cuestionario" };
@@ -26,7 +27,7 @@ export default async function OnboardingPage() {
     <OnboardingWizard
       currentYear={currentYear}
       today={date}
-      coachEnabled={isCoachEnabled() && !user.coachDisabled}
+      coachEnabled={isCoachEnabled() && coachEntitled(user)}
       repeat={repeat}
       initial={{
         goals: repeat ? goalsOf(profile) : [],

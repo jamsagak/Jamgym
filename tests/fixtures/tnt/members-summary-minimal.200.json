@@ -1,0 +1,7 @@
+{
+  "member": { "id": "mbr_000456", "code": "TNT0456", "displayName": "Mateo R.", "status": "inactive" },
+  "homeGym": null,
+  "membership": { "isCurrent": false, "blockReason": "no_membership", "current": null, "scheduled": null },
+  "freeze": null,
+  "access": { "qrPayload": "TNT0456", "qrFormat": "text" }
+}

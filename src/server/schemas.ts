@@ -371,3 +371,37 @@ export const logBodyWeightSchema = z.object({
   measuredOn: dateString.optional().describe("Date of the weigh-in (YYYY-MM-DD); defaults to today"),
 });
 export type LogBodyWeightInput = z.input<typeof logBodyWeightSchema>;
+
+// ---------------------------------------------------------------------------
+// Trainers (templates and routines for members). Sets and rep ranges only: never weights.
+// ---------------------------------------------------------------------------
+
+export const routineDaysSchema = z
+  .array(
+    z.object({
+      dayOfWeek,
+      title: z.string().trim().min(1, "Ponle un nombre al día").max(60),
+      exercises: dayExercises,
+    }),
+  )
+  .min(1, "Añade al menos un día")
+  .max(7)
+  .refine((days) => new Set(days.map((d) => d.dayOfWeek)).size === days.length, "Cada día debe aparecer una vez");
+
+export const trainerTemplateSchema = z.object({
+  name: z.string().trim().min(2, "Ponle un nombre a la plantilla").max(80),
+  description: z.string().trim().max(500).default(""),
+  level: z.enum(EXPERIENCE_LEVELS),
+  goal: z.enum(GOALS),
+  shared: z.boolean().default(false),
+  days: routineDaysSchema,
+});
+export type TrainerTemplateInput = z.input<typeof trainerTemplateSchema>;
+
+export const trainerRoutineSchema = z.object({
+  tntMemberId: z.string().trim().min(1).max(120),
+  name: z.string().trim().min(2, "Ponle un nombre a la rutina").max(80),
+  days: routineDaysSchema,
+  templateId: z.uuid().nullable().optional(),
+});
+export type TrainerRoutineInput = z.input<typeof trainerRoutineSchema>;

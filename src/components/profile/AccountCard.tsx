@@ -1,5 +1,5 @@
-import { LogOut, ShieldCheck } from "lucide-react";
-import { logout } from "@/app/login/actions";
+import { ShieldCheck } from "lucide-react";
+import { SignOutForm } from "./SignOutForm";
 
 /** Signed-in account (Google name and photo) with "Cerrar sesión". */
 export function AccountCard({
@@ -36,13 +36,7 @@ export function AccountCard({
           </p>
         )}
       </div>
-      {canSignOut && (
-        <form action={logout}>
-          <button type="submit" className="btn-secondary px-3 py-2 text-sm">
-            <LogOut className="size-4" /> Cerrar sesión
-          </button>
-        </form>
-      )}
+      {canSignOut && <SignOutForm />}
     </section>
   );
 }

@@ -5,8 +5,9 @@ import { revalidatePath } from "next/cache";
 import { toUserMessage } from "@/server/errors";
 import { disconnectHealth } from "@/server/health/connection";
 import { syncGoogleHealth, type SyncResult } from "@/server/health/sync";
+import { grantTrainerManually, revokeTrainer } from "@/server/trainer/profiles";
 import { requireUser } from "@/server/users/currentUser";
-import { addInvite, removeInvite, setCoachDisabled } from "@/server/users/service";
+import { addInvite, removeInvite, setCoachAccess } from "@/server/users/service";
 import type { ActionResult } from "../actions";
 
 async function run(fn: (actor: Awaited<ReturnType<typeof requireUser>>) => Promise<unknown>): Promise<ActionResult> {
@@ -29,7 +30,7 @@ export async function removeInviteAction(inviteId: string): Promise<ActionResult
 }
 
 export async function setCoachDisabledAction(userId: string, disabled: boolean): Promise<ActionResult> {
-  return run((actor) => setCoachDisabled(actor, String(userId), Boolean(disabled)));
+  return run((actor) => setCoachAccess(actor, String(userId), disabled ? "disabled" : "enabled"));
 }
 
 // ---------------------------------------------------------------------------
@@ -70,4 +71,25 @@ export async function disconnectHealthAction(): Promise<ActionResult> {
   } catch (error) {
     return { ok: false, error: toUserMessage(error) };
   }
+}
+
+// ---------------------------------------------------------------------------
+// Trainers granted by hand (admins, for testing)
+// ---------------------------------------------------------------------------
+
+export async function grantTrainerAction(input: { email: string; tntStaffId: string; gymIds: string }): Promise<ActionResult> {
+  return run((actor) =>
+    grantTrainerManually(actor, {
+      email: String(input?.email ?? ""),
+      tntStaffId: String(input?.tntStaffId ?? ""),
+      gymIds: String(input?.gymIds ?? "")
+        .split(",")
+        .map((g) => g.trim())
+        .filter(Boolean),
+    }),
+  );
+}
+
+export async function revokeTrainerAction(userId: string): Promise<ActionResult> {
+  return run((actor) => revokeTrainer(actor, String(userId)));
 }

@@ -5,14 +5,14 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { CALLBACK_PATH, STATE_COOKIE, STATE_TTL_SECONDS, appOrigin, googleClient, isHealthAvailable, redirectUri } from "@/server/health/config";
 import { buildConsentUrl, createOAuthState } from "@/server/health/oauth";
-import { getCurrentUser } from "@/server/users/currentUser";
+import { gateRedirectPath } from "@/server/users/currentUser";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
-  const user = await getCurrentUser();
+  const { user, path } = await gateRedirectPath();
   const origin = appOrigin(request);
-  if (!user) return NextResponse.redirect(new URL("/login", origin));
+  if (!user) return NextResponse.redirect(new URL(path, origin));
   if (!isHealthAvailable()) return NextResponse.redirect(new URL("/perfil?health=unavailable#google-health", origin));
 
   const { state, nonce } = createOAuthState(user.id);

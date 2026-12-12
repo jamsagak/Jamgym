@@ -6,7 +6,7 @@
 import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ALL_TABLES, createTestUser } from "./helpers";
+import { createTestUser, truncateTables } from "./helpers";
 import { addDays, isoDayOfWeek } from "@/domain/dates";
 
 const TEST_URL = process.env.TEST_DATABASE_URL;
@@ -43,9 +43,7 @@ describe.skipIf(!TEST_URL)("guided training session (service layer, real databas
     closeDb = client.closeDb;
     db = client.getDb();
     await migrate(db, { migrationsFolder: "./drizzle" });
-    await db.execute(
-      sql.raw(`truncate table ${ALL_TABLES} restart identity cascade`),
-    );
+    await truncateTables();
     uid = await createTestUser("athlete@example.com");
     await (await import("@/db/seed")).seed();
     date = (await import("@/server/clock")).today();

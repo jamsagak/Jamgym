@@ -1,8 +1,10 @@
-import { Award, ChevronRight, ClipboardList, Scale, Smartphone, Swords } from "lucide-react";
+import { Award, ChevronRight, ClipboardList, Dumbbell, Scale, Smartphone, Swords } from "lucide-react";
 import Link from "next/link";
 import { coachModelConfig } from "@/ai/models";
 import { CoachCostPanel } from "@/components/admin/CoachCostPanel";
 import { InvitesPanel } from "@/components/admin/InvitesPanel";
+import { TrainersPanel } from "@/components/admin/TrainersPanel";
+import { TntCard } from "@/components/tnt/TntCard";
 import { AchievementIcon } from "@/components/game/AchievementBadge";
 import { PlayerCard } from "@/components/game/PlayerCard";
 import { GoogleHealthCard } from "@/components/health/GoogleHealthCard";
@@ -26,8 +28,11 @@ import { getFriendCounts } from "@/server/social/friends";
 import { countUnreadNotifications } from "@/server/social/notifications";
 import { getPrivacySettings } from "@/server/social/privacy";
 import { getAccountIdentity } from "@/server/social/usernames";
+import { getTntGateway } from "@/server/tnt/gateway";
+import { getActiveLink } from "@/server/tnt/links";
+import { getTrainerContext, listTrainers } from "@/server/trainer/profiles";
 import { requireUser } from "@/server/users/currentUser";
-import { listInvites } from "@/server/users/service";
+import { listInvites, listUninvitedUsers } from "@/server/users/service";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Perfil" };
@@ -48,6 +53,10 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
     unread,
     identity,
     privacy,
+    tntLink,
+    trainer,
+    trainers,
+    uninvited,
   ] = await Promise.all([
     searchParams,
     getProfile(user.id),
@@ -62,7 +71,12 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
     countUnreadNotifications(user.id),
     getAccountIdentity(user.id),
     getPrivacySettings(user.id),
+    getActiveLink(user.id),
+    getTrainerContext(user),
+    user.isAdmin ? listTrainers(user) : Promise.resolve([]),
+    user.isAdmin ? listUninvitedUsers(user) : Promise.resolve([]),
   ]);
+  const tntState = getTntGateway().kind === "disabled" ? "disabled" : tntLink ? "linked" : "unlinked";
   const timeZone = appTimeZone();
 
   return (
@@ -81,6 +95,19 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
       />
 
       <PlayerCard name={profile.name || user.name || ""} progress={player} />
+
+      <TntCard state={tntState} memberCode={tntLink?.memberCode ?? null} />
+
+      {trainer && (
+        <Link href="/entrenador" className="card flex items-center gap-3 hover:border-line-strong">
+          <Dumbbell className="size-5 text-accent" />
+          <span className="flex-1">
+            <span className="block font-medium">Entrenador</span>
+            <span className="block text-sm text-muted">Socios, fichas y plantillas de rutinas</span>
+          </span>
+          <ChevronRight className="size-4 text-faint" />
+        </Link>
+      )}
 
       <FriendsCard friends={friendCounts.friends} pendingReceived={friendCounts.pendingReceived} />
 
@@ -201,7 +228,27 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
             id: i.id,
             email: i.email,
             acceptedAt: i.acceptedAt?.toISOString() ?? null,
-            user: i.user && { id: i.user.id, name: i.user.name, coachDisabled: i.user.coachDisabled },
+            user: i.user && { id: i.user.id, name: i.user.name, coachDisabled: i.user.coachAccess === "disabled" },
+          }))}
+          uninvited={uninvited.map((u) => ({
+            id: u.id,
+            label: u.name || u.email || "Sin nombre",
+            email: u.email,
+            via: u.via,
+            coachDisabled: u.coachAccess === "disabled",
+          }))}
+        />
+      )}
+
+      {user.isAdmin && (
+        <TrainersPanel
+          trainers={trainers.map((t) => ({
+            userId: t.userId,
+            label: t.name || t.email || "Entrenador",
+            source: t.source,
+            tntStaffId: t.tntStaffId,
+            gymIds: t.gymIds,
+            active: t.active,
           }))}
         />
       )}

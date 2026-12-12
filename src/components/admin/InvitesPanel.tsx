@@ -12,8 +12,34 @@ export interface InviteItem {
   user: { id: string; name: string | null; coachDisabled: boolean } | null;
 }
 
-/** "Invitaciones" (admins): invite friends by Google email, see who joined, limit the coach. */
-export function InvitesPanel({ invites, coachDailyLimit }: { invites: InviteItem[]; coachDailyLimit: number }) {
+/** Someone who signed in without an invitation (through TNT, or as a trainer). */
+export interface UninvitedItem {
+  id: string;
+  label: string;
+  email: string | null;
+  via: "tnt_link" | "trainer" | "tnt";
+  coachDisabled: boolean;
+}
+
+const VIA_LABEL: Record<UninvitedItem["via"], string> = {
+  tnt_link: "Socio vinculado de TNT",
+  trainer: "Entrenador",
+  tnt: "Entró con su email de TNT",
+};
+
+/**
+ * "Invitaciones" (admins): invite friends by Google email, see who joined, limit the coach
+ * (also for people who got in through TNT without an invitation).
+ */
+export function InvitesPanel({
+  invites,
+  uninvited = [],
+  coachDailyLimit,
+}: {
+  invites: InviteItem[];
+  uninvited?: UninvitedItem[];
+  coachDailyLimit: number;
+}) {
   const { show } = useToast();
   const [email, setEmail] = useState("");
   const [pending, startTransition] = useTransition();
@@ -28,6 +54,19 @@ export function InvitesPanel({ invites, coachDailyLimit }: { invites: InviteItem
         show({ title: result.error ?? "Algo salió mal.", variant: "error" });
       }
     });
+
+  const coachToggle = (userId: string, coachDisabled: boolean) => (
+    <button
+      type="button"
+      disabled={pending}
+      onClick={() => act(() => setCoachDisabledAction(userId, !coachDisabled), coachDisabled ? "Coach activado" : "Coach desactivado")}
+      className={`chip ${coachDisabled ? "text-faint" : "bg-success/15 text-success"}`}
+      title={coachDisabled ? "Activar el coach" : "Desactivar el coach"}
+    >
+      {coachDisabled ? <BotOff className="size-3.5" /> : <Bot className="size-3.5" />}
+      {coachDisabled ? "Coach off" : "Coach on"}
+    </button>
+  );
 
   return (
     <section>
@@ -84,23 +123,7 @@ export function InvitesPanel({ invites, coachDailyLimit }: { invites: InviteItem
                     )}
                   </p>
                 </div>
-                {invite.user && (
-                  <button
-                    type="button"
-                    disabled={pending}
-                    onClick={() =>
-                      act(
-                        () => setCoachDisabledAction(invite.user!.id, !invite.user!.coachDisabled),
-                        invite.user!.coachDisabled ? "Coach activado" : "Coach desactivado",
-                      )
-                    }
-                    className={`chip ${invite.user.coachDisabled ? "text-faint" : "bg-success/15 text-success"}`}
-                    title={invite.user.coachDisabled ? "Activar el coach" : "Desactivar el coach"}
-                  >
-                    {invite.user.coachDisabled ? <BotOff className="size-3.5" /> : <Bot className="size-3.5" />}
-                    {invite.user.coachDisabled ? "Coach off" : "Coach on"}
-                  </button>
-                )}
+                {invite.user && coachToggle(invite.user.id, invite.user.coachDisabled)}
                 <button
                   type="button"
                   disabled={pending}
@@ -117,6 +140,25 @@ export function InvitesPanel({ invites, coachDailyLimit }: { invites: InviteItem
               </li>
             ))}
           </ul>
+        )}
+
+        {uninvited.length > 0 && (
+          <>
+            <h3 className="mt-2 text-sm font-semibold">Sin invitación</h3>
+            <p className="text-xs text-muted">Entraron por TNT o como entrenadores. También puedes limitar su coach.</p>
+            <ul className="flex flex-col divide-y divide-line">
+              {uninvited.map((person) => (
+                <li key={person.id} className="flex items-center gap-2 py-2.5">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{person.label}</p>
+                    {person.email && person.email !== person.label && <p className="truncate text-xs text-faint">{person.email}</p>}
+                    <p className="text-xs text-muted">{VIA_LABEL[person.via]}</p>
+                  </div>
+                  {coachToggle(person.id, person.coachDisabled)}
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </div>
     </section>

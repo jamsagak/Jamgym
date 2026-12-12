@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { COACH_DISABLED_MESSAGE, coachErrorMessage, isCoachEnabled, runCoachTurn } from "@/ai/coach";
 import { checkCoachAccess } from "@/server/coach/usage";
-import { getCurrentUser } from "@/server/users/currentUser";
+import { requireApiUser } from "@/server/users/currentUser";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,9 +12,10 @@ export const maxDuration = 120;
 const bodySchema = z.object({ message: z.string().trim().min(1).max(4000) });
 
 export async function POST(request: Request) {
-  // The user always comes from the session, never from the request body.
-  const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+  // The user always comes from the session, never from the request body. Members whose
+  // membership TNT does not consider current are refused (403) before anything else.
+  const { user, response } = await requireApiUser();
+  if (response) return response;
 
   let message: string;
   try {

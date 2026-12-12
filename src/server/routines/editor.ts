@@ -3,7 +3,7 @@
  * thumbnails and each exercise's own defaults), the athlete's equipment and the day
  * being edited. Writes go through routines/service (saveRoutineDay).
  */
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { exercises } from "@/db/schema";
 import { equipmentItemsFromAccess, normalizeEquipment } from "@/domain/equipment";
@@ -64,6 +64,32 @@ export async function getExercisePickerData(userId: string): Promise<ExercisePic
     })),
     equipment: items.length ? items : null,
   };
+}
+
+/**
+ * The shared library only (no one's custom exercises), for trainer templates and
+ * routines for members: every member can use these exercises.
+ */
+export async function getLibraryPickerCatalog(): Promise<PickerExercise[]> {
+  const rows = await getDb()
+    .select({
+      id: exercises.id,
+      name: exercises.name,
+      type: exercises.type,
+      muscleGroup: exercises.muscleGroup,
+      equipment: exercises.equipment,
+      guideImages: exercises.guideImages,
+      repMin: exercises.repMin,
+      repMax: exercises.repMax,
+      targetSets: exercises.targetSets,
+    })
+    .from(exercises)
+    .where(and(eq(exercises.archived, false), isNull(exercises.ownerUserId)))
+    .orderBy(exercises.name);
+  return rows.map(({ guideImages, ...row }) => ({
+    ...row,
+    thumbnail: guideImages?.find((path) => GUIDE_IMAGE_PATH_RE.test(path)) ?? null,
+  }));
 }
 
 export interface DayEditorData {

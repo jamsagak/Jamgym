@@ -4,7 +4,7 @@ import { BrandLogo } from "@/components/brand/BrandLogo";
 import { FormError } from "@/components/ui/FormError";
 import { redirect } from "next/navigation";
 import { authMode, isDevLoginEnabled, safeNextPath } from "@/lib/auth";
-import { resolveCurrentUser } from "@/server/users/currentUser";
+import { LINK_REQUIRED_PATH, MEMBERSHIP_BLOCKED_PATH, resolveCurrentUser } from "@/server/users/currentUser";
 import { googleLogin } from "./actions";
 import { DevLoginForm, PasswordLoginForm } from "./LoginForm";
 
@@ -26,6 +26,12 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   // Already signed in (or no auth configured in production): nothing to do here.
   if (current.status === "ok" && (mode !== "none" || !devLogin)) redirect(next);
   if (current.status === "no-access") redirect("/sin-invitacion");
+  // Signed in but gated by the membership: straight to linking / the blocking screen
+  // (development keeps the page so another test user can sign in).
+  if (mode !== "none" || !devLogin) {
+    if (current.status === "link-required") redirect(LINK_REQUIRED_PATH);
+    if (current.status === "membership-blocked") redirect(MEMBERSHIP_BLOCKED_PATH);
+  }
 
   return (
     <main className="flex min-h-[80dvh] flex-col items-center justify-center gap-8">

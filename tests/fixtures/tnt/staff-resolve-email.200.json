@@ -1,0 +1,10 @@
+{
+  "staff": {
+    "id": "stf_000042",
+    "role": "trainer",
+    "active": true,
+    "gymIds": ["gym_centro"],
+    "external": false,
+    "displayName": "Coach Demo"
+  }
+}

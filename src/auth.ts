@@ -12,16 +12,19 @@ import { authConfig } from "@/auth.config";
 import { getDb } from "@/db/client";
 import { accounts, sessions, users, verificationTokens } from "@/db/schema";
 import { authMode, authSecret, isDevLoginEnabled, safeEqual } from "@/lib/auth";
+import { syncTntOnSignIn } from "@/server/tnt/signIn";
 import {
   claimOwnerUser,
   ensureOwnerUser,
   findOrCreateUserByEmail,
-  isEmailAllowed,
   markInviteAccepted,
+  signInDecision,
 } from "@/server/users/service";
 
 /** Where people without an invitation land (public page). */
 export const NOT_INVITED_PATH = "/sin-invitacion";
+/** Same page when TNT could not confirm an unknown email (fail closed). */
+export const TNT_UNAVAILABLE_PATH = "/sin-invitacion?motivo=tnt";
 
 /**
  * Drizzle adapter with two app rules on top:
@@ -109,12 +112,17 @@ export const { handlers, auth, signIn, signOut } = NextAuth(() => ({
       if (account?.provider !== "google") return true;
       const email = profile?.email ?? user.email;
       if (!email || profile?.email_verified === false) return NOT_INVITED_PATH;
-      return (await isEmailAllowed(email)) ? true : NOT_INVITED_PATH;
+      // Invites / admins / owner first, then linked users and trainers, then TNT (active member or staff).
+      const decision = await signInDecision(email);
+      if (decision === "allowed") return true;
+      return decision === "unavailable" ? TNT_UNAVAILABLE_PATH : NOT_INVITED_PATH;
     },
   },
   events: {
     async signIn({ user, account }) {
       if (account?.provider === "google" && user.email) await markInviteAccepted(user.email);
+      // Member/staff lookup and the trainer role (re-verified at every sign-in). Never blocks.
+      if (user.id && (account?.provider === "google" || account?.provider === "dev")) await syncTntOnSignIn(user.id, user.email);
     },
   },
 }));

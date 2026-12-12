@@ -3,10 +3,10 @@
  * and the guide service used by the coach. Runs only with TEST_DATABASE_URL;
  * the database is wiped.
  */
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ALL_TABLES, createTestUser } from "./helpers";
+import { createTestUser, truncateTables } from "./helpers";
 
 const TEST_URL = process.env.TEST_DATABASE_URL;
 /** The athlete every call acts as (services take the user id first). */
@@ -25,9 +25,7 @@ describe.skipIf(!TEST_URL)("exercise guides (seed + service, real database)", ()
     closeDb = client.closeDb;
     db = client.getDb();
     await migrate(db, { migrationsFolder: "./drizzle" });
-    await db.execute(
-      sql.raw(`truncate table ${ALL_TABLES} restart identity cascade`),
-    );
+    await truncateTables();
     uid = await createTestUser("athlete@example.com");
     schema = await import("@/db/schema");
     seedModule = await import("@/db/seed");

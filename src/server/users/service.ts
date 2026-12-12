@@ -3,13 +3,17 @@
  * - the owner user (the single-user era's data lives there),
  * - anyone whose email is in ADMIN_EMAILS (admins),
  * - anyone with a row in `invites`,
+ * - people linked to a TNT member, and trainers,
+ * - a Google email TNT resolves to an active member or active staff (tnt/identity.ts),
  * - in local development without auth configured, any test user.
  */
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { getDb, type DbExecutor } from "@/db/client";
-import { invites, users, type UserRow } from "@/db/schema";
+import { invites, tntMemberLinks, trainerProfiles, users, type UserRow } from "@/db/schema";
+import { hasCoachEntitlement, parseCoachAccess, type CoachAccess } from "@/domain/coachEntitlement";
 import { isAdminEmail, isDevLoginEnabled, isValidEmail, normalizeEmail } from "@/lib/auth";
 import { UserFacingError } from "../errors";
+import { tntGateForEmail, type TntGateDecision } from "../tnt/identity";
 import { ensureOwnerUser } from "./owner";
 
 export { ensureOwnerUser };
@@ -24,7 +28,8 @@ export interface AppUser {
   username: string;
   isOwner: boolean;
   isAdmin: boolean;
-  coachDisabled: boolean;
+  /** Coach entitlement (users.coach_access); check it with hasCoachEntitlement / coachEntitled. */
+  coachAccess: CoachAccess;
 }
 
 export function toAppUser(row: UserRow): AppUser {
@@ -36,9 +41,12 @@ export function toAppUser(row: UserRow): AppUser {
     username: row.username ?? "",
     isOwner: row.isOwner,
     isAdmin: row.isOwner || isAdminEmail(row.email),
-    coachDisabled: row.coachDisabled,
+    coachAccess: parseCoachAccess(row.coachAccess),
   };
 }
+
+/** Whether this person may use the AI coach (the single entry point; see domain/coachEntitlement.ts). */
+export const coachEntitled = (user: Pick<AppUser, "coachAccess" | "isAdmin">): boolean => hasCoachEntitlement(user);
 
 export async function getUserById(id: string, db: DbExecutor = getDb()): Promise<UserRow | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
@@ -84,6 +92,36 @@ export async function isEmailAllowed(email: string, db: DbExecutor = getDb()): P
   return !!owner;
 }
 
+/** People already in through TNT: an active member link or an active trainer role. */
+async function hasTntStanding(userId: string, db: DbExecutor): Promise<boolean> {
+  const [[link], [trainer]] = await Promise.all([
+    db
+      .select({ id: tntMemberLinks.id })
+      .from(tntMemberLinks)
+      .where(and(eq(tntMemberLinks.userId, userId), isNull(tntMemberLinks.revokedAt)))
+      .limit(1),
+    db
+      .select({ userId: trainerProfiles.userId })
+      .from(trainerProfiles)
+      .where(and(eq(trainerProfiles.userId, userId), isNull(trainerProfiles.revokedAt)))
+      .limit(1),
+  ]);
+  return !!link || !!trainer;
+}
+
+/**
+ * Google sign-in gate with TNT: invited emails, admins and the owner first (never
+ * depend on TNT), then existing users linked to TNT or trainers, then TNT itself
+ * (active member or staff). "unavailable" = TNT could not answer for an unknown email:
+ * the caller denies (fail closed).
+ */
+export async function signInDecision(email: string, db: DbExecutor = getDb()): Promise<TntGateDecision> {
+  if (await isEmailAllowed(email, db)) return "allowed";
+  const [existing] = await db.select({ id: users.id }).from(users).where(sql`lower(${users.email}) = ${normalizeEmail(email)}`).limit(1);
+  if (existing && (await hasTntStanding(existing.id, db))) return "allowed";
+  return tntGateForEmail(email, db);
+}
+
 /**
  * Re-checked on every request (sessions are JWTs): removing an invite revokes access
  * on the next page load even though the session cookie is still valid.
@@ -91,7 +129,10 @@ export async function isEmailAllowed(email: string, db: DbExecutor = getDb()): P
 export async function hasAccess(user: UserRow, db: DbExecutor = getDb()): Promise<boolean> {
   if (user.isOwner || isAdminEmail(user.email)) return true;
   if (isDevLoginEnabled()) return true;
-  return user.email ? isEmailAllowed(user.email, db) : false;
+  if (!user.email) return false;
+  if (await isEmailAllowed(user.email, db)) return true;
+  if (await hasTntStanding(user.id, db)) return true;
+  return (await tntGateForEmail(user.email, db)) === "allowed";
 }
 
 /** Marks the invite of `email` as accepted (first successful sign-in). */
@@ -122,7 +163,7 @@ export interface InviteView {
   createdAt: Date;
   acceptedAt: Date | null;
   /** Present once the invited person signed in. */
-  user: { id: string; name: string | null; image: string | null; coachDisabled: boolean } | null;
+  user: { id: string; name: string | null; image: string | null; coachAccess: CoachAccess } | null;
 }
 
 function requireAdmin(actor: AppUser): void {
@@ -140,14 +181,14 @@ export async function listInvites(actor: AppUser): Promise<InviteView[]> {
       userId: users.id,
       name: users.name,
       image: users.image,
-      coachDisabled: users.coachDisabled,
+      coachAccess: users.coachAccess,
     })
     .from(invites)
     .leftJoin(users, sql`lower(${users.email}) = ${invites.email}`)
     .orderBy(asc(invites.createdAt));
-  return rows.map(({ userId, name, image, coachDisabled, ...invite }) => ({
+  return rows.map(({ userId, name, image, coachAccess, ...invite }) => ({
     ...invite,
-    user: userId ? { id: userId, name, image, coachDisabled: coachDisabled ?? false } : null,
+    user: userId ? { id: userId, name, image, coachAccess: parseCoachAccess(coachAccess) } : null,
   }));
 }
 
@@ -170,11 +211,56 @@ export async function removeInvite(actor: AppUser, inviteId: string): Promise<vo
   if (!deleted.length) throw new UserFacingError("Invitación no encontrada.");
 }
 
-/** Turns the AI coach off/on for an invited user (cost control). Admins cannot be limited. */
-export async function setCoachDisabled(actor: AppUser, userId: string, disabled: boolean): Promise<void> {
+/** Someone who uses the app without an invitation (TNT member or staff, linked member, trainer). */
+export interface UninvitedUserView {
+  id: string;
+  name: string | null;
+  email: string | null;
+  /** Why they have access, for the admin list. */
+  via: "tnt_link" | "trainer" | "tnt";
+  coachAccess: CoachAccess;
+}
+
+/**
+ * People without an invite row who signed in anyway (through TNT, as a linked member
+ * or as a trainer), so admins can switch their coach off too. Admins are left out
+ * (their coach cannot be limited). At most `limit` rows, by name.
+ */
+export async function listUninvitedUsers(actor: AppUser, limit = 200): Promise<UninvitedUserView[]> {
+  requireAdmin(actor);
+  const rows = await getDb()
+    .select({
+      user: users,
+      linked: sql<boolean>`exists (select 1 from ${tntMemberLinks} where ${tntMemberLinks.userId} = ${users.id} and ${tntMemberLinks.revokedAt} is null)`,
+      trainer: sql<boolean>`exists (select 1 from ${trainerProfiles} where ${trainerProfiles.userId} = ${users.id} and ${trainerProfiles.revokedAt} is null)`,
+    })
+    .from(users)
+    .where(sql`not exists (select 1 from ${invites} where ${invites.email} = lower(${users.email}))`)
+    .orderBy(sql`coalesce(${users.name}, ${users.email})`)
+    .limit(limit);
+  return rows
+    .filter(({ user }) => !toAppUser(user).isAdmin)
+    .map(({ user, linked, trainer }): UninvitedUserView => ({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      via: trainer ? "trainer" : linked ? "tnt_link" : "tnt",
+      coachAccess: parseCoachAccess(user.coachAccess),
+    }));
+}
+
+/**
+ * Sets a person's coach entitlement (cost control; later a paid add-on). Admins cannot
+ * be limited. The legacy coach_disabled column is kept in sync for rollbacks.
+ */
+export async function setCoachAccess(actor: AppUser, userId: string, access: CoachAccess): Promise<void> {
   requireAdmin(actor);
   const target = await getUserById(userId);
   if (!target) throw new UserFacingError("Usuario no encontrado.");
   if (toAppUser(target).isAdmin) throw new UserFacingError("No se puede desactivar el coach de un administrador.");
-  await getDb().update(users).set({ coachDisabled: disabled }).where(eq(users.id, target.id));
+  const value = parseCoachAccess(access);
+  await getDb()
+    .update(users)
+    .set({ coachAccess: value, coachDisabled: value === "disabled" })
+    .where(eq(users.id, target.id));
 }

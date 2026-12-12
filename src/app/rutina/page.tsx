@@ -2,6 +2,7 @@ import { CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, Coffee, M
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CycleCard } from "@/components/cycle/CycleCard";
+import { RoutineProposals } from "@/components/routine/RoutineProposals";
 import { SavedRoutines } from "@/components/routine/SavedRoutines";
 import { ExerciseThumb } from "@/components/exercises/ExerciseThumb";
 import { RecommendationSummary } from "@/components/training/RecommendationCard";
@@ -9,7 +10,8 @@ import { StartTrainingButton, TrainThisDayButton } from "@/components/training/T
 import { addDays } from "@/domain/dates";
 import type { WeekDayStatus } from "@/domain/routineWeek";
 import { today } from "@/server/clock";
-import { getWeekPlan, listSavedRoutines, type WeekPlanDay } from "@/server/routines/service";
+import { getActiveRoutineTrainer, getWeekPlan, listSavedRoutines, type WeekPlanDay } from "@/server/routines/service";
+import { listRoutineProposals } from "@/server/trainer/assignments";
 import { requireUser } from "@/server/users/currentUser";
 
 export const dynamic = "force-dynamic";
@@ -46,7 +48,12 @@ export default async function RoutinePage({ searchParams }: { searchParams: Prom
   const date = today();
   const requested = parseOffset((await searchParams).semana);
   let offset = requested ?? 0;
-  const [initialWeek, saved] = await Promise.all([getWeekPlan(user.id, date, addDays(date, offset * 7)), listSavedRoutines(user.id)]);
+  const [initialWeek, saved, proposals, trainer] = await Promise.all([
+    getWeekPlan(user.id, date, addDays(date, offset * 7)),
+    listSavedRoutines(user.id),
+    listRoutineProposals(user.id),
+    getActiveRoutineTrainer(user.id),
+  ]);
   let week = initialWeek;
   // Nothing left to train this week (e.g. on Sunday): open next week by default.
   if (requested === null && week && !week.days.some((d) => d.status === "today" || d.status === "upcoming")) {
@@ -58,6 +65,7 @@ export default async function RoutinePage({ searchParams }: { searchParams: Prom
     return (
       <main className="flex flex-col gap-5">
         <h1 className="text-2xl font-bold">Mi rutina</h1>
+        <RoutineProposals proposals={proposals} />
         <div className="card flex flex-col gap-3">
           <p className="text-sm text-ink-2">
             Aún no tienes una rutina activa. Responde el cuestionario o pídele al coach que te arme una.
@@ -104,7 +112,14 @@ export default async function RoutinePage({ searchParams }: { searchParams: Prom
         </div>
         <h1 className="mt-2 text-2xl font-bold">Mi rutina</h1>
         <p className="text-sm text-muted">{week.routineName}</p>
+        {trainer && (
+          <p className="chip mt-1 bg-brand/15 text-accent-soft">
+            Rutina de tu entrenador{trainer.name ? ` ${trainer.name}` : ""}
+          </p>
+        )}
       </header>
+
+      <RoutineProposals proposals={proposals} />
 
       <CycleCard cycle={week.cycle} />
 

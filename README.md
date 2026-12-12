@@ -67,6 +67,8 @@ src/
   server/      Repositories + application services — the ONLY way to read/write data.
                exercises/ workouts/ progression/ gamification/ athlete/ routines/ coach/ users/
                social/ (usernames, friendships, blocks, privacy, notifications, routine copy)
+               tnt/ (TntGateway port + HTTP/dev-fake adapters, identity gate, linking, membership, QR)
+               trainer/ (trainer role, scope + audit, member view, templates, proposals)
                body/ (weigh-ins, daily metrics, recovery) health/ (Google Health OAuth + sync)
                Every service takes the user id first; pages, server actions, /api/chat and
                the coach tools get it from the session (server/users/currentUser.ts), never
@@ -290,6 +292,92 @@ Integration tests wipe their database, so they use a separate one:
 TEST_DATABASE_URL=postgres://jamgym:jamgym@localhost:5433/jamgym_test npm test
 ```
 
+## TNT integration (membership, access QR, trainers)
+
+The app talks to TNT (the gym's member system) through one port, `TntGateway`
+(`src/server/tnt/port.ts`), so services never depend on HTTP details:
+
+| Adapter | When | File |
+| --- | --- | --- |
+| `HttpTntGateway` | `TNT_API_URL` **and** `JAMGYM_INTEGRATION_SECRET` set | `src/server/tnt/httpGateway.ts` |
+| `DisabledTntGateway` | either variable missing: every call is `disabled` and the UI says the connection is not active (the rest of the app keeps working) | `src/server/tnt/port.ts` |
+| `DevFakeTntGateway` | **local development only**: `NODE_ENV=development` + `TNT_DEV_FAKE=true` + no `TNT_API_URL` (its constructor refuses production) | `src/server/tnt/devFakeGateway.ts` |
+
+Contract: `${TNT_API_URL}/api/integrations/jamgym/v1/…` (TNT's documented base URL
+`https://<tnt-api host>/api/integrations/jamgym/v1`) with header `x-tnt-jamgym-secret` —
+`members/resolve-email`, `members/:id/summary`, `link/challenge`, `link/verify`, `staff/resolve-email`,
+`trainer/member-lookup`. The HTTP adapter uses a 4 s timeout, retries idempotent GETs once, opens a circuit
+breaker after 5 consecutive failures (30 s), validates every response with zod (`src/server/tnt/schemas.ts`)
+and maps failures to typed errors (`disabled`, `unavailable`, `not_found`, `rate_limited`, `invalid`, plus
+`forbidden`, `no_contact`, `otp_invalid`). Only a 404 with the contract body `{"error":"not_found"}` is
+`not_found`; any other 404 (wrong base URL, routes not deployed, a proxy page) is `unavailable`, so it never
+revokes trainers, clears caches or the offline QR. Logs carry the operation and error kind only. Everything under
+`src/server/tnt/` is server-only; the secret never reaches the browser.
+
+**Environment** (app service on Easypanel):
+
+| Variable | Example | Notes |
+| --- | --- | --- |
+| `TNT_API_URL` | `http://tnt-api:3000` | Use the **internal** Easypanel hostname of the TNT API service (same project network: `<service-name>:<port>`, no public domain). Only the host: the app appends `/api/integrations/jamgym/v1` (a value already ending in `/api` is accepted; `/api` is never doubled). |
+| `JAMGYM_INTEGRATION_SECRET` | long random string | Must match the value configured in the TNT API. Never exposed to the client. |
+
+**What it enables**
+
+- **Invite gate**: a Google email that TNT resolves to an active member or active staff counts as invited
+  (besides `invites`, `ADMIN_EMAILS` and the owner). Answers are cached 10 min in `tnt_identity_checks`;
+  when TNT is down an unknown email is denied (fail closed, "No pudimos comprobar tu membresía"), a positive
+  answer from the last 7 days still counts, and invited / linked people and trainers never depend on TNT.
+- **Account linking** (`/vincular`, `tnt_member_links`): (A) after sign-in, if the verified email matches a
+  member, Hoy opens "¿Eres tú? {nombre} · {sede}" once per device; (C) member code + document → TNT emails a
+  6-digit code → link. The document number is only forwarded to TNT: never stored or logged (tested). Unlink
+  in Perfil (history kept in `revoked_at`; one active link per user and per member).
+- **Membership** (`/membresia`, card on Hoy): plan, sede, TNT's status (translated, never re-decided), dates,
+  days left, scheduled plan and freeze, with a stale-while-revalidate cache (`tnt_membership_cache`, 12 min).
+  When TNT is down the cached data is shown with a warning.
+- **Access QR** (`/acceso`): full-screen, white, QR generated on the device (`qrcode`, error correction M,
+  4-module quiet zone), member code below, Screen Wake Lock. TNT is asked on every online open; the device
+  keeps an offline copy in `localStorage` (`jamgym.access.v1`, shown by `public/sw.js` when offline) that is
+  cleared on sign-out, unlink, or when TNT says the member is gone. The payload is never stored server-side
+  or sent to the coach, friends, notifications or logs.
+- **Trainers** (`trainer_profiles`): granted when the email resolves to an active TNT staff user with role
+  `trainer`, re-verified at sign-in and every 24 h (72 h grace while TNT is down), revoked when TNT says
+  inactive. Admins can grant/revoke by hand in Perfil → Entrenadores (testing); an admin revoke is final
+  (stored as source `admin`, the TNT sync never re-grants it — only an admin grant does). Workspace `/entrenador`
+  (from Perfil, plus a "Socios" card on Hoy — no new tab): search by member code (TNT enforces the sede;
+  the relationship is stored in `trainer_members` and re-checked before every view/change), full training
+  profile of linked members (never the coach chat or notes), templates (`trainer_templates`, personal or
+  shared with the sede, library exercises only, never weights) and routines sent as **proposed**
+  (`routines.status`, `source = 'trainer'`) that the member accepts or rejects in Rutina; routines for
+  members not linked yet wait in `pending_trainer_routines`. Every lookup/view/change is written to the
+  append-only `trainer_audit_log` (triggers reject UPDATE/DELETE/TRUNCATE; the client IP comes from the
+  proxy's `X-Real-IP`, else the rightmost `X-Forwarded-For` hop).
+- **Coach entitlement**: `users.coach_access` (`enabled` | `disabled` | `plan`, read through
+  `src/domain/coachEntitlement.ts`) replaces the `coach_disabled` checks (kept in sync for rollbacks);
+  everyone stays enabled, so the coach can become a paid add-on later. Admins can switch it off per person in
+  Perfil → Invitaciones, including people who got in through TNT without an invitation ("Sin invitación"). Trainer features never use the coach.
+
+**Testing against the contract** (never the real TNT): `src/server/tnt/httpGateway.test.ts` runs the HTTP
+adapter against recorded fixtures shaped exactly like the contract (`tests/fixtures/tnt/`) with a mocked
+`fetch` (every error path, retries, timeout, breaker), and `tests/integration/tnt.test.ts` runs the real
+adapter against an in-memory fake of the contract (linking, gate, cache, QR, trainers, templates, proposals,
+audit, isolation).
+
+**Trying it locally** (fake TNT, development only — never active in production):
+
+```bash
+TNT_DEV_FAKE=true npm run dev     # with TNT_API_URL unset and no auth configured
+```
+
+Then use `/login` → "Entrar como usuario de prueba" with the fake identities (all fictional):
+
+| Email / code | Fake identity |
+| --- | --- |
+| `socia@example.com` (code `TNT1001`, DNI `12345678`) | active member, Sede Demo Centro → "¿Eres tú?" |
+| `socio2@example.com` (code `TNT1002`, DNI `87654321`) | frozen member, Sede Demo Norte |
+| code `TNT1003` (DNI `11112222`) | member without email ("acércate a recepción") |
+| `entrenador@example.com` | trainer of Sede Demo Centro (can open `TNT1001`, not `TNT1002`) |
+| emailed code | always `123456` |
+
 ## Deploying on Easypanel
 
 1. **Postgres service**: create a Postgres service in the project and copy its internal connection string.
@@ -307,6 +395,7 @@ TEST_DATABASE_URL=postgres://jamgym:jamgym@localhost:5433/jamgym_test npm test
    - `TOKEN_ENCRYPTION_KEY` — optional, encrypts stored OAuth tokens (defaults to `AUTH_SECRET`)
    - `APP_TIMEZONE` — optional, e.g. `Europe/Madrid`
    - `APP_URL` — optional canonical public URL (falls back to `AUTH_URL`): used for the Google Health redirect URI and the canonical-domain redirect
+   - `TNT_API_URL`, `JAMGYM_INTEGRATION_SECRET` — optional, enable the TNT integration (see "TNT integration"); `TNT_API_URL` is the internal Easypanel hostname of the TNT API (host only; the app adds `/api/integrations/jamgym/v1`)
 4. **Domain**: add your domain and point it to container **port 3000** (HTTPS is handled by Easypanel).
    Requests for any other public host (e.g. the old `*.easypanel.host` URL) get a 308 redirect to the
    same path and query on `APP_URL`/`AUTH_URL` (`src/lib/canonicalHost.ts`); localhost, IPs and dotless

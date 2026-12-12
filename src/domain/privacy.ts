@@ -3,9 +3,13 @@
  * Pure (no DB): the server layer (src/server/social/access.ts) resolves the relation
  * and the target's settings, calls decideProfileAccess, and only then reads data.
  *
- * Never exposed to anyone, whatever the settings: body fat, injuries, sleep, heart
+ * Never exposed to friends, whatever the settings: body fat, injuries, sleep, heart
  * rate, steps, sex, birth year, height, coach notes and coach chat. With the explicit
  * body opt-in, friends see the body WEIGHT TREND only.
+ *
+ * TNT trainers are not friends: they reach a member's training profile through a
+ * separate, audited path scoped by sede (domain/trainerAccess.ts, server/trainer/scope.ts),
+ * and never see the coach chat or the coach's notes.
  */
 
 export const ACTIVITY_VISIBILITY = ["friends", "nobody"] as const;

@@ -3,6 +3,7 @@ import { isCoachEnabled } from "@/ai/coach";
 import { COACH_ONBOARDING_MESSAGE } from "@/domain/coachRouting";
 import { getRecentChatMessages } from "@/server/coach/chatRepository";
 import { requireUser } from "@/server/users/currentUser";
+import { coachEntitled } from "@/server/users/service";
 import { brand } from "@/brand";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +19,7 @@ export default async function CoachPage({ searchParams }: { searchParams: Promis
         <p className="text-sm text-muted">Cuéntale lo que entrenaste o pídele una rutina.</p>
       </header>
       <ChatView
-        aiEnabled={isCoachEnabled() && !user.coachDisabled}
+        aiEnabled={isCoachEnabled() && coachEntitled(user)}
         autoSend={start === "onboarding" ? COACH_ONBOARDING_MESSAGE : undefined}
         initialMessages={messages.map((m) => ({ id: m.id, role: m.role, content: m.content }))}
       />
