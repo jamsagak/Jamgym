@@ -71,6 +71,20 @@
       "when": 1796838596584,
       "tag": "0009_coach_usage_events",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797056969779,
+      "tag": "0010_friends",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797058533941,
+      "tag": "0011_user_discoverable",
+      "breakpoints": true
     }
   ]
 }

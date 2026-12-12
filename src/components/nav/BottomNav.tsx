@@ -27,7 +27,12 @@ export function BottomNav() {
     <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-800 bg-zinc-950/95 backdrop-blur">
       <ul className="mx-auto flex max-w-xl justify-around pb-[env(safe-area-inset-bottom)]">
         {TABS.map(({ href, label, icon: Icon }) => {
-          const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
+          const active =
+            href === "/"
+              ? pathname === "/"
+              : pathname.startsWith(href) ||
+                // Friends, notifications and achievements are reached from Perfil.
+                (href === "/perfil" && ["/amigos", "/notificaciones", "/logros"].some((p) => pathname.startsWith(p)));
           return (
             <li key={href}>
               <Link

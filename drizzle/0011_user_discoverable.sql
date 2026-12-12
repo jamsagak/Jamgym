@@ -1,0 +1,1 @@
+ALTER TABLE "user_privacy" ADD COLUMN "discoverable" boolean DEFAULT true NOT NULL;

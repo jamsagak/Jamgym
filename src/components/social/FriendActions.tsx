@@ -1,0 +1,210 @@
+"use client";
+
+import { Ban, Check, Clock, MoreHorizontal, UserMinus, UserPlus, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import {
+  acceptFriendRequestAction,
+  blockUserAction,
+  cancelFriendRequestAction,
+  declineFriendRequestAction,
+  removeFriendAction,
+  sendFriendRequestAction,
+  unblockUserAction,
+} from "@/app/amigos/actions";
+import { BottomSheet, SheetAction } from "@/components/routine/BottomSheet";
+import { useToast } from "@/components/ui/Toast";
+import type { Relation } from "@/domain/privacy";
+
+type Result = { ok: true; data?: unknown } | { ok: false; error: string };
+
+export function useFriendAction(onChanged?: () => void) {
+  const { show } = useToast();
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const act = (fn: () => Promise<Result>, success: string | ((data: unknown) => string), after?: () => void) =>
+    startTransition(async () => {
+      const result = await fn();
+      if (result.ok) {
+        show({ title: typeof success === "string" ? success : success(result.data), variant: "info" });
+        after?.();
+        onChanged?.();
+        router.refresh();
+      } else {
+        show({ title: result.error, variant: "error" });
+      }
+    });
+  return { pending, act };
+}
+
+const SENT_MESSAGES: Record<string, string> = {
+  sent: "Solicitud enviada",
+  accepted: "¡Ahora sois amigos!",
+  already_sent: "Ya le habías enviado una solicitud",
+  already_friends: "Ya sois amigos",
+};
+
+/** Request / accept / cancel / remove / block buttons for a person, by relation. */
+export function FriendActions({
+  username,
+  displayName,
+  relation,
+  requestId,
+  compact = false,
+  onChanged,
+}: {
+  username: string;
+  displayName: string;
+  relation: Relation;
+  requestId: string | null;
+  compact?: boolean;
+  /** Called after a successful change (e.g. to refresh search results). */
+  onChanged?: () => void;
+}) {
+  const { pending, act } = useFriendAction(onChanged);
+  const [menu, setMenu] = useState(false);
+  const [confirm, setConfirm] = useState<"remove" | "block" | null>(null);
+  const size = compact ? "px-3 py-2 text-sm" : "";
+
+  if (relation === "self") return null;
+
+  const primary = (() => {
+    switch (relation) {
+      case "none":
+        return (
+          <button
+            type="button"
+            disabled={pending}
+            className={`btn-primary ${size}`}
+            onClick={() => act(() => sendFriendRequestAction(username), (d) => SENT_MESSAGES[String(d)] ?? "Solicitud enviada")}
+          >
+            <UserPlus className="size-4" /> Enviar solicitud
+          </button>
+        );
+      case "request_sent":
+        return (
+          <button
+            type="button"
+            disabled={pending || !requestId}
+            className={`btn-secondary ${size}`}
+            onClick={() => requestId && act(() => cancelFriendRequestAction(requestId), "Solicitud cancelada")}
+          >
+            <Clock className="size-4" /> Cancelar solicitud
+          </button>
+        );
+      case "request_received":
+        return (
+          <span className="flex gap-2">
+            <button
+              type="button"
+              disabled={pending || !requestId}
+              className={`btn-primary ${size}`}
+              onClick={() => requestId && act(() => acceptFriendRequestAction(requestId), "¡Ahora sois amigos!")}
+            >
+              <Check className="size-4" /> Aceptar
+            </button>
+            <button
+              type="button"
+              disabled={pending || !requestId}
+              className={`btn-secondary ${size}`}
+              onClick={() => requestId && act(() => declineFriendRequestAction(requestId), "Solicitud rechazada")}
+            >
+              <X className="size-4" /> Rechazar
+            </button>
+          </span>
+        );
+      case "blocking":
+        return (
+          <button
+            type="button"
+            disabled={pending}
+            className={`btn-secondary ${size}`}
+            onClick={() => act(() => unblockUserAction(username), "Persona desbloqueada")}
+          >
+            <Ban className="size-4" /> Desbloquear
+          </button>
+        );
+      default:
+        return null;
+    }
+  })();
+
+  return (
+    <div className="flex items-center gap-2">
+      {primary}
+      {relation !== "blocking" && relation !== "blocked_by" && (
+        <button
+          type="button"
+          onClick={() => setMenu(true)}
+          aria-label={`Más opciones para ${displayName}`}
+          className={`btn-secondary ${compact ? "px-2 py-2" : "px-3"}`}
+        >
+          <MoreHorizontal className="size-4" />
+        </button>
+      )}
+
+      {menu && (
+        <BottomSheet title={displayName} subtitle={`@${username}`} onClose={() => setMenu(false)}>
+          <div className="flex flex-col gap-1">
+            {relation === "friends" && (
+              <SheetAction
+                icon={<UserMinus className="size-4" />}
+                label="Eliminar de amigos"
+                detail="Dejaréis de ver vuestra actividad."
+                onClick={() => {
+                  setMenu(false);
+                  setConfirm("remove");
+                }}
+              />
+            )}
+            <SheetAction
+              icon={<Ban className="size-4" />}
+              label="Bloquear"
+              detail="No podrá encontrarte, enviarte solicitudes ni ver tu perfil."
+              danger
+              onClick={() => {
+                setMenu(false);
+                setConfirm("block");
+              }}
+            />
+          </div>
+        </BottomSheet>
+      )}
+
+      {confirm && (
+        <BottomSheet
+          title={confirm === "remove" ? `¿Eliminar a ${displayName}?` : `¿Bloquear a ${displayName}?`}
+          subtitle={
+            confirm === "remove"
+              ? "Podréis volver a ser amigos con una nueva solicitud."
+              : "Se eliminará la amistad y cualquier solicitud pendiente. Puedes desbloquear más tarde."
+          }
+          onClose={() => setConfirm(null)}
+          footer={
+            <div className="flex gap-2">
+              <button type="button" className="btn-secondary flex-1" onClick={() => setConfirm(null)}>
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={pending}
+                className="btn-primary flex-1 bg-red-400 hover:bg-red-300"
+                onClick={() =>
+                  act(
+                    () => (confirm === "remove" ? removeFriendAction(username) : blockUserAction(username)),
+                    confirm === "remove" ? "Amigo eliminado" : "Persona bloqueada",
+                    () => setConfirm(null),
+                  )
+                }
+              >
+                {confirm === "remove" ? "Eliminar" : "Bloquear"}
+              </button>
+            </div>
+          }
+        >
+          <span />
+        </BottomSheet>
+      )}
+    </div>
+  );
+}

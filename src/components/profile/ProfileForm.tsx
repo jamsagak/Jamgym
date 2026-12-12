@@ -128,6 +128,7 @@ export function ProfileForm({ profile }: { profile: ProfileValues }) {
       <label className="flex flex-col gap-1">
         <span className="label">Nombre</span>
         <input name="name" defaultValue={profile.name} className="input" placeholder="Tu nombre" />
+        <span className="text-xs text-zinc-500">Para ti y tu coach. Tus amigos ven el nombre de «Tu usuario».</span>
       </label>
       <div className="grid grid-cols-2 gap-3">
         <label className="col-span-2 flex flex-col gap-1">

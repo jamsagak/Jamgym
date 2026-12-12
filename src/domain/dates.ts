@@ -52,3 +52,9 @@ export function isoWeekKey(date: string): string {
 }
 
 export const DAY_NAMES_ES = ["", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"] as const;
+
+/** "2026-12-07" → "7/12/2026" (the short date shown in lists). */
+export function formatShortDate(date: string): string {
+  const [y, m, d] = date.split("-");
+  return `${Number(d)}/${Number(m)}/${y}`;
+}

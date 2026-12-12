@@ -21,6 +21,7 @@ const USER: AppUser = {
   name: "Ana",
   email: "ana@example.com",
   image: null,
+  username: "ana",
   isOwner: false,
   isAdmin: false,
   coachDisabled: false,

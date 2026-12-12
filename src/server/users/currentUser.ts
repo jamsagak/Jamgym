@@ -6,7 +6,14 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { auth, NOT_INVITED_PATH } from "@/auth";
 import { authSecret, isAuthEnabled } from "@/lib/auth";
+import { ensureUsername } from "../social/usernames";
 import { ensureOwnerUser, getUserById, hasAccess, toAppUser, type AppUser } from "./service";
+
+/** Every signed-in person has a username (generated on their first request after sign-up). */
+async function withUsername(row: Parameters<typeof toAppUser>[0]): Promise<AppUser> {
+  const username = row.username ?? (await ensureUsername(row));
+  return toAppUser({ ...row, username });
+}
 
 export type CurrentUser = { status: "ok"; user: AppUser } | { status: "anonymous" } | { status: "no-access" };
 
@@ -18,10 +25,10 @@ export const resolveCurrentUser = cache(async (): Promise<CurrentUser> => {
   if (id) {
     const row = await getUserById(id);
     if (!row) return { status: "no-access" };
-    return (await hasAccess(row)) ? { status: "ok", user: toAppUser(row) } : { status: "no-access" };
+    return (await hasAccess(row)) ? { status: "ok", user: await withUsername(row) } : { status: "no-access" };
   }
   // No auth configured (local development): everything runs as the owner user.
-  if (!isAuthEnabled()) return { status: "ok", user: toAppUser(await ensureOwnerUser()) };
+  if (!isAuthEnabled()) return { status: "ok", user: await withUsername(await ensureOwnerUser()) };
   return { status: "anonymous" };
 });
 

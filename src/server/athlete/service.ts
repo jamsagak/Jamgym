@@ -14,6 +14,7 @@ import { getPlayerLevel, getSkills, getTrainingStreak, getWeeklyMissions, listRe
 import { getWatchSummary, type WatchSummaryForCoach } from "../body/metrics";
 import { getActiveRoutine, getCycleStatus, type RoutineView } from "../routines/service";
 import { updateProfileSchema, type UpdateProfileInput } from "../schemas";
+import { listFriendIds } from "../social/access";
 import { getLastSessionDigest, type WorkoutDigest } from "../training/service";
 import { countWorkouts, getLastWorkoutDate } from "../workouts/repository";
 import { ensureProfileRow } from "./repository";
@@ -195,13 +196,15 @@ export interface AthleteSummary {
    * of steps / sleep / resting HR / active minutes (null = no data) and today's recovery hint.
    */
   body: WatchSummaryForCoach;
+  /** Number of friends in the app. The coach never reads anything else about other users. */
+  friendsCount: number;
 }
 
 /** Everything the coach (and the home screen) needs to know about the athlete right now. */
 export async function getAthleteSummary(userId: string): Promise<AthleteSummary> {
   const db = getDb();
   const date = today();
-  const [profile, player, skills, totalWorkouts, lastWorkoutDate, records, weeklyMissions, activeRoutine, streak, lastSession, cycle, body] =
+  const [profile, player, skills, totalWorkouts, lastWorkoutDate, records, weeklyMissions, activeRoutine, streak, lastSession, cycle, body, friendIds] =
     await Promise.all([
       ensureProfileRow(db, userId),
       getPlayerLevel(userId, db),
@@ -215,6 +218,7 @@ export async function getAthleteSummary(userId: string): Promise<AthleteSummary>
       getLastSessionDigest(userId, db),
       getCycleStatus(userId, date),
       getWatchSummary(userId, date, db),
+      listFriendIds(userId, db),
     ]);
   return {
     today: date,
@@ -255,5 +259,6 @@ export async function getAthleteSummary(userId: string): Promise<AthleteSummary>
     activeRoutine,
     mesocycle: cycle ? { ...cycle.current, effort: effortText(cycle.current) } : null,
     body,
+    friendsCount: friendIds.length,
   };
 }

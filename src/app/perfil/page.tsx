@@ -10,6 +10,9 @@ import { ProgressBar } from "@/components/game/ProgressBar";
 import { AccountCard } from "@/components/profile/AccountCard";
 import { ProfileForm } from "@/components/profile/ProfileForm";
 import { InstallAppButton } from "@/components/pwa/InstallAppButton";
+import { FriendsCard } from "@/components/social/FriendsCard";
+import { NotificationBell } from "@/components/social/NotificationBell";
+import { IdentityForm, PrivacyForm } from "@/components/social/SocialSettings";
 import { formatAchievementDate } from "@/domain/achievementLog";
 import { goalsOf } from "@/domain/goals";
 import type { EquipmentItem, FocusArea, Motivation } from "@/domain/types";
@@ -19,6 +22,10 @@ import { getCoachCostReport } from "@/server/coach/usageEvents";
 import { appTimeZone } from "@/server/clock";
 import { getAchievementTotals, getPlayerLevel, getSkills, listAchievements } from "@/server/gamification/service";
 import { getHealthConnection } from "@/server/health/connection";
+import { getFriendCounts } from "@/server/social/friends";
+import { countUnreadNotifications } from "@/server/social/notifications";
+import { getPrivacySettings } from "@/server/social/privacy";
+import { getAccountIdentity } from "@/server/social/usernames";
 import { requireUser } from "@/server/users/currentUser";
 import { listInvites } from "@/server/users/service";
 
@@ -27,24 +34,42 @@ export const metadata = { title: "Perfil · Jamgym" };
 
 export default async function ProfilePage({ searchParams }: { searchParams: Promise<{ health?: string }> }) {
   const user = await requireUser();
-  const [{ health: healthFlash }, profile, player, skills, recentAchievements, achievementTotals, invites, health, coachCost] =
-    await Promise.all([
-      searchParams,
-      getProfile(user.id),
-      getPlayerLevel(user.id),
-      getSkills(user.id),
-      listAchievements(user.id, 3),
-      getAchievementTotals(user.id),
-      user.isAdmin ? listInvites(user) : Promise.resolve([]),
-      getHealthConnection(user.id),
-      user.isAdmin ? getCoachCostReport(user) : Promise.resolve(null),
-    ]);
+  const [
+    { health: healthFlash },
+    profile,
+    player,
+    skills,
+    recentAchievements,
+    achievementTotals,
+    invites,
+    health,
+    coachCost,
+    friendCounts,
+    unread,
+    identity,
+    privacy,
+  ] = await Promise.all([
+    searchParams,
+    getProfile(user.id),
+    getPlayerLevel(user.id),
+    getSkills(user.id),
+    listAchievements(user.id, 3),
+    getAchievementTotals(user.id),
+    user.isAdmin ? listInvites(user) : Promise.resolve([]),
+    getHealthConnection(user.id),
+    user.isAdmin ? getCoachCostReport(user) : Promise.resolve(null),
+    getFriendCounts(user.id),
+    countUnreadNotifications(user.id),
+    getAccountIdentity(user.id),
+    getPrivacySettings(user.id),
+  ]);
   const timeZone = appTimeZone();
 
   return (
     <main className="flex flex-col gap-5">
-      <header>
+      <header className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Perfil</h1>
+        <NotificationBell unread={unread} />
       </header>
 
       <AccountCard
@@ -56,6 +81,8 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
       />
 
       <PlayerCard name={profile.name || user.name || ""} progress={player} />
+
+      <FriendsCard friends={friendCounts.friends} pendingReceived={friendCounts.pendingReceived} />
 
       <Link href="/cuerpo" className="card flex items-center gap-3 hover:border-zinc-700">
         <Scale className="size-5 text-lime-300" />
@@ -138,6 +165,10 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
           )}
         </Link>
       </section>
+
+      <IdentityForm username={identity.username} displayName={identity.displayName} usernameWaitDays={identity.usernameWaitDays} />
+
+      <PrivacyForm settings={privacy} username={identity.username} />
 
       <ProfileForm
         profile={{

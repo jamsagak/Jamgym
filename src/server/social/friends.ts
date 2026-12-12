@@ -1,0 +1,340 @@
+/**
+ * Mutual friendships: requests (send / accept / decline / cancel), removing friends,
+ * blocking and username search. The acting user always comes from the session; any
+ * id received from the client (a request id) is checked against that user here.
+ */
+import { and, asc, desc, eq, inArray, ne, notExists, or, sql } from "drizzle-orm";
+import { getDb, type DbExecutor } from "@/db/client";
+import { friendships, userBlocks, userPrivacy, users } from "@/db/schema";
+import { normalizeUsername, SEARCH_PREFIX_MIN, USERNAME_MIN } from "@/domain/username";
+import { UserFacingError } from "../errors";
+import { createRateLimiter } from "../rateLimit";
+import { blockStateBetween, getFriendshipBetween, listFriendIds, lockPair, noBlockBetween, relationBetween } from "./access";
+import { createNotification, deleteNotificationsBetween, markRequestNotificationsRead } from "./notifications";
+import { findUserIdByUsername } from "./usernames";
+import type { Relation } from "@/domain/privacy";
+
+/** A declined request can be sent again after this many days. */
+export const DECLINED_COOLDOWN_DAYS = 30;
+/** Maximum outgoing pending requests (anti-spam). */
+export const MAX_PENDING_SENT = 30;
+
+const UUID_RE = /^[0-9a-f-]{36}$/i;
+
+export interface PersonCard {
+  userId: string;
+  username: string;
+  name: string | null;
+  image: string | null;
+}
+
+const personColumns = { userId: users.id, username: users.username, name: users.name, image: users.image };
+
+function toCard(row: { userId: string; username: string | null; name: string | null; image: string | null }): PersonCard {
+  return { userId: row.userId, username: row.username ?? "", name: row.name, image: row.image };
+}
+
+/** Resolves a username to a user the actor may interact with (blocked by them → not found). */
+async function requireTarget(actorId: string, username: string): Promise<string> {
+  const targetId = await findUserIdByUsername(username);
+  if (!targetId) throw new UserFacingError("No encontré a esa persona.");
+  if ((await blockStateBetween(getDb(), actorId, targetId)) === "blocked_by") throw new UserFacingError("No encontré a esa persona.");
+  return targetId;
+}
+
+export type SendRequestResult = "sent" | "accepted" | "already_sent" | "already_friends";
+
+/**
+ * Sends a friend request to `username`. If that person had already requested the
+ * actor, both want it: the friendship is accepted straight away.
+ */
+export async function sendFriendRequest(actorId: string, username: string, now: Date = new Date()): Promise<SendRequestResult> {
+  const targetId = await requireTarget(actorId, username);
+  if (targetId === actorId) throw new UserFacingError("No puedes enviarte una solicitud a ti mismo.");
+
+  return getDb().transaction(async (tx) => {
+    // Every change to this pair (including blocking) is serialized by the same lock,
+    // so the block check below cannot race with a block being created.
+    await lockPair(tx, actorId, targetId);
+    const block = await blockStateBetween(tx, actorId, targetId);
+    if (block === "blocked_by") throw new UserFacingError("No encontré a esa persona.");
+    if (block === "blocking") throw new UserFacingError("Has bloqueado a esta persona. Desbloquéala para enviarle una solicitud.");
+    const existing = await getFriendshipBetween(tx, actorId, targetId);
+
+    if (existing?.status === "accepted") return "already_friends";
+    if (existing?.status === "pending" && existing.requesterId === actorId) return "already_sent";
+    if (existing?.status === "pending") {
+      // They asked first: accept.
+      const updated = await tx
+        .update(friendships)
+        .set({ status: "accepted", respondedAt: now })
+        .where(and(eq(friendships.id, existing.id), eq(friendships.status, "pending")))
+        .returning({ id: friendships.id });
+      if (!updated.length) throw new UserFacingError("La solicitud ha cambiado. Inténtalo de nuevo.");
+      await markRequestNotificationsRead(tx, actorId, existing.id);
+      await createNotification(tx, { userId: targetId, type: "friend_accepted", actorUserId: actorId, entityId: existing.id });
+      return "accepted";
+    }
+
+    const [{ pending } = { pending: 0 }] = await tx
+      .select({ pending: sql<number>`count(*)::int` })
+      .from(friendships)
+      .where(and(eq(friendships.requesterId, actorId), eq(friendships.status, "pending")));
+    if (pending >= MAX_PENDING_SENT) {
+      throw new UserFacingError("Tienes demasiadas solicitudes pendientes. Espera a que respondan o cancela alguna.");
+    }
+
+    if (existing?.status === "declined") {
+      const declinedMyRequest = existing.requesterId === actorId;
+      const since = existing.respondedAt ?? existing.createdAt;
+      if (declinedMyRequest && now.getTime() - since.getTime() < DECLINED_COOLDOWN_DAYS * 86_400_000) {
+        throw new UserFacingError("Ya enviaste una solicitud a esta persona hace poco.");
+      }
+      await tx
+        .update(friendships)
+        .set({ requesterId: actorId, addresseeId: targetId, status: "pending", createdAt: now, respondedAt: null })
+        .where(eq(friendships.id, existing.id));
+      await createNotification(tx, { userId: targetId, type: "friend_request", actorUserId: actorId, entityId: existing.id });
+      return "sent";
+    }
+
+    const [created] = await tx
+      .insert(friendships)
+      .values({ requesterId: actorId, addresseeId: targetId, status: "pending", createdAt: now })
+      .returning({ id: friendships.id });
+    if (!created) throw new Error("Friendship insert returned no row");
+    await createNotification(tx, { userId: targetId, type: "friend_request", actorUserId: actorId, entityId: created.id });
+    return "sent";
+  });
+}
+
+/** A pending request the actor received (by id) from someone not blocked either way, or a "not found" error. */
+async function requireReceivedRequest(actorId: string, requestId: string, db: DbExecutor = getDb()) {
+  if (!UUID_RE.test(String(requestId))) throw new UserFacingError("Solicitud no encontrada.");
+  const [row] = await db
+    .select()
+    .from(friendships)
+    .where(
+      and(
+        eq(friendships.id, requestId),
+        eq(friendships.addresseeId, actorId),
+        eq(friendships.status, "pending"),
+        noBlockBetween(friendships.requesterId, friendships.addresseeId),
+      ),
+    )
+    .limit(1);
+  if (!row) throw new UserFacingError("Solicitud no encontrada.");
+  return row;
+}
+
+export async function acceptFriendRequest(actorId: string, requestId: string, now: Date = new Date()): Promise<void> {
+  const { requesterId } = await requireReceivedRequest(actorId, requestId);
+  await getDb().transaction(async (tx) => {
+    await lockPair(tx, actorId, requesterId);
+    // Re-checked under the lock: still pending, still addressed to the actor, no block since.
+    const row = await requireReceivedRequest(actorId, requestId, tx);
+    await tx
+      .update(friendships)
+      .set({ status: "accepted", respondedAt: now })
+      .where(and(eq(friendships.id, row.id), eq(friendships.status, "pending")));
+    await markRequestNotificationsRead(tx, actorId, row.id);
+    await createNotification(tx, { userId: row.requesterId, type: "friend_accepted", actorUserId: actorId, entityId: row.id });
+  });
+}
+
+/** Declines a received request. The requester is not notified and cannot re-send it for 30 days. */
+export async function declineFriendRequest(actorId: string, requestId: string, now: Date = new Date()): Promise<void> {
+  const { requesterId } = await requireReceivedRequest(actorId, requestId);
+  await getDb().transaction(async (tx) => {
+    await lockPair(tx, actorId, requesterId);
+    const updated = await tx
+      .update(friendships)
+      .set({ status: "declined", respondedAt: now })
+      .where(and(eq(friendships.id, requestId), eq(friendships.addresseeId, actorId), eq(friendships.status, "pending")))
+      .returning({ id: friendships.id });
+    if (!updated.length) throw new UserFacingError("Solicitud no encontrada.");
+    await markRequestNotificationsRead(tx, actorId, requestId);
+  });
+}
+
+/** Cancels a request the actor sent (and removes the other person's notification). */
+export async function cancelFriendRequest(actorId: string, requestId: string): Promise<void> {
+  if (!UUID_RE.test(String(requestId))) throw new UserFacingError("Solicitud no encontrada.");
+  const mine = and(eq(friendships.id, requestId), eq(friendships.requesterId, actorId), eq(friendships.status, "pending"));
+  const db = getDb();
+  const [found] = await db.select({ addresseeId: friendships.addresseeId }).from(friendships).where(mine).limit(1);
+  if (!found) throw new UserFacingError("Solicitud no encontrada.");
+  await db.transaction(async (tx) => {
+    await lockPair(tx, actorId, found.addresseeId);
+    const deleted = await tx.delete(friendships).where(mine).returning({ addresseeId: friendships.addresseeId });
+    const row = deleted[0];
+    if (!row) throw new UserFacingError("Solicitud no encontrada.");
+    await deleteNotificationsBetween(tx, actorId, row.addresseeId, ["friend_request"]);
+  });
+}
+
+export async function removeFriend(actorId: string, username: string): Promise<void> {
+  // Block-aware: someone who blocked the actor is "not found", like everywhere else.
+  const targetId = await requireTarget(actorId, username);
+  const deleted = await getDb().transaction(async (tx) => {
+    await lockPair(tx, actorId, targetId);
+    return tx
+      .delete(friendships)
+      .where(
+        and(
+          eq(friendships.status, "accepted"),
+          or(
+            and(eq(friendships.requesterId, actorId), eq(friendships.addresseeId, targetId)),
+            and(eq(friendships.requesterId, targetId), eq(friendships.addresseeId, actorId)),
+          ),
+        ),
+      )
+      .returning({ id: friendships.id });
+  });
+  if (!deleted.length) throw new UserFacingError("No sois amigos.");
+}
+
+/**
+ * Blocks `username`: removes the friendship and any pending request between both, and
+ * every notification between them. Neither can find, request or see the other afterwards.
+ * A declined request is kept so blocking and unblocking cannot skip the re-send cooldown.
+ *
+ * Unknown usernames and people who blocked the actor are a silent no-op with the same
+ * response, so it never reveals whether someone who blocked you exists.
+ */
+export async function blockUser(actorId: string, username: string): Promise<void> {
+  const targetId = await findUserIdByUsername(username);
+  if (targetId === actorId) throw new UserFacingError("No puedes bloquearte a ti mismo.");
+  if (!targetId) return;
+  await getDb().transaction(async (tx) => {
+    await lockPair(tx, actorId, targetId);
+    // They blocked the actor: nothing to remove (blocking cleared it) and nothing to reveal.
+    if ((await blockStateBetween(tx, actorId, targetId)) === "blocked_by") return;
+    await tx.insert(userBlocks).values({ blockerId: actorId, blockedId: targetId }).onConflictDoNothing();
+    await tx
+      .delete(friendships)
+      .where(
+        and(
+          ne(friendships.status, "declined"),
+          or(
+            and(eq(friendships.requesterId, actorId), eq(friendships.addresseeId, targetId)),
+            and(eq(friendships.requesterId, targetId), eq(friendships.addresseeId, actorId)),
+          ),
+        ),
+      );
+    await deleteNotificationsBetween(tx, actorId, targetId);
+  });
+}
+
+/** Removes the actor's block on `username`. Idempotent and silent (same response whoever the target is). */
+export async function unblockUser(actorId: string, username: string): Promise<void> {
+  const targetId = await findUserIdByUsername(username);
+  if (!targetId) return;
+  await getDb()
+    .delete(userBlocks)
+    .where(and(eq(userBlocks.blockerId, actorId), eq(userBlocks.blockedId, targetId)));
+}
+
+// ---------------------------------------------------------------------------
+// Lists
+// ---------------------------------------------------------------------------
+
+export async function listFriends(userId: string): Promise<PersonCard[]> {
+  const ids = await listFriendIds(userId);
+  if (!ids.length) return [];
+  const rows = await getDb().select(personColumns).from(users).where(inArray(users.id, ids)).orderBy(asc(users.username));
+  return rows.map(toCard);
+}
+
+export interface FriendRequestView extends PersonCard {
+  requestId: string;
+  createdAt: Date;
+}
+
+export async function listFriendRequests(userId: string): Promise<{ received: FriendRequestView[]; sent: FriendRequestView[] }> {
+  const db = getDb();
+  const received = await db
+    .select({ ...personColumns, requestId: friendships.id, createdAt: friendships.createdAt })
+    .from(friendships)
+    .innerJoin(users, eq(users.id, friendships.requesterId))
+    .where(and(eq(friendships.addresseeId, userId), eq(friendships.status, "pending"), noBlockBetween(friendships.requesterId, userId)))
+    .orderBy(desc(friendships.createdAt));
+  const sent = await db
+    .select({ ...personColumns, requestId: friendships.id, createdAt: friendships.createdAt })
+    .from(friendships)
+    .innerJoin(users, eq(users.id, friendships.addresseeId))
+    .where(and(eq(friendships.requesterId, userId), eq(friendships.status, "pending"), noBlockBetween(friendships.addresseeId, userId)))
+    .orderBy(desc(friendships.createdAt));
+  const view = (r: (typeof received)[number]): FriendRequestView => ({ ...toCard(r), requestId: r.requestId, createdAt: r.createdAt });
+  return { received: received.map(view), sent: sent.map(view) };
+}
+
+export async function listBlockedUsers(userId: string): Promise<PersonCard[]> {
+  const rows = await getDb()
+    .select(personColumns)
+    .from(userBlocks)
+    .innerJoin(users, eq(users.id, userBlocks.blockedId))
+    .where(eq(userBlocks.blockerId, userId))
+    .orderBy(asc(users.username));
+  return rows.map(toCard);
+}
+
+export interface FriendCounts {
+  friends: number;
+  pendingReceived: number;
+}
+
+export async function getFriendCounts(userId: string): Promise<FriendCounts> {
+  const db = getDb();
+  const [friends, [received]] = await Promise.all([
+    listFriendIds(userId, db),
+    db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(friendships)
+      .where(and(eq(friendships.addresseeId, userId), eq(friendships.status, "pending"), noBlockBetween(friendships.requesterId, userId))),
+  ]);
+  return { friends: friends.length, pendingReceived: received?.n ?? 0 };
+}
+
+export interface SearchResult extends PersonCard {
+  relation: Relation;
+}
+
+/** Searches allowed per user and minute (anti-enumeration). */
+export const SEARCH_LIMIT_PER_MINUTE = 30;
+export const searchRateLimiter = createRateLimiter({ limit: SEARCH_LIMIT_PER_MINUTE, windowMs: 60_000 });
+
+/**
+ * Username search: exact match (3+ characters) or prefix (5+ characters), at most 10
+ * results, rate-limited per user. Never by email or name, never everyone. Excludes
+ * people who opted out of search (privacy "discoverable") and people who blocked the
+ * searcher or whom the searcher blocked.
+ */
+export async function searchUsers(actorId: string, rawQuery: string, limit = 10): Promise<SearchResult[]> {
+  const query = normalizeUsername(String(rawQuery ?? ""));
+  if (query.length < USERNAME_MIN || !/^[a-z0-9_.]+$/.test(query)) return [];
+  if (!searchRateLimiter.hit(actorId)) throw new UserFacingError("Demasiadas búsquedas seguidas. Espera un minuto.");
+  const db = getDb();
+  const matches =
+    query.length >= SEARCH_PREFIX_MIN ? sql`starts_with(lower(${users.username}), ${query})` : sql`lower(${users.username}) = ${query}`;
+  const rows = await db
+    .select(personColumns)
+    .from(users)
+    .where(
+      and(
+        ne(users.id, actorId),
+        matches,
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(userPrivacy)
+            .where(and(eq(userPrivacy.userId, users.id), eq(userPrivacy.discoverable, false))),
+        ),
+        noBlockBetween(users.id, actorId),
+      ),
+    )
+    // Exact match first, then shorter usernames.
+    .orderBy(sql`lower(${users.username}) = ${query} desc`, sql`length(${users.username})`, asc(users.username))
+    .limit(Math.min(Math.max(limit, 1), 20));
+  return Promise.all(rows.map(async (r) => ({ ...toCard(r), relation: await relationBetween(actorId, r.userId, db) })));
+}

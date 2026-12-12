@@ -7,6 +7,8 @@ import { AchievementBadge } from "@/components/game/AchievementBadge";
 import { MissionList } from "@/components/game/MissionList";
 import { ExerciseThumb } from "@/components/exercises/ExerciseThumb";
 import { PlayerCard } from "@/components/game/PlayerCard";
+import { FriendsTrainingTodayCard } from "@/components/social/FriendsTrainingToday";
+import { NotificationBell } from "@/components/social/NotificationBell";
 import { RecommendationSummary } from "@/components/training/RecommendationCard";
 import { StaleSessionBanner, StartTrainingButton } from "@/components/training/TrainingEntry";
 import { DAY_NAMES_ES, isoDayOfWeek } from "@/domain/dates";
@@ -15,6 +17,8 @@ import { getRecoveryHint } from "@/server/body/metrics";
 import { today } from "@/server/clock";
 import { getPlayerLevel, getTrainingStreak, getWeeklyMissions, listAchievements } from "@/server/gamification/service";
 import { getActiveRoutine, getCycleStatus, getTodayPlan } from "@/server/routines/service";
+import { getFriendsTrainingToday } from "@/server/social/activity";
+import { countUnreadNotifications } from "@/server/social/notifications";
 import { requireUser } from "@/server/users/currentUser";
 
 export const dynamic = "force-dynamic";
@@ -26,7 +30,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   if (!profile.onboardingCompletedAt) redirect("/onboarding");
 
   const date = today();
-  const [{ rutina }, player, weekly, plan, achievements, routine, streak, cycle, recovery] = await Promise.all([
+  const [{ rutina }, player, weekly, plan, achievements, routine, streak, cycle, recovery, unread, friendsToday] = await Promise.all([
     searchParams,
     getPlayerLevel(user.id),
     getWeeklyMissions(user.id, date),
@@ -36,6 +40,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     getTrainingStreak(user.id, date),
     getCycleStatus(user.id, date),
     getRecoveryHint(user.id, date),
+    countUnreadNotifications(user.id),
+    getFriendsTrainingToday(user.id, date),
   ]);
   const phase = cycle?.current ?? null;
 
@@ -53,14 +59,17 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           </p>
           <h1 className="text-2xl font-bold">Hoy</h1>
         </div>
-        {routine && (
-          <p
-            className={`chip mb-1 ${streak > 0 ? "bg-amber-400/15 text-amber-200" : "text-zinc-400"}`}
-            title="Días de entrenamiento seguidos según tu rutina"
-          >
-            <Flame className="size-3.5" /> Racha: {streak}
-          </p>
-        )}
+        <div className="mb-1 flex items-center gap-2">
+          {routine && (
+            <p
+              className={`chip ${streak > 0 ? "bg-amber-400/15 text-amber-200" : "text-zinc-400"}`}
+              title="Días de entrenamiento seguidos según tu rutina"
+            >
+              <Flame className="size-3.5" /> Racha: {streak}
+            </p>
+          )}
+          <NotificationBell unread={unread} />
+        </div>
       </header>
 
       <StaleSessionBanner date={date} />
@@ -165,6 +174,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           </div>
         )}
       </section>
+
+      <FriendsTrainingTodayCard friends={friendsToday} />
 
       <MissionList missions={weekly.missions} />
 

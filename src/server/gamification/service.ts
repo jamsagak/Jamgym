@@ -72,7 +72,15 @@ export async function getAchievementTotals(userId: string, db: DbExecutor = getD
 /** The "Logros" page: every achievement of the athlete, grouped by month, optionally filtered. */
 export async function getAchievementLog(
   userId: string,
-  options: { category?: AchievementCategory | null; limit?: number } = {},
+  {
+    include,
+    ...options
+  }: {
+    category?: AchievementCategory | null;
+    limit?: number;
+    /** Server-side filter by code (a friend's view hides what their privacy settings do not share). */
+    include?: (code: string) => boolean;
+  } = {},
   db: DbExecutor = getDb(),
 ): Promise<AchievementLog> {
   const rows = await db
@@ -89,7 +97,9 @@ export async function getAchievementLog(
     .leftJoin(workouts, eq(workouts.id, achievements.workoutId))
     .where(eq(achievements.userId, userId));
   return buildAchievementLog(
-    rows.map(({ workoutSource, ...a }) => ({ ...a, fromWatch: workoutSource === "google_health" })),
+    rows
+      .filter((a) => !include || include(a.code))
+      .map(({ workoutSource, ...a }) => ({ ...a, fromWatch: workoutSource === "google_health" })),
     { ...options, timeZone: appTimeZone() },
   );
 }

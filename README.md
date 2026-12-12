@@ -8,6 +8,8 @@ A mobile-first, gamified gym companion with an AI coach. Log workouts with forms
 
 - **Watch sync (Google Health)** — connect a Samsung Galaxy Watch (Samsung Health → Health Connect → Google Health app → Google Health API) from **Perfil**: cardio sessions become workouts (with a "Reloj" badge, XP and achievements), and steps, sleep, resting heart rate, active minutes and weight feed the **Cuerpo** screen, a daily "Recuperación" hint on Hoy, a weekly steps mission and the coach.
 
+- **Friends** — usernames, mutual friend requests (search by exact username, or a 5+ character prefix, rate-limited and with an "Aparecer en la búsqueda" opt-out; or a personal link/QR at `/amigos/agregar/<token>`), blocking, friend profiles (`/amigos/<username>`), copying a friend's routine (custom exercises are duplicated, weights never), in-app notifications (bell on Hoy and Perfil) and "Amigos que entrenan hoy". Privacy is decided in one place (`src/domain/privacy.ts` via `src/server/social/access.ts`): friends see routine, achievements and workouts by default; the body weight trend only with an explicit opt-in; body fat, injuries, sleep, heart rate, sex, birth year and coach chat are never shared. The coach only knows the number of friends.
+
 - **Multi-user, invite-only** — sign in with Google (Auth.js v5). The owner (ADMIN_EMAILS) invites friends by email from **Perfil → Invitaciones**; each person has their own profile, workouts, routines, achievements, chat and custom exercises, while the exercise library is shared.
 
 The UI and the coach speak Spanish; code and docs are in English.
@@ -21,6 +23,7 @@ src/
   db/          Drizzle schema, lazy client singleton, idempotent seed.
   server/      Repositories + application services — the ONLY way to read/write data.
                exercises/ workouts/ progression/ gamification/ athlete/ routines/ coach/ users/
+               social/ (usernames, friendships, blocks, privacy, notifications, routine copy)
                body/ (weigh-ins, daily metrics, recovery) health/ (Google Health OAuth + sync)
                Every service takes the user id first; pages, server actions, /api/chat and
                the coach tools get it from the session (server/users/currentUser.ts), never

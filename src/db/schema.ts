@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import type { AdapterAccountType } from "next-auth/adapters";
 import {
   boolean,
+  check,
   date,
   index,
   integer,
@@ -26,6 +27,7 @@ import {
 } from "../domain/types";
 import type { CoachTier } from "../domain/coachRouting";
 import type { HealthDataType, HealthTypeSummary } from "../domain/health";
+import type { ActivityVisibility } from "../domain/privacy";
 
 /** How one Claude attempt of a coach turn ended (coach_usage_events.outcome). */
 export type CoachAttemptOutcome = "ok" | "empty" | "refusal" | "max_iterations" | "truncated" | "error" | "unavailable";
@@ -70,12 +72,22 @@ export const users = pgTable(
     isOwner: boolean("is_owner").notNull().default(false),
     /** Set by an admin from the invitations list: the coach answers with a friendly notice. */
     coachDisabled: boolean("coach_disabled").notNull().default(false),
+    /**
+     * Public handle for friends (lowercase, 3–20 of [a-z0-9_.], see domain/username.ts).
+     * NULL only until the person's next request (assigned by server/social/usernames.ts).
+     */
+    username: text("username"),
+    /** Last time the person chose their username (NULL = never: the first change is free). */
+    usernameChangedAt: timestamp("username_changed_at", { withTimezone: true }),
+    /** Secret of the personal "add me as a friend" link (/amigos/agregar/<token>); rotatable. */
+    friendInviteToken: text("friend_invite_token").unique(),
     createdAt: createdAt(),
   },
   (t) => [
     uniqueIndex("users_one_owner_idx")
       .on(t.isOwner)
       .where(sql`${t.isOwner}`),
+    uniqueIndex("users_username_lower_idx").on(sql`lower(${t.username})`),
   ],
 );
 
@@ -369,6 +381,8 @@ export const routines = pgTable(
       .default(sql`'[]'::jsonb`),
     /** Monday the current 4-week mesocycle started (set when the cycle is restarted). NULL = derive from created_at. */
     cycleStartDate: date("cycle_start_date", { mode: "string" }),
+    /** Set when the routine was copied from a friend's routine (provenance only). */
+    copiedFromUserId: uuid("copied_from_user_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
   // At most one active routine per user.
@@ -482,6 +496,100 @@ export const healthConnections = pgTable("health_connections", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+// ---------------------------------------------------------------------------
+// Friends (mutual friendships, blocks, privacy settings, in-app notifications)
+// ---------------------------------------------------------------------------
+
+export const friendshipStatusEnum = pgEnum("friendship_status", ["pending", "accepted", "declined"]);
+
+/**
+ * One row per pair of people, whatever the direction (unique on least/greatest):
+ * a pending request (requester → addressee), an accepted friendship, or a declined
+ * request (kept so the requester cannot re-send it straight away).
+ */
+export const friendships = pgTable(
+  "friendships",
+  {
+    id: id(),
+    requesterId: uuid("requester_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    addresseeId: uuid("addressee_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    status: friendshipStatusEnum("status").notNull().default("pending"),
+    createdAt: createdAt(),
+    /** When the addressee accepted or declined. */
+    respondedAt: timestamp("responded_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("friendships_pair_idx").on(sql`least(${t.requesterId}, ${t.addresseeId})`, sql`greatest(${t.requesterId}, ${t.addresseeId})`),
+    index("friendships_addressee_idx").on(t.addresseeId, t.status),
+    index("friendships_requester_idx").on(t.requesterId, t.status),
+    check("friendships_not_self", sql`${t.requesterId} <> ${t.addresseeId}`),
+  ],
+);
+
+/** `blocker` blocked `blocked`: neither can find, request or see the other. */
+export const userBlocks = pgTable(
+  "user_blocks",
+  {
+    blockerId: uuid("blocker_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    blockedId: uuid("blocked_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.blockerId, t.blockedId] }),
+    index("user_blocks_blocked_idx").on(t.blockedId),
+    check("user_blocks_not_self", sql`${t.blockerId} <> ${t.blockedId}`),
+  ],
+);
+
+/** Per-user privacy for friends (no row = the defaults of domain/privacy.ts DEFAULT_PRIVACY). */
+export const userPrivacy = pgTable("user_privacy", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  /** "friends" | "nobody" (domain/privacy.ts ACTIVITY_VISIBILITY). */
+  activityVisibility: text("activity_visibility").$type<ActivityVisibility>().notNull().default("friends"),
+  shareRoutine: boolean("share_routine").notNull().default(true),
+  shareAchievements: boolean("share_achievements").notNull().default(true),
+  shareWorkouts: boolean("share_workouts").notNull().default(true),
+  /** Weight trend only; requires an explicit opt-in (body_share_confirmed_at records it). */
+  shareBodyWeight: boolean("share_body_weight").notNull().default(false),
+  bodyShareConfirmedAt: timestamp("body_share_confirmed_at", { withTimezone: true }),
+  /** Appears in username search. Off → only reachable through the personal invite link. */
+  discoverable: boolean("discoverable").notNull().default(true),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const NOTIFICATION_TYPES = ["friend_request", "friend_accepted", "routine_copied"] as const;
+export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
+
+/** In-app notifications. `entity_id` is the related row (e.g. the friendship of a request). */
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: id(),
+    userId: ownedBy(),
+    type: text("type").$type<NotificationType>().notNull(),
+    actorUserId: uuid("actor_user_id").references(() => users.id, { onDelete: "cascade" }),
+    entityId: uuid("entity_id"),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("notifications_user_created_idx").on(t.userId, t.createdAt),
+    index("notifications_user_unread_idx")
+      .on(t.userId)
+      .where(sql`${t.readAt} is null`),
+  ],
+);
+
 export type UserRow = typeof users.$inferSelect;
 export type InviteRow = typeof invites.$inferSelect;
 export type AthleteProfileRow = typeof athleteProfile.$inferSelect;
@@ -494,3 +602,6 @@ export type CoachUsageEventRow = typeof coachUsageEvents.$inferSelect;
 export type BodyWeightLogRow = typeof bodyWeightLogs.$inferSelect;
 export type DailyMetricsRow = typeof dailyMetrics.$inferSelect;
 export type HealthConnectionRow = typeof healthConnections.$inferSelect;
+export type FriendshipRow = typeof friendships.$inferSelect;
+export type UserPrivacyRow = typeof userPrivacy.$inferSelect;
+export type NotificationRow = typeof notifications.$inferSelect;

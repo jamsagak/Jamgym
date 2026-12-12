@@ -2,13 +2,14 @@ import { CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, Coffee, M
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CycleCard } from "@/components/cycle/CycleCard";
+import { SavedRoutines } from "@/components/routine/SavedRoutines";
 import { ExerciseThumb } from "@/components/exercises/ExerciseThumb";
 import { RecommendationSummary } from "@/components/training/RecommendationCard";
 import { StartTrainingButton, TrainThisDayButton } from "@/components/training/TrainingEntry";
 import { addDays } from "@/domain/dates";
 import type { WeekDayStatus } from "@/domain/routineWeek";
 import { today } from "@/server/clock";
-import { getWeekPlan, type WeekPlanDay } from "@/server/routines/service";
+import { getWeekPlan, listSavedRoutines, type WeekPlanDay } from "@/server/routines/service";
 import { requireUser } from "@/server/users/currentUser";
 
 export const dynamic = "force-dynamic";
@@ -45,7 +46,8 @@ export default async function RoutinePage({ searchParams }: { searchParams: Prom
   const date = today();
   const requested = parseOffset((await searchParams).semana);
   let offset = requested ?? 0;
-  let week = await getWeekPlan(user.id, date, addDays(date, offset * 7));
+  const [initialWeek, saved] = await Promise.all([getWeekPlan(user.id, date, addDays(date, offset * 7)), listSavedRoutines(user.id)]);
+  let week = initialWeek;
   // Nothing left to train this week (e.g. on Sunday): open next week by default.
   if (requested === null && week && !week.days.some((d) => d.status === "today" || d.status === "upcoming")) {
     offset = 1;
@@ -69,6 +71,7 @@ export default async function RoutinePage({ searchParams }: { searchParams: Prom
             </Link>
           </div>
         </div>
+        <SavedRoutines routines={saved} />
       </main>
     );
   }
@@ -143,6 +146,7 @@ export default async function RoutinePage({ searchParams }: { searchParams: Prom
       <Link href="/coach" className="btn-secondary">
         <MessageCircle className="size-4" /> Pedir cambios al coach
       </Link>
+      <SavedRoutines routines={saved} />
     </main>
   );
 }

@@ -20,6 +20,8 @@ export interface AppUser {
   name: string | null;
   email: string | null;
   image: string | null;
+  /** Public handle for friends ("" only before the first request assigns one). */
+  username: string;
   isOwner: boolean;
   isAdmin: boolean;
   coachDisabled: boolean;
@@ -31,6 +33,7 @@ export function toAppUser(row: UserRow): AppUser {
     name: row.name,
     email: row.email,
     image: row.image,
+    username: row.username ?? "",
     isOwner: row.isOwner,
     isAdmin: row.isOwner || isAdminEmail(row.email),
     coachDisabled: row.coachDisabled,

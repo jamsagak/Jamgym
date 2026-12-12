@@ -1,6 +1,6 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { exercises, routines, type RoutineDay } from "@/db/schema";
+import { exercises, routines, users, type RoutineDay } from "@/db/schema";
 import { addDays, DAY_NAMES_ES, isoDayOfWeek, isoWeekRange } from "@/domain/dates";
 import { GUIDE_IMAGE_PATH_RE } from "@/domain/exerciseGuide";
 import {
@@ -432,4 +432,62 @@ export async function getWeekPlan(userId: string, date: string = today(), weekOf
     cycle: cycleStatus(routine.cycleAnchor, cycle.experience, phaseDate),
     days,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Saved (inactive) routines: e.g. a friend's routine kept as a copy
+// ---------------------------------------------------------------------------
+
+export interface SavedRoutine {
+  id: string;
+  name: string;
+  createdOn: string;
+  days: number;
+  /** Username of the friend it was copied from (null when not a copy or the account is gone). */
+  copiedFrom: string | null;
+}
+
+export async function listSavedRoutines(userId: string, limit = 10): Promise<SavedRoutine[]> {
+  const rows = await getDb()
+    .select({
+      id: routines.id,
+      name: routines.name,
+      days: routines.days,
+      createdAt: routines.createdAt,
+      copiedFrom: users.username,
+    })
+    .from(routines)
+    .leftJoin(users, eq(users.id, routines.copiedFromUserId))
+    .where(and(eq(routines.userId, userId), eq(routines.active, false)))
+    .orderBy(desc(routines.createdAt))
+    .limit(limit);
+  return rows.map((r) => ({ id: r.id, name: r.name, createdOn: today(r.createdAt), days: r.days.length, copiedFrom: r.copiedFrom }));
+}
+
+/**
+ * Makes one of the user's saved routines the active one. It starts a new 4-week
+ * mesocycle this week (as a new routine would); the previous active routine is kept.
+ */
+export async function activateSavedRoutine(userId: string, routineId: string, date: string = today()): Promise<RoutineView> {
+  if (!/^[0-9a-f-]{36}$/i.test(String(routineId))) throw new UserFacingError("Rutina no encontrada.");
+  const row = await getDb().transaction(async (tx) => {
+    const [target] = await tx
+      .select({ id: routines.id })
+      .from(routines)
+      .where(and(eq(routines.id, routineId), eq(routines.userId, userId)))
+      .limit(1);
+    if (!target) throw new UserFacingError("Rutina no encontrada.");
+    await tx
+      .update(routines)
+      .set({ active: false })
+      .where(and(eq(routines.userId, userId), eq(routines.active, true)));
+    const [updated] = await tx
+      .update(routines)
+      .set({ active: true, cycleStartDate: restartedCycleAnchor(date) })
+      .where(and(eq(routines.id, routineId), eq(routines.userId, userId)))
+      .returning();
+    if (!updated) throw new Error("Routine update returned no row");
+    return updated;
+  });
+  return toView(row);
 }

@@ -12,7 +12,7 @@ import { toUserMessage } from "@/server/errors";
 import { createExercise } from "@/server/exercises/service";
 import type { UnlockedAchievement } from "@/server/gamification/service";
 import { completeOnboarding } from "@/server/onboarding/service";
-import { saveRoutineDay, type RoutineDayView } from "@/server/routines/service";
+import { activateSavedRoutine, saveRoutineDay, type RoutineDayView } from "@/server/routines/service";
 import type {
   CreateExerciseInput,
   FinishSessionInput,
@@ -170,6 +170,18 @@ export async function getTodayTrainingPlanAction(
     const plan = await getTrainingPlan(user.id, dayOfWeek, today(), exercises);
     if (!plan) return { ok: false, error: "Ese día ya no está en tu rutina." };
     return { ok: true, data: plan };
+  } catch (error) {
+    return { ok: false, error: toUserMessage(error) };
+  }
+}
+
+/** "Rutinas guardadas": makes a saved routine (e.g. a copied one) the active routine. The id is checked against the user. */
+export async function activateSavedRoutineAction(routineId: string): Promise<ActionResult> {
+  const user = await requireUser();
+  try {
+    await activateSavedRoutine(user.id, String(routineId ?? ""));
+    refresh();
+    return { ok: true, data: undefined };
   } catch (error) {
     return { ok: false, error: toUserMessage(error) };
   }
