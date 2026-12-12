@@ -1,4 +1,5 @@
 import { ArrowLeft } from "lucide-react";
+import { chartColors } from "@/brand";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ProgressChart, type ChartPoint } from "@/components/charts/ProgressChart";
@@ -29,19 +30,19 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
       ? {
           points: [...history.sessions].reverse().map((s) => ({ date: s.performedOn.slice(5), a: s.topWeightKg, b: s.bestE1rm })),
           series: [
-            { key: "a", label: "Peso máx (kg)", color: "#a3e635" },
-            { key: "b", label: "1RM estimado (kg)", color: "#38bdf8" },
+            { key: "a", label: "Peso máx (kg)", color: chartColors.line },
+            { key: "b", label: "1RM estimado (kg)", color: chartColors.secondary },
           ],
         }
       : {
           points: [...history.sessions].reverse().map((s) => ({ date: s.performedOn.slice(5), a: s.durationMin })),
-          series: [{ key: "a", label: "Duración (min)", color: "#a3e635" }],
+          series: [{ key: "a", label: "Duración (min)", color: chartColors.line }],
         };
 
   return (
     <main className="flex flex-col gap-5">
       <header>
-        <Link href="/ejercicios" className="mb-2 inline-flex items-center gap-1 text-sm text-zinc-400 hover:text-zinc-200">
+        <Link href="/ejercicios" className="mb-2 inline-flex items-center gap-1 text-sm text-muted hover:text-ink">
           <ArrowLeft className="size-4" /> Ejercicios
         </Link>
         <h1 className="text-2xl font-bold">{exercise.name}</h1>
@@ -54,7 +55,7 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
             </span>
           )}
         </div>
-        {exercise.notes && <p className="mt-2 text-sm text-zinc-400">{exercise.notes}</p>}
+        {exercise.notes && <p className="mt-2 text-sm text-muted">{exercise.notes}</p>}
       </header>
 
       <ExerciseGuide name={exercise.name} guide={guideOf(exercise)} />
@@ -99,17 +100,17 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
           {history.sessions.length > 0 && <UndoLastButton />}
         </div>
         {history.sessions.length === 0 ? (
-          <p className="card text-sm text-zinc-400">Aún no hay registros de este ejercicio.</p>
+          <p className="card text-sm text-muted">Aún no hay registros de este ejercicio.</p>
         ) : (
-          <ul className="card divide-y divide-zinc-800 p-0">
+          <ul className="card divide-y divide-line p-0">
             {history.type === "strength"
               ? history.sessions.map((s) => (
                   <li key={s.workoutId} className="px-4 py-3">
                     <div className="flex justify-between text-sm">
                       <span className="font-medium">{s.performedOn}</span>
-                      <span className="text-zinc-400">1RM est. {s.bestE1rm} kg</span>
+                      <span className="text-muted">1RM est. {s.bestE1rm} kg</span>
                     </div>
-                    <p className="mt-1 text-sm text-zinc-300">
+                    <p className="mt-1 text-sm text-ink-2">
                       {s.sets.map((set) => `${set.weightKg}×${set.reps}${set.rpe ? ` @${set.rpe}` : ""}`).join(" · ")}
                     </p>
                   </li>
@@ -121,9 +122,9 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
                         {s.performedOn}
                         {s.source === "google_health" && <WatchBadge />}
                       </span>
-                      {s.rpe && <span className="text-zinc-400">RPE {s.rpe}</span>}
+                      {s.rpe && <span className="text-muted">RPE {s.rpe}</span>}
                     </div>
-                    <p className="mt-1 text-zinc-300">
+                    <p className="mt-1 text-ink-2">
                       {s.durationMin} min · {s.speedKmh} km/h · {s.inclinePct} %
                       {s.distanceKm ? ` · ${s.distanceKm} km` : ""}
                       {s.avgHeartRate ? ` · FC ${s.avgHeartRate} lpm` : ""}

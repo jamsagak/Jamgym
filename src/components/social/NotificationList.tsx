@@ -35,7 +35,7 @@ export function NotificationList({ items }: { items: NotificationItem[] }) {
     });
 
   if (!items.length) {
-    return <p className="card text-sm text-zinc-400">No tienes notificaciones. Aquí verás tus solicitudes de amistad y novedades de tus amigos.</p>;
+    return <p className="card text-sm text-muted">No tienes notificaciones. Aquí verás tus solicitudes de amistad y novedades de tus amigos.</p>;
   }
 
   return (
@@ -45,7 +45,7 @@ export function NotificationList({ items }: { items: NotificationItem[] }) {
           <CheckCheck className="size-4" /> Marcar todas como leídas
         </button>
       )}
-      <ul className="card flex flex-col divide-y divide-zinc-800 p-0">
+      <ul className="card flex flex-col divide-y divide-line p-0">
         {items.map((n) => {
           const Icon = ICONS[n.type];
           return (
@@ -55,19 +55,19 @@ export function NotificationList({ items }: { items: NotificationItem[] }) {
                 onClick={() => {
                   if (!n.read) void markNotificationReadAction(n.id);
                 }}
-                className={`flex items-start gap-3 px-4 py-3 transition hover:bg-zinc-800/40 ${n.read ? "" : "bg-lime-400/5"}`}
+                className={`flex items-start gap-3 px-4 py-3 transition hover:bg-raised/40 ${n.read ? "" : "bg-brand/5"}`}
               >
                 <span className="relative">
                   <Avatar name={n.actor?.name ?? null} username={n.actor?.username ?? "?"} image={n.actor?.image ?? null} />
-                  <span className="absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-full border border-zinc-900 bg-zinc-800">
-                    <Icon className="size-3 text-lime-300" aria-hidden="true" />
+                  <span className="absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-full border border-surface bg-raised">
+                    <Icon className="size-3 text-accent" aria-hidden="true" />
                   </span>
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className={`block text-sm ${n.read ? "text-zinc-300" : "font-medium text-zinc-100"}`}>{n.text}</span>
-                  <span className="block text-xs text-zinc-500">{n.dateLabel}</span>
+                  <span className={`block text-sm ${n.read ? "text-ink-2" : "font-medium text-ink"}`}>{n.text}</span>
+                  <span className="block text-xs text-faint">{n.dateLabel}</span>
                 </span>
-                {!n.read && <span className="mt-1.5 size-2.5 shrink-0 rounded-full bg-lime-400" aria-label="Sin leer" />}
+                {!n.read && <span className="mt-1.5 size-2.5 shrink-0 rounded-full bg-brand" aria-label="Sin leer" />}
               </Link>
             </li>
           );

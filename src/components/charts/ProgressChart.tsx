@@ -1,6 +1,7 @@
 "use client";
 
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { chartColors as C } from "@/brand";
 
 export interface ChartPoint {
   date: string;
@@ -19,12 +20,12 @@ export function ProgressChart({
     <div className="h-56 w-full">
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={points} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
-          <CartesianGrid stroke="#27272a" strokeDasharray="3 3" />
-          <XAxis dataKey="date" stroke="#71717a" fontSize={11} tickLine={false} />
-          <YAxis stroke="#71717a" fontSize={11} tickLine={false} domain={["auto", "auto"]} />
+          <CartesianGrid stroke={C.grid} strokeDasharray="3 3" />
+          <XAxis dataKey="date" stroke={C.axis} fontSize={11} tickLine={false} />
+          <YAxis stroke={C.axis} fontSize={11} tickLine={false} domain={["auto", "auto"]} />
           <Tooltip
-            contentStyle={{ background: "#18181b", border: "1px solid #3f3f46", borderRadius: 12 }}
-            labelStyle={{ color: "#a1a1aa" }}
+            contentStyle={{ background: C.tooltipBg, border: `1px solid ${C.tooltipBorder}`, borderRadius: 12 }}
+            labelStyle={{ color: C.tooltipLabel }}
           />
           <Legend wrapperStyle={{ fontSize: 12 }} />
           {series.map((s) => (

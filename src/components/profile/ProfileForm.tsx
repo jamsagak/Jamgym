@@ -128,7 +128,7 @@ export function ProfileForm({ profile }: { profile: ProfileValues }) {
       <label className="flex flex-col gap-1">
         <span className="label">Nombre</span>
         <input name="name" defaultValue={profile.name} className="input" placeholder="Tu nombre" />
-        <span className="text-xs text-zinc-500">Para ti y tu coach. Tus amigos ven el nombre de «Tu usuario».</span>
+        <span className="text-xs text-faint">Para ti y tu coach. Tus amigos ven el nombre de «Tu usuario».</span>
       </label>
       <div className="grid grid-cols-2 gap-3">
         <label className="col-span-2 flex flex-col gap-1">
@@ -229,7 +229,7 @@ export function ProfileForm({ profile }: { profile: ProfileValues }) {
       <div className="flex flex-col gap-1.5">
         <span className="label">Días de entrenamiento</span>
         <WeekdayPicker value={trainingDays} onChange={setTrainingDays} />
-        <span className="text-xs text-zinc-500">
+        <span className="text-xs text-faint">
           {trainingDays.length
             ? `${trainingDays.length} ${trainingDays.length === 1 ? "día" : "días"} por semana`
             : `Sin días elegidos (ahora: ${profile.daysPerWeek} por semana)`}
@@ -279,7 +279,7 @@ function ChipGroup<T extends string>({
         {options.map(([value, text]) => (
           <label
             key={value}
-            className="cursor-pointer rounded-full border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-sm text-zinc-300 transition has-[:checked]:border-lime-400 has-[:checked]:bg-lime-400/10 has-[:checked]:text-zinc-50 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-lime-400/40"
+            className="cursor-pointer rounded-full border border-line-strong bg-canvas px-3 py-1.5 text-sm text-ink-2 transition has-[:checked]:border-brand-strong has-[:checked]:bg-brand/10 has-[:checked]:text-ink has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-strong/40"
           >
             <input type="checkbox" className="sr-only" checked={selected.includes(value)} onChange={() => onToggle(value)} />
             {text}
@@ -287,7 +287,7 @@ function ChipGroup<T extends string>({
         ))}
       </div>
       {hint && (
-        <span className={`text-xs ${hintTone === "warning" ? "text-amber-300" : "text-zinc-500"}`} aria-live="polite">
+        <span className={`text-xs ${hintTone === "warning" ? "text-warning" : "text-faint"}`} aria-live="polite">
           {hint}
         </span>
       )}

@@ -31,6 +31,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { completeOnboardingAction } from "@/app/actions";
+import { brand } from "@/brand";
+import { BrandLogo } from "@/components/brand/BrandLogo";
 import { buildTrainingGuidelines } from "@/domain/bodyMetrics";
 import { DAY_NAMES_ES } from "@/domain/dates";
 import { normalizeEquipment, normalizeFocusAreas } from "@/domain/equipment";
@@ -443,7 +445,7 @@ export function OnboardingWizard({
               type="button"
               onClick={() => go(step - 1)}
               aria-label="Atrás"
-              className="-ml-2 flex size-11 items-center justify-center rounded-full text-slate-200 transition hover:bg-white/5 focus-visible:ring-2 focus-visible:ring-lime-300/70 focus-visible:outline-none"
+              className="-ml-2 flex size-11 items-center justify-center rounded-full text-ink transition hover:bg-white/5 focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:outline-none"
             >
               <ArrowLeft className="size-6" />
             </button>
@@ -451,7 +453,7 @@ export function OnboardingWizard({
             <Link
               href="/perfil"
               aria-label="Salir del cuestionario"
-              className="-ml-2 flex size-11 items-center justify-center rounded-full text-slate-200 transition hover:bg-white/5 focus-visible:ring-2 focus-visible:ring-lime-300/70 focus-visible:outline-none"
+              className="-ml-2 flex size-11 items-center justify-center rounded-full text-ink transition hover:bg-white/5 focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:outline-none"
             >
               <X className="size-6" />
             </Link>
@@ -465,14 +467,14 @@ export function OnboardingWizard({
             aria-valuemax={STEPS.length}
             aria-valuenow={creating ? STEPS.length : step + 1}
             aria-valuetext={creating ? "Creando tu plan" : `Paso ${step + 1} de ${STEPS.length}`}
-            className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#1a2a4a]"
+            className="h-1.5 flex-1 overflow-hidden rounded-full bg-raised"
           >
             <div
-              className="h-full rounded-full bg-lime-400 transition-[width] duration-300 motion-reduce:transition-none"
+              className="h-full rounded-full bg-brand transition-[width] duration-300 motion-reduce:transition-none"
               style={{ width: `${((creating ? STEPS.length : step + 1) / STEPS.length) * 100}%` }}
             />
           </div>
-          <span className="w-11 text-right text-xs font-medium text-slate-400 tabular-nums" aria-hidden>
+          <span className="w-11 text-right text-xs font-medium text-muted num" aria-hidden>
             {creating ? "" : `${step + 1}/${STEPS.length}`}
           </span>
         </div>
@@ -481,10 +483,16 @@ export function OnboardingWizard({
       <form onSubmit={onContinue} className="flex min-h-0 flex-1 flex-col" noValidate>
         <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
           <div key={creating ? "creating" : id} className="onb-step mx-auto w-full max-w-xl px-5 pt-4 pb-36">
+            {!creating && step === 0 && (
+              <div className="mb-8 flex flex-col items-center pt-2">
+                <BrandLogo width={168} tagline />
+                <p className="mt-3 text-center text-sm text-muted">Te damos la bienvenida a la app de {brand.name}. Responde unas preguntas y tendrás tu plan.</p>
+              </div>
+            )}
             <h1 ref={headingRef} tabIndex={-1} className="text-[1.7rem] leading-tight font-bold tracking-tight outline-none">
               {copy.title}
             </h1>
-            {copy.subtitle && <p className="mt-2 text-base text-slate-400">{copy.subtitle}</p>}
+            {copy.subtitle && <p className="mt-2 text-base text-muted">{copy.subtitle}</p>}
             <div className="mt-6">
               {creating ? (
                 <CreatingPlan
@@ -514,12 +522,12 @@ export function OnboardingWizard({
         </div>
 
         {!creating && (
-          <div className="pointer-events-none fixed inset-x-0 bottom-0 bg-gradient-to-t from-[#0e1a2e] via-[#0e1a2e]/95 to-transparent pt-8">
+          <div className="pointer-events-none fixed inset-x-0 bottom-0 bg-gradient-to-t from-canvas via-canvas/95 to-transparent pt-8">
             <div className="pointer-events-auto mx-auto w-full max-w-xl px-5 pb-[max(1rem,env(safe-area-inset-bottom))]">
               <button
                 type="submit"
                 disabled={!valid}
-                className="h-14 w-full rounded-full bg-white text-lg font-semibold text-[#0a0f1a] shadow-lg shadow-black/30 transition active:scale-[0.98] focus-visible:ring-4 focus-visible:ring-lime-300/60 focus-visible:outline-none disabled:bg-white/15 disabled:text-white/40 disabled:shadow-none disabled:active:scale-100"
+                className="h-14 w-full rounded-full bg-brand text-lg font-semibold text-on-brand shadow-lg shadow-black/30 transition active:scale-[0.98] focus-visible:ring-4 focus-visible:ring-accent/60 focus-visible:outline-none disabled:bg-raised disabled:text-dim disabled:shadow-none disabled:active:scale-100"
               >
                 {id === "summary" ? "Crear mi plan" : "Continuar"}
               </button>
@@ -551,7 +559,7 @@ function StepBody({
   goToFrequency: () => void;
 }) {
   const iconBox = (icon: React.ReactNode) => (
-    <span className="flex size-11 items-center justify-center rounded-xl bg-[#0c1528] text-lime-300 [&>svg]:size-6" aria-hidden>
+    <span className="flex size-11 items-center justify-center rounded-xl bg-surface text-accent [&>svg]:size-6" aria-hidden>
       {icon}
     </span>
   );
@@ -575,7 +583,7 @@ function StepBody({
               />
             ))}
           </OptionGroup>
-          <p className="mt-3 min-h-10 text-sm text-lime-200" aria-live="polite">
+          <p className="mt-3 min-h-10 text-sm text-accent-soft" aria-live="polite">
             {combination}
           </p>
         </>
@@ -607,7 +615,7 @@ function StepBody({
               <FocusCard key={a} area={a} checked={v.focusAreas.includes(a)} onChange={() => toggleFocus(a)} />
             ))}
           </OptionGroup>
-          <p className="mt-3 text-sm text-slate-400">«Cuerpo completo» reparte el trabajo por igual y sustituye a las demás.</p>
+          <p className="mt-3 text-sm text-muted">«Cuerpo completo» reparte el trabajo por igual y sustituye a las demás.</p>
         </>
       );
 
@@ -712,13 +720,13 @@ function StepBody({
         <div className="flex flex-col gap-6">
           <WeightUnitToggle value={v.weightUnit} onChange={(u) => set("weightUnit", u)} />
           <WeightWheel unit={v.weightUnit} kg={target} onChange={(kg) => set("targetWeightKg", kg)} label="Peso objetivo" />
-          <p className="text-center text-sm text-slate-300" aria-live="polite">
+          <p className="text-center text-sm text-ink-2" aria-live="polite">
             {timeline.kind === "maintain"
               ? "Objetivo: mantener tu peso actual."
               : `${timeline.deltaKg > 0 ? "+" : "−"}${formatKg(Math.abs(timeline.deltaKg))} kg respecto a tu peso actual.`}
           </p>
           {timeline.kind === "unrealistic" && (
-            <p role="alert" className="rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-sm text-amber-100">
+            <p role="alert" className="rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm text-warning-soft">
               {timeline.warning}
             </p>
           )}
@@ -731,7 +739,7 @@ function StepBody({
             />
           )}
           <label className="flex flex-col gap-2">
-            <span className="text-sm font-semibold text-slate-200">% de grasa corporal (opcional)</span>
+            <span className="text-sm font-semibold text-ink">% de grasa corporal (opcional)</span>
             <input
               value={v.bodyFatPct}
               onChange={(e) => set("bodyFatPct", e.target.value)}
@@ -739,16 +747,16 @@ function StepBody({
               placeholder="Déjalo vacío si no lo sabes"
               aria-invalid={bodyFat === "invalid"}
               aria-describedby="body-fat-hint"
-              className="h-12 rounded-2xl border border-[#1f3157] bg-[#111c33] px-4 text-base text-white outline-none placeholder:text-slate-500 focus:border-lime-400 focus:ring-2 focus:ring-lime-400/20"
+              className="h-12 rounded-2xl border border-line bg-surface px-4 text-base text-white outline-none placeholder:text-faint focus:border-brand-strong focus:ring-2 focus:ring-brand-strong/20"
             />
-            <span id="body-fat-hint" className={`text-xs ${bodyFat === "invalid" ? "text-rose-300" : "text-slate-400"}`}>
+            <span id="body-fat-hint" className={`text-xs ${bodyFat === "invalid" ? "text-danger" : "text-muted"}`}>
               {bodyFat === "invalid"
                 ? "Debe estar entre 3 y 70, o déjalo vacío."
                 : "Solo si te lo han medido (báscula de bioimpedancia, plicómetro o DEXA). Afina las calorías, la proteína y tu peso recomendado."}
             </span>
           </label>
           {guidelines?.body.bmi !== null && guidelines?.body.bmi !== undefined && (
-            <p className="text-xs text-slate-500">Tu IMC actual: {formatKg(guidelines.body.bmi)}.</p>
+            <p className="text-xs text-faint">Tu IMC actual: {formatKg(guidelines.body.bmi)}.</p>
           )}
         </div>
       );
@@ -776,10 +784,10 @@ function StepBody({
       return (
         <div className="flex flex-col gap-8">
           <div className="text-center">
-            <p className="text-7xl font-extrabold tracking-tight text-lime-300 tabular-nums" aria-hidden>
+            <p className="text-7xl font-extrabold tracking-tight text-accent num" aria-hidden>
               {v.daysPerWeek}x
             </p>
-            <p className="mt-1 text-base text-slate-300" aria-hidden>
+            <p className="mt-1 text-base text-ink-2" aria-hidden>
               {v.daysPerWeek} {v.daysPerWeek === 1 ? "entrenamiento" : "entrenamientos"} a la semana
             </p>
           </div>
@@ -793,15 +801,15 @@ function StepBody({
               value={v.daysPerWeek}
               onChange={(e) => setFrequency(Number(e.target.value))}
               aria-valuetext={`${v.daysPerWeek} ${v.daysPerWeek === 1 ? "entrenamiento" : "entrenamientos"} a la semana`}
-              className="h-2 w-full cursor-pointer accent-lime-400"
+              className="h-2 w-full cursor-pointer accent-brand"
             />
-            <span className="flex justify-between text-xs text-slate-500" aria-hidden>
+            <span className="flex justify-between text-xs text-faint" aria-hidden>
               <span>1</span>
               <span>7</span>
             </span>
           </label>
           <div>
-            <p id="session-length" className="mb-3 text-sm font-semibold text-slate-200">
+            <p id="session-length" className="mb-3 text-sm font-semibold text-ink">
               Duración de cada sesión
             </p>
             <div role="radiogroup" aria-labelledby="session-length" className="grid grid-cols-4 gap-2">
@@ -841,12 +849,12 @@ function StepBody({
               </Chip>
             ))}
           </div>
-          <p className={`text-sm ${count === v.daysPerWeek ? "text-slate-300" : "text-amber-200"}`} aria-live="polite">
+          <p className={`text-sm ${count === v.daysPerWeek ? "text-ink-2" : "text-warning"}`} aria-live="polite">
             {count === v.daysPerWeek
               ? `${count} de ${v.daysPerWeek} días elegidos. Puedes cambiarlos: mejor si dejas un día de descanso entre sesiones.`
               : `Elige exactamente ${v.daysPerWeek} ${v.daysPerWeek === 1 ? "día" : "días"} (llevas ${count}).`}
           </p>
-          <button type="button" onClick={goToFrequency} className="self-start text-sm font-medium text-lime-300 underline-offset-4 hover:underline">
+          <button type="button" onClick={goToFrequency} className="self-start text-sm font-medium text-accent underline-offset-4 hover:underline">
             Cambiar la frecuencia
           </button>
         </div>
@@ -863,9 +871,9 @@ function StepBody({
             rows={5}
             maxLength={1000}
             placeholder="Ej.: me molesta la rodilla derecha al hacer sentadilla profunda"
-            className="rounded-2xl border border-[#1f3157] bg-[#111c33] p-4 text-base text-white outline-none placeholder:text-slate-500 focus:border-lime-400 focus:ring-2 focus:ring-lime-400/20"
+            className="rounded-2xl border border-line bg-surface p-4 text-base text-white outline-none placeholder:text-faint focus:border-brand-strong focus:ring-2 focus:ring-brand-strong/20"
           />
-          <span className="text-xs text-slate-400">Si no tienes ninguna, deja el campo vacío y continúa.</span>
+          <span className="text-xs text-muted">Si no tienes ninguna, deja el campo vacío y continúa.</span>
         </label>
       );
 
@@ -895,7 +903,7 @@ function sessionOptions(current: number): number[] {
 
 function FocusCard({ area, checked, onChange }: { area: FocusArea; checked: boolean; onChange: () => void }) {
   return (
-    <label className="group flex cursor-pointer flex-col items-center gap-2 rounded-2xl border border-[#1f3157] bg-[#111c33] px-3 py-4 text-center transition-colors has-[:checked]:border-lime-400 has-[:checked]:bg-lime-400/10 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-lime-300/70 hover:border-[#2c4675]">
+    <label className="group flex cursor-pointer flex-col items-center gap-2 rounded-2xl border border-line bg-surface px-3 py-4 text-center transition-colors has-[:checked]:border-brand-strong has-[:checked]:bg-brand/10 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent/70 hover:border-line-strong">
       <input type="checkbox" name="focus" checked={checked} onChange={onChange} className="sr-only" />
       <BodyIcon area={area} />
       <span className="text-sm font-semibold text-white">{FOCUS_AREA_LABELS[area]}</span>
@@ -915,11 +923,11 @@ function UnitToggle({
   onChange: (value: string) => void;
 }) {
   return (
-    <div role="radiogroup" aria-label="Unidad" className="mx-auto flex gap-1 rounded-full border border-[#1f3157] bg-[#0c1528] p-1">
+    <div role="radiogroup" aria-label="Unidad" className="mx-auto flex gap-1 rounded-full border border-line bg-surface p-1">
       {options.map(([key, label]) => (
         <label
           key={key}
-          className="flex h-9 w-20 cursor-pointer items-center justify-center rounded-full text-sm font-semibold text-slate-300 transition-colors has-[:checked]:bg-lime-400 has-[:checked]:text-[#0a0f1a] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-lime-300/70"
+          className="flex h-9 w-20 cursor-pointer items-center justify-center rounded-full text-sm font-semibold text-ink-2 transition-colors has-[:checked]:bg-brand has-[:checked]:text-on-brand has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent/70"
         >
           <input type="radio" name={name} checked={value === key} onChange={() => onChange(key)} className="sr-only" />
           {label}

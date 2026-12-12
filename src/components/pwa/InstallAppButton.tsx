@@ -20,8 +20,8 @@ export function InstallAppButton() {
 
   if (standalone) {
     return (
-      <p className="flex items-center gap-2 text-sm text-zinc-400">
-        <Check className="size-4 text-lime-300" /> Ya estás usando la app instalada.
+      <p className="flex items-center gap-2 text-sm text-muted">
+        <Check className="size-4 text-success" /> Ya estás usando la app instalada.
       </p>
     );
   }
@@ -36,17 +36,17 @@ export function InstallAppButton() {
 
   if (platform === "ios") {
     return (
-      <p className="text-sm text-zinc-300">
-        En Safari toca <Share className="inline size-4 align-text-bottom text-sky-300" aria-label="Compartir" /> y
+      <p className="text-sm text-ink-2">
+        En Safari toca <Share className="inline size-4 align-text-bottom text-info" aria-label="Compartir" /> y
         luego <span className="font-medium">«Agregar a pantalla de inicio»</span>.
       </p>
     );
   }
 
   return (
-    <p className="text-sm text-zinc-400">
-      Abre el menú del navegador (⋮) y elige <span className="font-medium text-zinc-200">«Instalar app»</span> o{" "}
-      <span className="font-medium text-zinc-200">«Agregar a pantalla de inicio»</span>.
+    <p className="text-sm text-muted">
+      Abre el menú del navegador (⋮) y elige <span className="font-medium text-ink">«Instalar app»</span> o{" "}
+      <span className="font-medium text-ink">«Agregar a pantalla de inicio»</span>.
     </p>
   );
 }

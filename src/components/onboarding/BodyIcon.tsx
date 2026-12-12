@@ -1,7 +1,8 @@
+import { brand } from "@/brand";
 import type { FocusArea } from "@/domain/types";
 
-const BASE = "#24375c";
-const ACCENT = "#a3e635";
+const BASE = brand.colors.lineStrong;
+const ACCENT = brand.colors.brandStrong;
 
 type Part =
   | "head"

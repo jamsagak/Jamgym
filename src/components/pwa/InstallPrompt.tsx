@@ -4,6 +4,7 @@ import { Download, Share, SquarePlus, X } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { installPlatform, promptInstall, subscribe, type InstallPlatform } from "./installStore";
+import { brand } from "@/brand";
 
 const DISMISS_KEY = "jamgym:install-dismissed-at";
 const DISMISS_DAYS = 7;
@@ -52,22 +53,22 @@ export function InstallPrompt() {
   return (
     <div
       role="dialog"
-      aria-label="Instalar Jamgym"
+      aria-label={`Instalar ${brand.shortName}`}
       className={`fixed inset-x-0 z-50 mx-auto max-w-xl px-3 ${
         onLogin ? "bottom-3" : "bottom-[calc(4.5rem+env(safe-area-inset-bottom))]"
       }`}
     >
-      <div className="flex items-start gap-3 rounded-2xl border border-lime-400/40 bg-zinc-900 p-3 shadow-2xl">
+      <div className="flex items-start gap-3 rounded-2xl border border-brand-strong/40 bg-surface p-3 shadow-2xl">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/icons/icon-192.png" alt="" width={44} height={44} className="rounded-xl" />
         <div className="flex-1 text-sm">
-          <p className="font-semibold text-zinc-100">Instala Jamgym en tu teléfono</p>
+          <p className="font-semibold text-ink">Instala {brand.shortName} en tu teléfono</p>
           {platform === "prompt" ? (
-            <p className="text-zinc-400">Ábrela como una app, a pantalla completa y con su ícono.</p>
+            <p className="text-muted">Ábrela como una app, a pantalla completa y con su ícono.</p>
           ) : (
-            <p className="text-zinc-400">
-              Toca <Share className="inline size-4 align-text-bottom text-sky-300" aria-label="Compartir" /> y luego{" "}
-              <span className="whitespace-nowrap font-medium text-zinc-200">
+            <p className="text-muted">
+              Toca <Share className="inline size-4 align-text-bottom text-info" aria-label="Compartir" /> y luego{" "}
+              <span className="whitespace-nowrap font-medium text-ink">
                 <SquarePlus className="inline size-4 align-text-bottom" aria-hidden /> Agregar a inicio
               </span>
               .
@@ -80,13 +81,13 @@ export function InstallPrompt() {
                 const accepted = await promptInstall();
                 if (!accepted) dismiss();
               }}
-              className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-lime-400 px-3 py-2 text-sm font-semibold text-zinc-950"
+              className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-brand px-3 py-2 text-sm font-semibold text-on-brand"
             >
               <Download className="size-4" /> Instalar app
             </button>
           )}
         </div>
-        <button type="button" onClick={dismiss} aria-label="Ahora no" className="p-1 text-zinc-500 hover:text-zinc-300">
+        <button type="button" onClick={dismiss} aria-label="Ahora no" className="p-1 text-faint hover:text-ink-2">
           <X className="size-5" />
         </button>
       </div>

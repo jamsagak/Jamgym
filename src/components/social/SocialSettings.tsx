@@ -8,6 +8,7 @@ import { BottomSheet } from "@/components/routine/BottomSheet";
 import { useToast } from "@/components/ui/Toast";
 import type { PrivacySettings } from "@/domain/privacy";
 import { USERNAME_MAX, validateUsername } from "@/domain/username";
+import { brand } from "@/brand";
 
 /** Perfil → "Tu usuario" (username + display name). */
 export function IdentityForm({
@@ -45,7 +46,7 @@ export function IdentityForm({
   return (
     <section>
       <h2 className="section-title">
-        <AtSign className="size-4 text-lime-300" /> Tu usuario
+        <AtSign className="size-4 text-accent" /> Tu usuario
       </h2>
       <form
         className="card flex flex-col gap-3"
@@ -64,7 +65,7 @@ export function IdentityForm({
             onChange={(e) => setName(e.target.value)}
             autoComplete="name"
           />
-          <span className="text-xs text-zinc-500">
+          <span className="text-xs text-faint">
             {displayName
               ? "Aparece en tu perfil público, en las búsquedas y en las notificaciones de tus amigos."
               : `Ahora mismo tus amigos ven tu usuario (@${username}). Escribe un nombre si prefieres que vean otro.`}
@@ -73,7 +74,7 @@ export function IdentityForm({
         <label className="flex flex-col gap-1">
           <span className="label">Usuario</span>
           <span className="relative">
-            <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-zinc-500">@</span>
+            <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-faint">@</span>
             <input
               className="input pl-7"
               value={nextUsername}
@@ -86,13 +87,13 @@ export function IdentityForm({
             />
           </span>
           {usernameWaitDays > 0 ? (
-            <span className="text-xs text-zinc-500">
+            <span className="text-xs text-faint">
               Podrás cambiarlo de nuevo en {usernameWaitDays} {usernameWaitDays === 1 ? "día" : "días"}.
             </span>
           ) : !check.ok && usernameChanged ? (
-            <span className="text-xs text-red-300">{check.error}</span>
+            <span className="text-xs text-danger">{check.error}</span>
           ) : (
-            <span className="text-xs text-zinc-500">
+            <span className="text-xs text-faint">
               Tus amigos te encuentran por tu usuario. Solo puedes cambiarlo una vez cada 30 días.
             </span>
           )}
@@ -126,7 +127,7 @@ function Toggle({
     <label className={`flex items-center gap-3 py-2 ${disabled ? "opacity-50" : ""}`}>
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-medium">{label}</span>
-        {detail && <span className="block text-xs text-zinc-500">{detail}</span>}
+        {detail && <span className="block text-xs text-faint">{detail}</span>}
       </span>
       <input
         type="checkbox"
@@ -138,7 +139,7 @@ function Toggle({
       />
       <span
         aria-hidden="true"
-        className="relative h-6 w-11 shrink-0 rounded-full bg-zinc-700 transition peer-checked:bg-lime-400 peer-focus-visible:ring-2 peer-focus-visible:ring-lime-300/70 after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:bg-white after:transition peer-checked:after:translate-x-5"
+        className="relative h-6 w-11 shrink-0 rounded-full bg-line-strong transition peer-checked:bg-brand peer-focus-visible:ring-2 peer-focus-visible:ring-accent/70 after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:bg-white after:transition peer-checked:after:translate-x-5"
       />
     </label>
   );
@@ -170,11 +171,11 @@ export function PrivacyForm({ settings: initial, username }: { settings: Privacy
   return (
     <section>
       <h2 className="section-title">
-        <Shield className="size-4 text-lime-300" /> Privacidad
+        <Shield className="size-4 text-accent" /> Privacidad
       </h2>
       <div className="card flex flex-col gap-1">
         <p className="label">Quién puede ver tu actividad</p>
-        <div className="mt-1 mb-2 grid grid-cols-2 gap-1 rounded-xl border border-zinc-800 bg-zinc-950 p-1">
+        <div className="mt-1 mb-2 grid grid-cols-2 gap-1 rounded-xl border border-line bg-canvas p-1">
           {(
             [
               ["friends", "Mis amigos"],
@@ -188,7 +189,7 @@ export function PrivacyForm({ settings: initial, username }: { settings: Privacy
               aria-pressed={settings.activityVisibility === value}
               onClick={() => update({ activityVisibility: value })}
               className={`rounded-lg py-2 text-sm font-semibold transition ${
-                settings.activityVisibility === value ? "bg-lime-400 text-zinc-950" : "text-zinc-400 hover:text-zinc-200"
+                settings.activityVisibility === value ? "bg-brand text-on-brand" : "text-muted hover:text-ink"
               }`}
             >
               {label}
@@ -199,7 +200,7 @@ export function PrivacyForm({ settings: initial, username }: { settings: Privacy
           label="Aparecer en la búsqueda"
           detail={
             settings.discoverable
-              ? "Cualquier usuario de Jamgym puede encontrarte por tu usuario y ver tu nombre y foto."
+              ? `Cualquier usuario de ${brand.shortName} puede encontrarte por tu usuario y ver tu nombre y foto.`
               : "Nadie te encuentra en Buscar: solo pueden añadirte con tu enlace personal."
           }
           checked={settings.discoverable}
@@ -207,7 +208,7 @@ export function PrivacyForm({ settings: initial, username }: { settings: Privacy
           onChange={(v) => update({ discoverable: v })}
         />
         <p className="label mt-2">Qué ven tus amigos</p>
-        <div className="flex flex-col divide-y divide-zinc-800">
+        <div className="flex flex-col divide-y divide-line">
           <Toggle
             label="Rutina"
             detail="Días y ejercicios, sin tus pesos. Podrán copiarla."
@@ -231,10 +232,10 @@ export function PrivacyForm({ settings: initial, username }: { settings: Privacy
             onChange={(v) => (v ? setBodyWarning(true) : update({ shareBodyWeight: false }))}
           />
         </div>
-        <p className="mt-2 text-xs text-zinc-500">
+        <p className="mt-2 text-xs text-faint">
           Nunca se comparten tu grasa corporal, lesiones, sueño, pulso, sexo, año de nacimiento ni tus conversaciones con el coach.
         </p>
-        <a href={`/amigos/${username}`} className="mt-2 flex items-center gap-1 text-xs text-sky-300 hover:text-sky-200">
+        <a href={`/amigos/${username}`} className="mt-2 flex items-center gap-1 text-xs text-accent hover:text-accent-soft">
           <Eye className="size-3.5" /> Ver cómo te ven tus amigos
         </a>
       </div>
@@ -262,14 +263,14 @@ export function PrivacyForm({ settings: initial, username }: { settings: Privacy
             </div>
           }
         >
-          <div className="flex flex-col gap-3 text-sm text-zinc-300">
-            <p className="flex items-start gap-2 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-amber-100">
+          <div className="flex flex-col gap-3 text-sm text-ink-2">
+            <p className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 p-3 text-warning-soft">
               <AlertTriangle className="mt-0.5 size-4 shrink-0" /> El peso es un dato de salud sensible.
             </p>
             <p>
               Todos tus amigos verán tu último peso y cómo ha cambiado en los últimos 90 días. Puedes desactivarlo cuando quieras.
             </p>
-            <p className="text-zinc-400">
+            <p className="text-muted">
               Nunca se comparten tu grasa corporal, lesiones, sueño, pulso, sexo, año de nacimiento ni tus conversaciones con el coach.
             </p>
           </div>

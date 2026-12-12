@@ -23,15 +23,15 @@ export function AccountCard({
         // eslint-disable-next-line @next/next/no-img-element
         <img src={image} alt="" referrerPolicy="no-referrer" className="size-12 shrink-0 rounded-full object-cover" />
       ) : (
-        <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-zinc-800 text-lg font-semibold text-zinc-300">
+        <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-raised text-lg font-semibold text-ink-2">
           {label.slice(0, 1).toUpperCase()}
         </div>
       )}
       <div className="min-w-0 flex-1">
         <p className="truncate font-semibold">{label}</p>
-        {email && name && <p className="truncate text-sm text-zinc-400">{email}</p>}
+        {email && name && <p className="truncate text-sm text-muted">{email}</p>}
         {isAdmin && (
-          <p className="flex items-center gap-1 text-xs text-sky-300">
+          <p className="flex items-center gap-1 text-xs text-accent">
             <ShieldCheck className="size-3" /> Administrador
           </p>
         )}

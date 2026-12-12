@@ -13,19 +13,19 @@ import { getWeekPlan, listSavedRoutines, type WeekPlanDay } from "@/server/routi
 import { requireUser } from "@/server/users/currentUser";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Mi rutina · Jamgym" };
+export const metadata: Metadata = { title: "Mi rutina" };
 
 const SHORT_DAYS = ["", "L", "M", "X", "J", "V", "S", "D"] as const;
 const WEEK_LABELS: Record<number, string> = { [-1]: "Semana pasada", 0: "Esta semana", 1: "Próxima semana" };
 
 const STATUS: Record<WeekDayStatus, { label: string; chip: string; dot: string }> = {
-  rest: { label: "Descanso", chip: "bg-zinc-800 text-zinc-400", dot: "border-zinc-800 bg-zinc-900 text-zinc-600" },
-  done: { label: "Completado", chip: "bg-lime-400/15 text-lime-200", dot: "border-lime-400 bg-lime-400 text-zinc-950" },
-  partial: { label: "A medias", chip: "bg-amber-400/15 text-amber-200", dot: "border-amber-400 bg-amber-400/20 text-amber-200" },
-  today: { label: "Hoy", chip: "bg-sky-400/15 text-sky-200", dot: "border-sky-400 bg-sky-400/20 text-sky-100" },
-  missed: { label: "Pendiente", chip: "bg-red-500/10 text-red-300", dot: "border-red-500/60 bg-zinc-900 text-red-300" },
-  upcoming: { label: "Próximo", chip: "bg-zinc-800 text-zinc-300", dot: "border-zinc-600 bg-zinc-900 text-zinc-200" },
-  inactive: { label: "Antes de empezar", chip: "bg-zinc-800 text-zinc-500", dot: "border-zinc-800 bg-zinc-900 text-zinc-500" },
+  rest: { label: "Descanso", chip: "bg-raised text-muted", dot: "border-line bg-surface text-faint" },
+  done: { label: "Completado", chip: "bg-success/15 text-success", dot: "border-success bg-success text-canvas" },
+  partial: { label: "A medias", chip: "bg-warning/15 text-warning", dot: "border-warning bg-warning/20 text-warning" },
+  today: { label: "Hoy", chip: "bg-brand/15 text-accent-soft", dot: "border-brand-strong bg-brand/20 text-ink" },
+  missed: { label: "Pendiente", chip: "bg-warning/10 text-warning", dot: "border-warning/60 bg-surface text-warning" },
+  upcoming: { label: "Próximo", chip: "bg-raised text-ink-2", dot: "border-dim bg-surface text-ink" },
+  inactive: { label: "Antes de empezar", chip: "bg-raised text-faint", dot: "border-line bg-surface text-faint" },
 };
 
 function shortDate(date: string): string {
@@ -59,7 +59,7 @@ export default async function RoutinePage({ searchParams }: { searchParams: Prom
       <main className="flex flex-col gap-5">
         <h1 className="text-2xl font-bold">Mi rutina</h1>
         <div className="card flex flex-col gap-3">
-          <p className="text-sm text-zinc-300">
+          <p className="text-sm text-ink-2">
             Aún no tienes una rutina activa. Responde el cuestionario o pídele al coach que te arme una.
           </p>
           <div className="flex gap-2">
@@ -84,18 +84,18 @@ export default async function RoutinePage({ searchParams }: { searchParams: Prom
       <header>
         <div className="flex items-center justify-between gap-2">
           {offset > -MAX_WEEK_OFFSET ? (
-            <Link href={`/rutina?semana=${offset - 1}`} aria-label="Semana anterior" className="p-1 text-zinc-400">
+            <Link href={`/rutina?semana=${offset - 1}`} aria-label="Semana anterior" className="p-1 text-muted">
               <ChevronLeft className="size-5" />
             </Link>
           ) : (
             <span className="w-7" />
           )}
-          <p className="text-center text-sm text-zinc-400">
-            <span className="font-semibold text-zinc-200">{WEEK_LABELS[offset] ?? "Semana"}</span> ·{" "}
+          <p className="text-center text-sm text-muted">
+            <span className="font-semibold text-ink">{WEEK_LABELS[offset] ?? "Semana"}</span> ·{" "}
             {shortDate(week.weekStart)} al {shortDate(week.weekEnd)}
           </p>
           {offset < MAX_WEEK_OFFSET ? (
-            <Link href={`/rutina?semana=${offset + 1}`} aria-label="Semana siguiente" className="p-1 text-zinc-400">
+            <Link href={`/rutina?semana=${offset + 1}`} aria-label="Semana siguiente" className="p-1 text-muted">
               <ChevronRight className="size-5" />
             </Link>
           ) : (
@@ -103,7 +103,7 @@ export default async function RoutinePage({ searchParams }: { searchParams: Prom
           )}
         </div>
         <h1 className="mt-2 text-2xl font-bold">Mi rutina</h1>
-        <p className="text-sm text-zinc-400">{week.routineName}</p>
+        <p className="text-sm text-muted">{week.routineName}</p>
       </header>
 
       <CycleCard cycle={week.cycle} />
@@ -111,9 +111,9 @@ export default async function RoutinePage({ searchParams }: { searchParams: Prom
       <section className="card flex flex-col gap-3">
         <div className="flex items-center justify-between">
           <h2 className="section-title mb-0">
-            <CalendarDays className="size-4 text-lime-300" /> Calendario
+            <CalendarDays className="size-4 text-accent" /> Calendario
           </h2>
-          <span className="text-sm text-zinc-400">
+          <span className="text-sm text-muted">
             {completed}/{trainingDays.length} entrenamientos
           </span>
         </div>
@@ -125,7 +125,7 @@ export default async function RoutinePage({ searchParams }: { searchParams: Prom
                 aria-label={`${d.dayName}: ${STATUS[d.status].label}`}
                 className={`flex aspect-square flex-col items-center justify-center rounded-xl border text-sm font-semibold ${
                   STATUS[d.status].dot
-                } ${d.isToday ? "ring-2 ring-sky-400/70 ring-offset-2 ring-offset-zinc-950" : ""}`}
+                } ${d.isToday ? "ring-2 ring-brand-strong/80 ring-offset-2 ring-offset-canvas" : ""}`}
               >
                 {d.status === "done" ? <Check className="size-4" strokeWidth={3} /> : SHORT_DAYS[d.dayOfWeek]}
               </a>
@@ -140,7 +140,7 @@ export default async function RoutinePage({ searchParams }: { searchParams: Prom
         ))}
       </div>
 
-      <p className="text-center text-xs text-zinc-500">
+      <p className="text-center text-xs text-faint">
         Toca «Editar» en un día para cambiar, quitar, añadir u ordenar sus ejercicios.
       </p>
       <Link href="/coach" className="btn-secondary">
@@ -156,10 +156,10 @@ function DayCard({ day, today }: { day: WeekPlanDay; today: string }) {
 
   if (day.status === "rest") {
     return (
-      <section id={`dia-${day.dayOfWeek}`} className="flex items-center gap-3 rounded-2xl border border-zinc-900 px-4 py-3">
-        <Coffee className="size-4 text-zinc-600" />
-        <p className="flex-1 text-sm text-zinc-500">
-          <span className="font-medium text-zinc-400">{day.dayName}</span> · {shortDate(day.date)}
+      <section id={`dia-${day.dayOfWeek}`} className="flex items-center gap-3 rounded-2xl border border-surface px-4 py-3">
+        <Coffee className="size-4 text-dim" />
+        <p className="flex-1 text-sm text-faint">
+          <span className="font-medium text-muted">{day.dayName}</span> · {shortDate(day.date)}
         </p>
         <span className={`chip ${status.chip}`}>{status.label}</span>
       </section>
@@ -169,29 +169,29 @@ function DayCard({ day, today }: { day: WeekPlanDay; today: string }) {
   return (
     <section
       id={`dia-${day.dayOfWeek}`}
-      className={`card flex scroll-mt-4 flex-col gap-1 ${day.isToday ? "border-sky-400/50" : ""} ${
+      className={`card flex scroll-mt-4 flex-col gap-1 ${day.isToday ? "border-brand-strong/60" : ""} ${
         day.status === "inactive" ? "opacity-60" : ""
       }`}
     >
       <div className="flex items-start justify-between gap-2">
         <div>
           <h2 className="font-semibold">
-            {day.dayName} <span className="font-normal text-zinc-500">· {shortDate(day.date)}</span>
+            {day.dayName} <span className="font-normal text-faint">· {shortDate(day.date)}</span>
           </h2>
-          <p className="text-sm text-lime-200">{day.title}</p>
+          <p className="text-sm text-accent-soft">{day.title}</p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <span className={`chip ${status.chip}`}>{status.label}</span>
           <Link
             href={`/rutina/editar?dia=${day.dayOfWeek}`}
             aria-label={`Editar ${day.dayName}`}
-            className="-mr-2 flex h-9 items-center gap-1 rounded-full px-2.5 text-xs font-semibold text-zinc-300 hover:bg-zinc-800 hover:text-white"
+            className="-mr-2 flex h-9 items-center gap-1 rounded-full px-2.5 text-xs font-semibold text-ink-2 hover:bg-raised hover:text-white"
           >
             <Pencil className="size-3.5" /> Editar
           </Link>
         </div>
       </div>
-      <ul className="mt-1 flex flex-col divide-y divide-zinc-800">
+      <ul className="mt-1 flex flex-col divide-y divide-line">
         {day.items.map((item) => (
           <li key={item.exerciseId}>
             <Link
@@ -201,23 +201,23 @@ function DayCard({ day, today }: { day: WeekPlanDay; today: string }) {
               <ExerciseThumb image={item.thumbnail} cardio={item.recommendation.type === "cardio"} />
               <div className="min-w-0 flex-1">
                 <p className="flex items-center gap-1.5 text-sm leading-snug font-medium">
-                  {item.doneToday && <CheckCircle2 className="size-4 text-lime-300" />}
+                  {item.doneToday && <CheckCircle2 className="size-4 text-success" />}
                   {item.exerciseName}
                 </p>
-                <p className="text-xs text-zinc-400">
+                <p className="text-xs text-muted">
                   {item.recommendation.type === "cardio" ? (
                     <RecommendationSummary rec={item.recommendation} />
                   ) : (
                     <>
                       {item.sets} series · {item.repMin}–{item.repMax} reps ·{" "}
-                      <span className="text-lime-200">
+                      <span className="text-accent-soft">
                         <RecommendationSummary rec={item.recommendation} />
                       </span>
                     </>
                   )}
                 </p>
               </div>
-              <ChevronRight className="size-4 text-zinc-600" />
+              <ChevronRight className="size-4 text-dim" />
             </Link>
           </li>
         ))}

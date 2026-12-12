@@ -152,7 +152,7 @@ export function DayEditor({ data }: { data: DayEditorData }) {
   return (
     <main className="flex flex-col gap-5 pb-24">
       <header className="flex items-center gap-2">
-        <button type="button" onClick={cancel} className="-ml-2 flex h-11 items-center gap-1 rounded-full px-2 text-sm font-medium text-zinc-400 hover:text-zinc-200">
+        <button type="button" onClick={cancel} className="-ml-2 flex h-11 items-center gap-1 rounded-full px-2 text-sm font-medium text-muted hover:text-ink">
           <ChevronLeft className="size-5" /> Rutina
         </button>
         <span className="flex-1" />
@@ -160,14 +160,14 @@ export function DayEditor({ data }: { data: DayEditorData }) {
           type="button"
           onClick={undo}
           disabled={!history.length}
-          className="flex h-11 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-zinc-200 hover:bg-zinc-800 disabled:opacity-40"
+          className="flex h-11 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-ink hover:bg-raised disabled:opacity-40"
         >
           <Undo2 className="size-4" /> Deshacer
         </button>
       </header>
 
       <div>
-        <p className="text-sm text-zinc-400">
+        <p className="text-sm text-muted">
           {data.dayName} · {data.routineName}
         </p>
         <h1 className="text-2xl font-bold">Editar día</h1>
@@ -197,7 +197,7 @@ export function DayEditor({ data }: { data: DayEditorData }) {
       <section className="flex flex-col gap-2">
         <div className="flex items-baseline justify-between">
           <h2 className="section-title mb-0">Ejercicios</h2>
-          <span className="text-xs text-zinc-500">Arrastra ⠿ para ordenar</span>
+          <span className="text-xs text-faint">Arrastra ⠿ para ordenar</span>
         </div>
         <ol ref={drag.listRef} className="flex flex-col gap-2">
           {day.exercises.map((e, index) => (
@@ -224,7 +224,7 @@ export function DayEditor({ data }: { data: DayEditorData }) {
           type="button"
           onClick={() => setPicker({ mode: "add" })}
           disabled={day.exercises.length >= ROUTINE_DAY_LIMITS.maxExercises}
-          className="flex h-14 items-center justify-center gap-2 rounded-2xl border border-dashed border-zinc-700 text-sm font-semibold text-lime-300 transition hover:border-lime-400/60 disabled:opacity-40"
+          className="flex h-14 items-center justify-center gap-2 rounded-2xl border border-dashed border-line-strong text-sm font-semibold text-accent transition hover:border-brand-strong/60 disabled:opacity-40"
         >
           <Plus className="size-5" /> Añadir ejercicio
         </button>
@@ -234,9 +234,9 @@ export function DayEditor({ data }: { data: DayEditorData }) {
         {announce}
       </p>
 
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-800 bg-zinc-950/95 backdrop-blur">
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-canvas/95 backdrop-blur">
         <div className="mx-auto flex max-w-xl flex-col gap-1.5 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-          {dirty && problem && <p className="text-center text-xs text-amber-300">{problem}</p>}
+          {dirty && problem && <p className="text-center text-xs text-warning">{problem}</p>}
           <div className="grid grid-cols-2 gap-2">
             <button type="button" onClick={cancel} className="btn-secondary h-12" disabled={saving}>
               Cancelar
@@ -265,7 +265,7 @@ export function DayEditor({ data }: { data: DayEditorData }) {
           <div className="flex flex-col gap-2 pt-1">
             <button
               type="button"
-              className="btn-primary h-12 bg-red-500 text-white hover:bg-red-400"
+              className="btn-primary h-12 bg-danger text-canvas hover:bg-danger/85"
               onClick={() => {
                 const index = removing;
                 const name = nameOf(day.exercises[index]!.exerciseId);
@@ -349,13 +349,13 @@ function ExerciseRow({
   return (
     <li
       style={style}
-      className={`rounded-2xl border bg-zinc-900 ${dragging ? "relative z-10 border-lime-400/60 shadow-xl shadow-black/50" : "border-zinc-800"}`}
+      className={`rounded-2xl border bg-surface ${dragging ? "relative z-10 border-brand-strong/60 shadow-xl shadow-black/50" : "border-line"}`}
     >
       <div className="flex items-center gap-1 py-1.5 pr-1 pl-1">
         <button
           type="button"
           aria-label={`Reordenar ${name}, posición ${index + 1} de ${count}. Arrastra o usa las flechas arriba y abajo`}
-          className="flex size-11 shrink-0 cursor-grab touch-none items-center justify-center rounded-xl text-zinc-500 select-none hover:text-zinc-300 focus-visible:ring-2 focus-visible:ring-lime-300/70 focus-visible:outline-none active:cursor-grabbing"
+          className="flex size-11 shrink-0 cursor-grab touch-none items-center justify-center rounded-xl text-faint select-none hover:text-ink-2 focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:outline-none active:cursor-grabbing"
           {...handleProps}
         >
           <GripVertical className="size-5" />
@@ -364,14 +364,14 @@ function ExerciseRow({
           <ExerciseThumb image={info?.thumbnail} cardio={cardio} />
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="text-sm leading-snug font-medium">{name}</span>
-            <span className="text-xs text-zinc-400">{summary}</span>
+            <span className="text-xs text-muted">{summary}</span>
           </span>
-          <ChevronDown className={`mr-2 size-4 shrink-0 text-zinc-500 transition-transform ${open ? "rotate-180" : ""}`} />
+          <ChevronDown className={`mr-2 size-4 shrink-0 text-faint transition-transform ${open ? "rotate-180" : ""}`} />
         </button>
       </div>
 
       {open && (
-        <div className="flex flex-col gap-3 border-t border-zinc-800 px-3 pt-3 pb-3">
+        <div className="flex flex-col gap-3 border-t border-line px-3 pt-3 pb-3">
           {!cardio && (
             <div className="flex flex-col gap-2">
               <MiniStepper label="Series" value={exercise.sets} min={minSets} max={maxSets} onChange={(sets) => onPrescription({ sets })} />
@@ -409,8 +409,8 @@ function RowAction({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`flex h-14 flex-col items-center justify-center gap-0.5 rounded-xl bg-zinc-800 text-xs font-medium transition hover:bg-zinc-700 disabled:opacity-35 ${
-        danger ? "text-red-300" : "text-zinc-200"
+      className={`flex h-14 flex-col items-center justify-center gap-0.5 rounded-xl bg-raised text-xs font-medium transition hover:bg-line-strong disabled:opacity-35 ${
+        danger ? "text-danger" : "text-ink"
       }`}
     >
       {icon}
@@ -433,14 +433,14 @@ function MiniStepper({
   onChange: (value: number) => void;
 }) {
   const btn =
-    "flex size-10 items-center justify-center rounded-xl bg-zinc-800 text-zinc-100 transition active:scale-95 disabled:opacity-30 focus-visible:ring-2 focus-visible:ring-lime-300/70 focus-visible:outline-none";
+    "flex size-10 items-center justify-center rounded-xl bg-raised text-ink transition active:scale-95 disabled:opacity-30 focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:outline-none";
   return (
     <div className="flex items-center gap-3">
-      <span className="flex-1 text-sm text-zinc-300">{label}</span>
+      <span className="flex-1 text-sm text-ink-2">{label}</span>
       <button type="button" className={btn} aria-label={`${label}: restar 1`} disabled={value <= min} onClick={() => onChange(value - 1)}>
         <Minus className="size-4" />
       </button>
-      <span className="w-8 text-center text-lg font-bold tabular-nums" aria-live="polite" aria-label={`${label}: ${value}`}>
+      <span className="w-8 text-center text-lg font-bold num" aria-live="polite" aria-label={`${label}: ${value}`}>
         {value}
       </span>
       <button type="button" className={btn} aria-label={`${label}: sumar 1`} disabled={value >= max} onClick={() => onChange(value + 1)}>

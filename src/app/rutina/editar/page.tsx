@@ -5,7 +5,7 @@ import { getDayEditorData } from "@/server/routines/editor";
 import { requireUser } from "@/server/users/currentUser";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Editar día · Jamgym" };
+export const metadata: Metadata = { title: "Editar día" };
 
 /** `/rutina/editar?dia=<1-7>`: edits one training day of the active routine. */
 export default async function EditDayPage({ searchParams }: { searchParams: Promise<{ dia?: string }> }) {

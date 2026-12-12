@@ -9,7 +9,7 @@ import { today } from "@/server/clock";
 import { requireUser } from "@/server/users/currentUser";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Cuestionario · Jamgym" };
+export const metadata = { title: "Cuestionario" };
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 

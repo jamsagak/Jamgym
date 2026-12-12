@@ -29,7 +29,7 @@ export function StartTrainingButton({ date, dayOfWeek, compact = false }: { date
   return (
     <Link
       href={`/entrenar?dia=${day}`}
-      className={`flex items-center justify-center gap-2 rounded-full bg-lime-400 font-semibold text-zinc-950 shadow-lg shadow-lime-400/10 transition hover:bg-lime-300 active:scale-[0.98] ${
+      className={`flex items-center justify-center gap-2 rounded-full bg-brand font-semibold text-on-brand shadow-lg shadow-brand/10 transition hover:bg-brand-strong active:scale-[0.98] ${
         compact ? "h-11 text-base" : "h-14 text-lg"
       }`}
     >
@@ -95,11 +95,11 @@ export function StaleSessionBanner({ date }: { date: string }) {
     });
 
   return (
-    <section className="card flex flex-col gap-3 border-amber-400/40">
-      <p className="flex items-start gap-2 text-sm text-zinc-300">
-        <History className="mt-0.5 size-4 shrink-0 text-amber-300" />
+    <section className="card flex flex-col gap-3 border-warning/40">
+      <p className="flex items-start gap-2 text-sm text-ink-2">
+        <History className="mt-0.5 size-4 shrink-0 text-warning" />
         <span>
-          Dejaste sin terminar el entrenamiento <span className="font-semibold text-zinc-100">{stale.title}</span> del{" "}
+          Dejaste sin terminar el entrenamiento <span className="font-semibold text-ink">{stale.title}</span> del{" "}
           {shortDate(stale.date)}.
         </span>
       </p>

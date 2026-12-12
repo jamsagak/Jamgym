@@ -7,6 +7,7 @@ import { useMemo, useState, useSyncExternalStore, useTransition } from "react";
 import { rotateInviteLinkAction } from "@/app/amigos/actions";
 import { BottomSheet } from "@/components/routine/BottomSheet";
 import { useToast } from "@/components/ui/Toast";
+import { brand } from "@/brand";
 
 const noopSubscribe = () => () => {};
 
@@ -51,7 +52,7 @@ export function InviteLinkCard({ token, username }: { token: string; username: s
 
   const share = async () => {
     try {
-      await navigator.share({ title: "Jamgym", text: `Agrégame como amigo en Jamgym (@${username})`, url });
+      await navigator.share({ title: brand.name, text: `Agrégame como amigo en ${brand.name} (@${username})`, url });
     } catch {
       // Cancelled by the person: nothing to do.
     }
@@ -69,11 +70,11 @@ export function InviteLinkCard({ token, username }: { token: string; username: s
 
   return (
     <section className="card flex flex-col items-center gap-4 text-center">
-      <p className="text-sm text-zinc-300">
-        Comparte este enlace o enseña el código QR. Quien lo abra con su cuenta de Jamgym podrá enviarte una solicitud de amistad.
+      <p className="text-sm text-ink-2">
+        Comparte este enlace o enseña el código QR. Quien lo abra con su cuenta de {brand.shortName} podrá enviarte una solicitud de amistad.
       </p>
-      {url ? <QrCode text={url} /> : <div className="size-52 rounded-xl bg-zinc-800" />}
-      <p className="w-full truncate rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-300 select-all">{url}</p>
+      {url ? <QrCode text={url} /> : <div className="size-52 rounded-xl bg-raised" />}
+      <p className="w-full truncate rounded-xl border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink-2 select-all">{url}</p>
       <div className="flex w-full gap-2">
         <button type="button" className="btn-primary flex-1" onClick={copy} disabled={!url}>
           <Copy className="size-4" /> Copiar
@@ -84,10 +85,10 @@ export function InviteLinkCard({ token, username }: { token: string; username: s
           </button>
         )}
       </div>
-      <p className="text-xs text-zinc-500">
-        Jamgym sigue siendo solo con invitación: el enlace no da acceso a la app a quien no esté invitado.
+      <p className="text-xs text-faint">
+        {brand.shortName} sigue siendo solo con invitación: el enlace no da acceso a la app a quien no esté invitado.
       </p>
-      <button type="button" className="flex items-center gap-1 text-xs text-zinc-400 hover:text-zinc-200" onClick={() => setConfirmRotate(true)}>
+      <button type="button" className="flex items-center gap-1 text-xs text-muted hover:text-ink" onClick={() => setConfirmRotate(true)}>
         <RefreshCw className="size-3.5" /> Crear un enlace nuevo
       </button>
 

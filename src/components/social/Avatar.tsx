@@ -20,7 +20,7 @@ export function Avatar({
   return (
     <span
       aria-hidden="true"
-      className={`${box} flex shrink-0 items-center justify-center rounded-full bg-zinc-800 font-semibold text-zinc-300`}
+      className={`${box} flex shrink-0 items-center justify-center rounded-full bg-raised font-semibold text-ink-2`}
     >
       {label.slice(0, 1).toUpperCase()}
     </span>
@@ -32,7 +32,7 @@ export function PersonName({ name, username, className = "" }: { name: string | 
   return (
     <span className={`flex min-w-0 flex-col ${className}`}>
       <span className="truncate font-medium">{name || `@${username}`}</span>
-      {name && <span className="truncate text-xs text-zinc-400">@{username}</span>}
+      {name && <span className="truncate text-xs text-muted">@{username}</span>}
     </span>
   );
 }

@@ -8,7 +8,7 @@ import { getUserById } from "@/server/users/service";
 import { requireUser } from "@/server/users/currentUser";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Agregar amigo · Jamgym" };
+export const metadata = { title: "Agregar amigo" };
 
 /**
  * Personal invite link. It never bypasses the app invitation: requireUser sends people
@@ -26,8 +26,8 @@ export default async function AddFriendPage({ params }: { params: Promise<{ toke
       <main className="flex flex-col gap-5">
         <h1 className="text-2xl font-bold">Agregar amigo</h1>
         <section className="card flex flex-col items-center gap-3 py-8 text-center">
-          <Link2Off className="size-10 text-zinc-500" aria-hidden="true" />
-          <p className="text-sm text-zinc-300">Este enlace no es válido o ha caducado. Pide a tu amigo que te envíe su enlace actual.</p>
+          <Link2Off className="size-10 text-faint" aria-hidden="true" />
+          <p className="text-sm text-ink-2">Este enlace no es válido o ha caducado. Pide a tu amigo que te envíe su enlace actual.</p>
           <Link href="/amigos?tab=buscar" className="btn-secondary">
             Buscar por usuario
           </Link>
@@ -45,16 +45,16 @@ export default async function AddFriendPage({ params }: { params: Promise<{ toke
         <Avatar name={person.name} username={person.username} image={person.image} size="lg" />
         <div>
           <p className="text-xl font-bold">{displayName}</p>
-          <p className="text-sm text-zinc-400">@{person.username}</p>
+          <p className="text-sm text-muted">@{person.username}</p>
         </div>
         {relation === "self" ? (
-          <p className="text-sm text-zinc-400">Este es tu enlace personal. Compártelo para que te envíen solicitudes.</p>
+          <p className="text-sm text-muted">Este es tu enlace personal. Compártelo para que te envíen solicitudes.</p>
         ) : relation === "friends" ? (
-          <p className="text-sm text-lime-300">Ya sois amigos.</p>
+          <p className="text-sm text-success">Ya sois amigos.</p>
         ) : (
           <FriendActions username={person.username} displayName={displayName} relation={relation} requestId={profile.requestId} />
         )}
-        <Link href={`/amigos/${person.username}`} className="text-xs text-zinc-400 hover:text-zinc-200">
+        <Link href={`/amigos/${person.username}`} className="text-xs text-muted hover:text-ink">
           Ver perfil
         </Link>
       </section>

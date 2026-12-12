@@ -30,7 +30,7 @@ import { requireUser } from "@/server/users/currentUser";
 import { listInvites } from "@/server/users/service";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Perfil · Jamgym" };
+export const metadata = { title: "Perfil" };
 
 export default async function ProfilePage({ searchParams }: { searchParams: Promise<{ health?: string }> }) {
   const user = await requireUser();
@@ -84,20 +84,20 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
 
       <FriendsCard friends={friendCounts.friends} pendingReceived={friendCounts.pendingReceived} />
 
-      <Link href="/cuerpo" className="card flex items-center gap-3 hover:border-zinc-700">
-        <Scale className="size-5 text-lime-300" />
+      <Link href="/cuerpo" className="card flex items-center gap-3 hover:border-line-strong">
+        <Scale className="size-5 text-accent" />
         <span className="flex-1">
           <span className="block font-medium">Cuerpo</span>
-          <span className="block text-sm text-zinc-400">
+          <span className="block text-sm text-muted">
             Peso{profile.bodyweightKg ? ` · ${profile.bodyweightKg} kg` : ""}, pasos, sueño y pulso en reposo
           </span>
         </span>
-        <ChevronRight className="size-4 text-zinc-500" />
+        <ChevronRight className="size-4 text-faint" />
       </Link>
 
       <section className="card flex flex-col gap-2">
         <h2 className="flex items-center gap-2 font-medium">
-          <Smartphone className="size-5 text-lime-300" /> App en tu teléfono
+          <Smartphone className="size-5 text-accent" /> App en tu teléfono
         </h2>
         <InstallAppButton />
       </section>
@@ -114,18 +114,18 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
 
       <section>
         <h2 className="section-title">
-          <Swords className="size-4 text-lime-300" /> Habilidades
+          <Swords className="size-4 text-accent" /> Habilidades
         </h2>
         <ul className="card flex flex-col gap-3">
           {skills.map((s) => (
             <li key={s.muscleGroup}>
               <div className="flex justify-between text-sm">
                 <span className="font-medium">{s.label}</span>
-                <span className="text-zinc-400">
+                <span className="text-muted">
                   Nv. {s.level} · {s.xp} XP
                 </span>
               </div>
-              <ProgressBar ratio={s.ratio} className="mt-1 h-1.5" color={s.xp > 0 ? "bg-lime-400" : "bg-zinc-700"} />
+              <ProgressBar ratio={s.ratio} className="mt-1 h-1.5" color={s.xp > 0 ? "bg-brand" : "bg-line-strong"} />
             </li>
           ))}
         </ul>
@@ -135,16 +135,16 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
         <h2 className="section-title">
           <Award className="size-4 text-amber-300" /> Logros
         </h2>
-        <Link href="/logros" className="card flex flex-col gap-3 hover:border-zinc-700">
+        <Link href="/logros" className="card flex flex-col gap-3 hover:border-line-strong">
           <span className="flex items-center justify-between text-sm">
             <span>
               <span className="font-semibold">{achievementTotals.count}</span>{" "}
-              <span className="text-zinc-400">
+              <span className="text-muted">
                 {achievementTotals.count === 1 ? "logro" : "logros"}
                 {achievementTotals.count > 0 && <> · +{achievementTotals.xp} XP</>}
               </span>
             </span>
-            <span className="flex items-center text-xs text-zinc-400">
+            <span className="flex items-center text-xs text-muted">
               Ver todos <ChevronRight className="size-3" />
             </span>
           </span>
@@ -154,14 +154,14 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
                 <li key={a.id} className="flex items-center gap-2 text-sm">
                   <AchievementIcon code={a.code} className="size-4 shrink-0 text-amber-300" />
                   <span className="min-w-0 flex-1 truncate">{a.title}</span>
-                  <time dateTime={a.unlockedAt.toISOString()} className="shrink-0 text-xs text-zinc-500">
+                  <time dateTime={a.unlockedAt.toISOString()} className="shrink-0 text-xs text-faint">
                     {formatAchievementDate(a.unlockedAt, timeZone)}
                   </time>
                 </li>
               ))}
             </ul>
           ) : (
-            <span className="text-sm text-zinc-400">Todavía no hay logros. ¡A entrenar!</span>
+            <span className="text-sm text-muted">Todavía no hay logros. ¡A entrenar!</span>
           )}
         </Link>
       </section>

@@ -6,23 +6,23 @@ export function MissionList({ missions }: { missions: Mission[] }) {
   return (
     <section>
       <h2 className="section-title">
-        <Target className="size-4 text-sky-300" /> Misiones semanales
+        <Target className="size-4 text-accent" /> Misiones semanales
       </h2>
       <ul className="card flex flex-col gap-3">
         {missions.map((m) => (
           <li key={m.id}>
             <div className="flex items-center justify-between gap-2 text-sm">
-              <span className={`flex items-center gap-1.5 font-medium ${m.completed ? "text-lime-300" : ""}`}>
+              <span className={`flex items-center gap-1.5 font-medium ${m.completed ? "text-success" : ""}`}>
                 {m.completed && <CheckCircle2 className="size-4" />}
                 {m.title}
               </span>
-              <span className="text-xs text-zinc-400">
+              <span className="text-xs text-muted">
                 {m.progress}/{m.target} · +{m.xp} XP
               </span>
             </div>
             <ProgressBar
               ratio={m.target ? m.progress / m.target : 0}
-              color={m.completed ? "bg-lime-400" : "bg-sky-400"}
+              color={m.completed ? "bg-success" : "bg-brand"}
               className="mt-1.5 h-1.5"
             />
           </li>

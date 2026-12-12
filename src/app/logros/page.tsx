@@ -6,7 +6,7 @@ import { getAchievementLog } from "@/server/gamification/service";
 import { requireUser } from "@/server/users/currentUser";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Logros · Jamgym" };
+export const metadata = { title: "Logros" };
 
 function hrefFor(category: AchievementCategory | null, limit?: number): string {
   const params = new URLSearchParams();
@@ -37,7 +37,7 @@ export default async function AchievementsPage({
         <div className="flex-1">
           <h1 className="text-2xl font-bold">Logros</h1>
           {log.total > 0 && (
-            <p className="text-sm text-zinc-400">
+            <p className="text-sm text-muted">
               {log.total} {log.total === 1 ? "logro" : "logros"} ·{" "}
               <span className="text-amber-200">+{log.totalXp} XP</span>
             </p>
@@ -48,7 +48,7 @@ export default async function AchievementsPage({
       {log.total === 0 ? (
         <section className="card flex flex-col items-center gap-3 py-8 text-center">
           <Award className="size-10 text-amber-300/60" aria-hidden="true" />
-          <p className="text-sm text-zinc-400">
+          <p className="text-sm text-muted">
             Todavía no hay logros. Registra un entrenamiento para desbloquear el primero.
           </p>
           <Link href="/entrenar" className="btn-primary">
@@ -72,12 +72,12 @@ export default async function AchievementsPage({
             </nav>
           )}
 
-          {log.months.length === 0 && <p className="card text-sm text-zinc-400">No hay logros en esta categoría.</p>}
+          {log.months.length === 0 && <p className="card text-sm text-muted">No hay logros en esta categoría.</p>}
 
           {log.months.map((month) => (
             <section key={month.key}>
               <h2 className="section-title">{month.label}</h2>
-              <ul className="card flex flex-col divide-y divide-zinc-800 p-0">
+              <ul className="card flex flex-col divide-y divide-line p-0">
                 {month.items.map((a) => (
                   <li key={a.id} className="flex items-start gap-3 px-4 py-3">
                     <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl border border-amber-400/30 bg-amber-400/10">
@@ -88,8 +88,8 @@ export default async function AchievementsPage({
                         <p className="font-medium">{a.title}</p>
                         <span className="shrink-0 text-xs font-semibold text-amber-200">+{a.xp} XP</span>
                       </div>
-                      {a.description && <p className="text-sm text-zinc-400">{a.description}</p>}
-                      <p className="mt-1 flex items-center gap-2 text-xs text-zinc-500">
+                      {a.description && <p className="text-sm text-muted">{a.description}</p>}
+                      <p className="mt-1 flex items-center gap-2 text-xs text-faint">
                         <time dateTime={a.unlockedAt.toISOString()}>{a.dateLabel}</time>
                         {a.fromWatch && (
                           <span className="chip px-2 py-0.5">
@@ -120,9 +120,9 @@ function FilterChip({ href, active, label, count }: { href: string; active: bool
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
-      className={`chip shrink-0 whitespace-nowrap ${active ? "bg-lime-400 text-zinc-950" : "hover:bg-zinc-700"}`}
+      className={`chip shrink-0 whitespace-nowrap ${active ? "bg-brand text-on-brand" : "hover:bg-line-strong"}`}
     >
-      {label} <span className={active ? "text-zinc-800" : "text-zinc-500"}>{count}</span>
+      {label} <span className={active ? "text-on-brand" : "text-faint"}>{count}</span>
     </Link>
   );
 }

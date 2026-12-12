@@ -77,23 +77,23 @@ export function GoogleHealthCard(props: GoogleHealthCardProps) {
   return (
     <section id="google-health">
       <h2 className="section-title">
-        <Watch className="size-4 text-sky-300" /> Google Health
+        <Watch className="size-4 text-info" /> Google Health
       </h2>
       <div className="card flex flex-col gap-3">
         {flash && (
-          <p className={`rounded-xl px-3 py-2 text-sm ${flash.error ? "bg-red-500/10 text-red-200" : "bg-lime-400/10 text-lime-200"}`}>
+          <p className={`rounded-xl px-3 py-2 text-sm ${flash.error ? "bg-danger/10 text-danger" : "bg-success/10 text-success"}`}>
             {flash.text}
           </p>
         )}
 
         {!props.available ? (
-          <p className="text-sm text-zinc-400">
+          <p className="text-sm text-muted">
             La sincronización con el reloj no está disponible: el servidor no tiene configurado el acceso a Google
             (AUTH_GOOGLE_ID). Pídeselo a quien administra la app.
           </p>
         ) : props.state === "disconnected" ? (
           <>
-            <p className="text-sm text-zinc-400">
+            <p className="text-sm text-muted">
               Importa del reloj tus entrenos de cardio, pasos, sueño, pulso en reposo y peso. Funciona con Samsung Health
               a través de Health Connect y la app Google Health.
             </p>
@@ -103,7 +103,7 @@ export function GoogleHealthCard(props: GoogleHealthCardProps) {
           </>
         ) : props.state === "reconnect" ? (
           <>
-            <p className="flex items-start gap-2 text-sm text-amber-200">
+            <p className="flex items-start gap-2 text-sm text-warning">
               <AlertTriangle className="mt-0.5 size-4 shrink-0" />
               {props.lastError ?? "La conexión con Google Health caducó."} Tus datos importados siguen aquí.
             </p>
@@ -118,22 +118,22 @@ export function GoogleHealthCard(props: GoogleHealthCardProps) {
           </>
         ) : (
           <>
-            <p className="flex items-center gap-2 text-sm text-zinc-300">
-              <CheckCircle2 className="size-4 text-lime-300" />
+            <p className="flex items-center gap-2 text-sm text-ink-2">
+              <CheckCircle2 className="size-4 text-success" />
               {props.lastSyncAt ? `Última sincronización: ${formatWhen(props.lastSyncAt)}` : "Conectado: aún sin sincronizar."}
             </p>
             {props.missingScopes > 0 && (
-              <p className="text-xs text-amber-200">
+              <p className="text-xs text-warning">
                 No diste permiso para todos los datos. Reconecta y marca todas las casillas para importarlo todo.
               </p>
             )}
             {Object.keys(props.summary).length > 0 && (
-              <ul className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-zinc-400">
+              <ul className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-muted">
                 {(Object.keys(TYPE_LABELS) as (keyof typeof TYPE_LABELS)[]).map((type) => {
                   const s = props.summary[type];
                   if (!s) return null;
                   return (
-                    <li key={type} className={s.ok ? "" : "text-amber-200"} title={s.error}>
+                    <li key={type} className={s.ok ? "" : "text-warning"} title={s.error}>
                       {TYPE_LABELS[type]}: {s.ok ? `${s.imported} nuevos` : "error"}
                       {s.linked ? ` · ${s.linked} ya registrados` : ""}
                     </li>
@@ -141,7 +141,7 @@ export function GoogleHealthCard(props: GoogleHealthCardProps) {
                 })}
               </ul>
             )}
-            {props.lastError && <p className="text-xs text-amber-200">{props.lastError}</p>}
+            {props.lastError && <p className="text-xs text-warning">{props.lastError}</p>}
             <div className="flex gap-2">
               <button type="button" onClick={syncNow} disabled={pending} className="btn-primary flex-1">
                 <RefreshCw className={`size-4 ${pending ? "animate-spin" : ""}`} /> Sincronizar ahora

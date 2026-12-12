@@ -2,6 +2,7 @@ import { CalendarDays, CheckCircle2, ChevronRight, Flame, MessageCircle, Scale, 
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { RecoveryCard } from "@/components/body/RecoveryCard";
+import { BrandLogo } from "@/components/brand/BrandLogo";
 import { PhaseChip } from "@/components/cycle/PhaseChip";
 import { AchievementBadge } from "@/components/game/AchievementBadge";
 import { MissionList } from "@/components/game/MissionList";
@@ -54,7 +55,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     <main className="flex flex-col gap-5">
       <header className="flex items-end justify-between gap-3">
         <div>
-          <p className="text-sm text-zinc-500">
+          <BrandLogo variant="compact" width={64} className="mb-3" />
+          <p className="font-mono text-xs text-faint uppercase">
             {DAY_NAMES_ES[isoDayOfWeek(date)]} · {date}
           </p>
           <h1 className="text-2xl font-bold">Hoy</h1>
@@ -62,7 +64,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <div className="mb-1 flex items-center gap-2">
           {routine && (
             <p
-              className={`chip ${streak > 0 ? "bg-amber-400/15 text-amber-200" : "text-zinc-400"}`}
+              className={`chip ${streak > 0 ? "bg-amber-400/15 text-amber-200" : "text-muted"}`}
               title="Días de entrenamiento seguidos según tu rutina"
             >
               <Flame className="size-3.5" /> Racha: {streak}
@@ -79,16 +81,16 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       {recovery && <RecoveryCard hint={recovery} link />}
 
       {rutina === "nueva" && routine && (
-        <section className="card flex flex-col gap-2 border-lime-400/40">
+        <section className="card flex flex-col gap-2 border-brand-strong/40">
           <h2 className="section-title mb-0">
-            <Sparkles className="size-4 text-lime-300" /> ¡Tu rutina está lista!
+            <Sparkles className="size-4 text-accent" /> ¡Tu rutina está lista!
           </h2>
-          <p className="text-sm text-zinc-300">{routine.name}</p>
+          <p className="text-sm text-ink-2">{routine.name}</p>
           <ul className="flex flex-col gap-1 text-sm">
             {routine.days.map((d) => (
               <li key={d.dayOfWeek} className="flex justify-between gap-2">
                 <span className="font-medium">{d.dayName}</span>
-                <span className="text-right text-zinc-400">
+                <span className="text-right text-muted">
                   {d.title} · {d.exercises.length} ejercicios
                 </span>
               </li>
@@ -100,10 +102,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <section>
         <div className="flex items-center justify-between">
           <h2 className="section-title">
-            <CalendarDays className="size-4 text-lime-300" /> Entrenamiento de hoy
+            <CalendarDays className="size-4 text-accent" /> Entrenamiento de hoy
           </h2>
           {routine && (
-            <Link href="/rutina" className="mb-2 flex items-center text-xs text-zinc-400 hover:text-zinc-200">
+            <Link href="/rutina" className="mb-2 flex items-center text-xs text-muted hover:text-ink">
               Ver semana <ChevronRight className="size-3.5" />
             </Link>
           )}
@@ -111,16 +113,16 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         {plan ? (
           <div className="card flex flex-col gap-1">
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-              <p className="text-sm text-zinc-400">
-                {plan.routineName} · <span className="text-zinc-200">{plan.title}</span>
+              <p className="text-sm text-muted">
+                {plan.routineName} · <span className="text-ink">{plan.title}</span>
               </p>
               <PhaseChip phase={plan.phase} />
             </div>
-            {plan.phase.phase === "deload" && <p className="text-xs text-violet-200/90">{plan.phase.explanation}</p>}
+            {plan.phase.phase === "deload" && <p className="text-xs text-phase-deload">{plan.phase.explanation}</p>}
             <div className="mt-2">
               <StartTrainingButton date={date} dayOfWeek={todayDow} />
             </div>
-            <ul className="mt-2 flex flex-col divide-y divide-zinc-800">
+            <ul className="mt-2 flex flex-col divide-y divide-line">
               {plan.items.map((item) => (
                 <li key={item.exerciseId} className="flex items-center gap-3 py-3">
                   <Link href={`/ejercicios/${item.exerciseId}`} className="shrink-0" aria-hidden="true" tabIndex={-1}>
@@ -128,13 +130,13 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                   </Link>
                   <div className="min-w-0 flex-1">
                     <p className="flex items-center gap-1.5 leading-snug font-medium">
-                      {item.doneToday && <CheckCircle2 className="size-4 text-lime-300" />}
+                      {item.doneToday && <CheckCircle2 className="size-4 text-success" />}
                       {item.exerciseName}
                     </p>
-                    <p className="text-sm text-lime-200">
+                    <p className="text-sm text-accent-soft">
                       <RecommendationSummary rec={item.recommendation} />
                     </p>
-                    <p className="text-xs text-zinc-500">{item.recommendation.recommendation.reason}</p>
+                    <p className="text-xs text-faint">{item.recommendation.recommendation.reason}</p>
                   </div>
                   <Link href={`/ejercicios/${item.exerciseId}#registrar`} className="btn-secondary px-3 py-2 text-sm">
                     Registrar
@@ -147,9 +149,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <div className="card flex flex-col gap-3">
             {phase && <PhaseChip phase={phase} className="self-start" />}
             <StartTrainingButton date={date} dayOfWeek={null} compact />
-            <p className="text-sm text-zinc-300">
+            <p className="text-sm text-ink-2">
               Hoy toca descanso: tus músculos crecen mientras te recuperas. Próximo entrenamiento:{" "}
-              <span className="font-semibold text-zinc-100">
+              <span className="font-semibold text-ink">
                 {nextDay.dayName} · {nextDay.title}
               </span>
               . Si te apetece, una caminata suave suma para tu cardio.
@@ -160,7 +162,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           </div>
         ) : (
           <div className="card flex flex-col gap-3">
-            <p className="text-sm text-zinc-300">
+            <p className="text-sm text-ink-2">
               No tienes rutina para hoy. Pídele al coach que te arme una o registra un ejercicio suelto.
             </p>
             <div className="flex gap-2">
@@ -179,13 +181,13 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
       <MissionList missions={weekly.missions} />
 
-      <Link href="/cuerpo" className="card flex items-center gap-3 py-3 hover:border-zinc-700">
-        <Scale className="size-5 text-lime-300" aria-hidden="true" />
+      <Link href="/cuerpo" className="card flex items-center gap-3 py-3 hover:border-line-strong">
+        <Scale className="size-5 text-accent" aria-hidden="true" />
         <span className="flex-1 text-sm">
           <span className="font-medium">Cuerpo</span>
-          <span className="text-zinc-400"> · peso, pasos y sueño</span>
+          <span className="text-muted"> · peso, pasos y sueño</span>
         </span>
-        <ChevronRight className="size-4 text-zinc-500" aria-hidden="true" />
+        <ChevronRight className="size-4 text-faint" aria-hidden="true" />
       </Link>
 
       <section>
@@ -193,7 +195,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <h2 className="section-title">
             <Trophy className="size-4 text-amber-300" /> Últimos logros
           </h2>
-          <Link href="/logros" className="flex items-center text-xs text-zinc-400 hover:text-zinc-200">
+          <Link href="/logros" className="flex items-center text-xs text-muted hover:text-ink">
             Ver todos <ChevronRight className="size-3" />
           </Link>
         </div>
@@ -204,7 +206,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             ))}
           </div>
         ) : (
-          <p className="card text-sm text-zinc-400">Registra tu primer entrenamiento para desbloquear logros.</p>
+          <p className="card text-sm text-muted">Registra tu primer entrenamiento para desbloquear logros.</p>
         )}
       </section>
     </main>

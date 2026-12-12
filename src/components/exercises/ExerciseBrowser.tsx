@@ -35,7 +35,7 @@ export function ExerciseBrowser({ exercises }: { exercises: ExerciseItem[] }) {
   return (
     <div className="flex flex-col gap-4">
       <label className="relative">
-        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-zinc-500" />
+        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" />
         <input
           className="input pl-9"
           placeholder="Buscar ejercicio…"
@@ -45,21 +45,21 @@ export function ExerciseBrowser({ exercises }: { exercises: ExerciseItem[] }) {
         />
       </label>
 
-      {groups.length === 0 && <p className="text-sm text-zinc-400">No hay ejercicios que coincidan.</p>}
+      {groups.length === 0 && <p className="text-sm text-muted">No hay ejercicios que coincidan.</p>}
 
       {groups.map((g) => (
         <section key={g.muscle}>
           <h2 className="section-title">{MUSCLE_GROUP_LABELS[g.muscle]}</h2>
-          <ul className="card divide-y divide-zinc-800 p-0">
+          <ul className="card divide-y divide-line p-0">
             {g.items.map((e) => (
               <li key={e.id}>
-                <Link href={`/ejercicios/${e.id}`} className="flex items-center gap-3 px-3 py-2.5 hover:bg-zinc-800/50">
+                <Link href={`/ejercicios/${e.id}`} className="flex items-center gap-3 px-3 py-2.5 hover:bg-raised/50">
                   <ExerciseThumb image={e.thumbnail} cardio={e.type === "cardio"} />
                   <div className="min-w-0 flex-1">
                     <p className="leading-snug font-medium">{e.name}</p>
-                    {e.equipment && <p className="text-xs text-zinc-500">{e.equipment}</p>}
+                    {e.equipment && <p className="text-xs text-faint">{e.equipment}</p>}
                   </div>
-                  <ChevronRight className="size-4 text-zinc-600" />
+                  <ChevronRight className="size-4 text-dim" />
                 </Link>
               </li>
             ))}

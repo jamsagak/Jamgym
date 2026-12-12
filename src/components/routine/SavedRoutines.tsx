@@ -30,14 +30,14 @@ export function SavedRoutines({ routines }: { routines: SavedRoutine[] }) {
   return (
     <section>
       <h2 className="section-title">
-        <Archive className="size-4 text-zinc-400" /> Rutinas guardadas
+        <Archive className="size-4 text-muted" /> Rutinas guardadas
       </h2>
-      <ul className="card flex flex-col divide-y divide-zinc-800 p-0">
+      <ul className="card flex flex-col divide-y divide-line p-0">
         {routines.map((r) => (
           <li key={r.id} className="flex items-center gap-3 px-4 py-3">
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">{r.name}</p>
-              <p className="text-xs text-zinc-500">
+              <p className="text-xs text-faint">
                 {r.days} {r.days === 1 ? "día" : "días"} · {formatShortDate(r.createdOn)}
                 {r.copiedFrom && <> · copiada de @{r.copiedFrom}</>}
               </p>

@@ -1,6 +1,6 @@
 "use client";
 
-import { Trophy, X } from "lucide-react";
+import { CircleAlert, Trophy, X } from "lucide-react";
 import { createContext, useCallback, useContext, useState } from "react";
 
 interface Toast {
@@ -58,18 +58,19 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             role="status"
             className={`animate-toast-in pointer-events-auto flex items-start gap-3 rounded-2xl border p-3 shadow-xl ${
               t.variant === "achievement"
-                ? "border-amber-400/60 bg-zinc-900 bg-gradient-to-r from-amber-950 to-zinc-900"
+                ? "border-amber-400/60 bg-surface bg-gradient-to-r from-amber-950 to-surface"
                 : t.variant === "error"
-                  ? "border-red-500/50 bg-zinc-900"
-                  : "border-zinc-700 bg-zinc-900"
+                  ? "border-danger/50 bg-surface"
+                  : "border-line-strong bg-surface"
             }`}
           >
             {t.variant === "achievement" && <Trophy className="mt-0.5 size-5 shrink-0 text-amber-300" />}
+            {t.variant === "error" && <CircleAlert className="mt-0.5 size-5 shrink-0 text-danger" aria-hidden="true" />}
             <div className="flex-1">
               <p className="font-semibold">{t.title}</p>
-              {t.description && <p className="text-sm text-zinc-300">{t.description}</p>}
+              {t.description && <p className="text-sm text-ink-2">{t.description}</p>}
             </div>
-            <button aria-label="Cerrar" onClick={() => dismiss(t.id)} className="text-zinc-500 hover:text-zinc-300">
+            <button aria-label="Cerrar" onClick={() => dismiss(t.id)} className="text-faint hover:text-ink-2">
               <X className="size-4" />
             </button>
           </div>

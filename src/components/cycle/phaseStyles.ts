@@ -1,12 +1,12 @@
 import type { MesocyclePhaseKey } from "@/domain/periodization";
 
-/** Accent per mesocycle phase: segment fill, chip and text colors. */
+/** Accent per mesocycle phase: segment fill, chip and text colors (phase tokens live in src/brand). */
 export const PHASE_STYLES: Record<MesocyclePhaseKey, { bar: string; chip: string; text: string }> = {
-  adaptation: { bar: "bg-zinc-500", chip: "bg-zinc-800 text-zinc-300", text: "text-zinc-300" },
-  base: { bar: "bg-sky-400", chip: "bg-sky-400/15 text-sky-200", text: "text-sky-200" },
-  load: { bar: "bg-lime-400", chip: "bg-lime-400/15 text-lime-200", text: "text-lime-200" },
-  peak: { bar: "bg-orange-400", chip: "bg-orange-400/15 text-orange-200", text: "text-orange-200" },
-  deload: { bar: "bg-violet-400", chip: "bg-violet-400/15 text-violet-200", text: "text-violet-200" },
+  adaptation: { bar: "bg-faint", chip: "bg-raised text-ink-2", text: "text-ink-2" },
+  base: { bar: "bg-phase-base", chip: "bg-phase-base/15 text-phase-base", text: "text-phase-base" },
+  load: { bar: "bg-brand", chip: "bg-brand/15 text-accent-soft", text: "text-accent-soft" },
+  peak: { bar: "bg-phase-peak", chip: "bg-phase-peak/15 text-phase-peak", text: "text-phase-peak" },
+  deload: { bar: "bg-phase-deload", chip: "bg-phase-deload/15 text-phase-deload", text: "text-phase-deload" },
 };
 
 const dateFmt = new Intl.DateTimeFormat("es", { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" });

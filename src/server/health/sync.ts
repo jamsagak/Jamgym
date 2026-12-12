@@ -1,5 +1,5 @@
 /**
- * Google Health → Jamgym sync. Reads each data type since its own cursor (first sync: the
+ * Google Health → app sync. Reads each data type since its own cursor (first sync: the
  * last 30 days), maps it with the pure rules in domain/health.ts and writes through the
  * services (watch workouts go through the same XP/achievement path as app logs).
  *

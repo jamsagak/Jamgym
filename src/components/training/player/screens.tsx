@@ -41,23 +41,23 @@ function prescription(item: TrainingItem): string {
 function Title({ eyebrow, title, subtitle }: { eyebrow?: string; title: string; subtitle?: string }) {
   return (
     <div>
-      {eyebrow && <p className="text-sm font-semibold tracking-wide text-lime-300 uppercase">{eyebrow}</p>}
+      {eyebrow && <p className="text-sm font-semibold tracking-wide text-accent uppercase">{eyebrow}</p>}
       <h1 className="mt-1 text-[1.7rem] leading-tight font-bold tracking-tight">{title}</h1>
-      {subtitle && <p className="mt-1.5 text-base text-slate-400">{subtitle}</p>}
+      {subtitle && <p className="mt-1.5 text-base text-muted">{subtitle}</p>}
     </div>
   );
 }
 
 /** This week's effort target; in deload weeks, also why the session is lighter. */
 function PhaseNote({ phase, compact = false }: { phase: PhaseTarget; compact?: boolean }) {
-  const tone = phase.deload ? "border-violet-400/40 bg-violet-400/10 text-violet-100" : "border-[#1f3157] bg-[#111c33] text-slate-200";
+  const tone = phase.deload ? "border-phase-deload/40 bg-phase-deload/10 text-ink" : "border-line bg-surface text-ink";
   return (
     <div className={`flex items-start gap-2.5 rounded-2xl border px-4 ${compact ? "py-2.5" : "py-3"} text-sm ${tone}`}>
-      <Gauge className={`mt-0.5 size-4 shrink-0 ${phase.deload ? "text-violet-300" : "text-lime-300"}`} aria-hidden />
+      <Gauge className={`mt-0.5 size-4 shrink-0 ${phase.deload ? "text-phase-deload" : "text-accent"}`} aria-hidden />
       <div className="flex flex-col gap-0.5">
-        {!compact && <p className="text-xs font-semibold tracking-wide text-slate-400 uppercase">{phase.title}</p>}
+        {!compact && <p className="text-xs font-semibold tracking-wide text-muted uppercase">{phase.title}</p>}
         <p className="font-medium">{phase.effort}</p>
-        {!compact && phase.note && <p className="text-slate-300">{phase.note}</p>}
+        {!compact && phase.note && <p className="text-ink-2">{phase.note}</p>}
       </div>
     </div>
   );
@@ -99,8 +99,8 @@ export function PreviewScreen({
         <PhaseNote phase={plan.phase} />
 
         {other && (
-          <div className="flex flex-col gap-3 rounded-2xl border border-amber-400/40 bg-amber-400/10 p-4 text-sm">
-            <p className="text-amber-100">
+          <div className="flex flex-col gap-3 rounded-2xl border border-warning/40 bg-warning/10 p-4 text-sm">
+            <p className="text-warning-soft">
               Ya tienes otro entrenamiento en curso hoy: <span className="font-semibold">{other.title}</span>. Si empiezas este, el
               progreso sin guardar de aquel se descarta (lo ya guardado se queda en tu historial).
             </p>
@@ -109,33 +109,33 @@ export function PreviewScreen({
         )}
 
         {doneToday > 0 && (
-          <p className="rounded-2xl border border-[#1f3157] bg-[#111c33] px-4 py-3 text-sm text-slate-300">
+          <p className="rounded-2xl border border-line bg-surface px-4 py-3 text-sm text-ink-2">
             Hoy ya registraste {doneToday} de estos ejercicios. Puedes repetirlos o saltarlos durante el entrenamiento.
           </p>
         )}
 
         <ol className="flex flex-col gap-2">
-          <li className="flex items-center gap-3 rounded-2xl border border-[#1f3157] bg-[#111c33] px-4 py-3">
-            <Footprints className="size-5 shrink-0 text-lime-300" />
+          <li className="flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3">
+            <Footprints className="size-5 shrink-0 text-accent" />
             <div className="flex-1">
               <p className="font-semibold">Calentamiento</p>
-              <p className="text-sm text-slate-400">~{plan.warmUp.minutes} min · específico para este día</p>
+              <p className="text-sm text-muted">~{plan.warmUp.minutes} min · específico para este día</p>
             </div>
           </li>
           {plan.items.map((item, i) => (
-            <li key={item.exerciseId} className="flex items-center gap-3 rounded-2xl border border-[#1f3157] bg-[#111c33] px-3 py-2.5">
+            <li key={item.exerciseId} className="flex items-center gap-3 rounded-2xl border border-line bg-surface px-3 py-2.5">
               <span className="relative block shrink-0">
-                <ExerciseThumb image={item.guide.images[0]} cardio={item.type === "cardio"} placeholderClassName="bg-[#1a2a4a] text-slate-400" />
-                <span className="absolute -top-1.5 -left-1.5 flex size-5 items-center justify-center rounded-full bg-[#1a2a4a] text-[11px] font-semibold text-slate-200 ring-2 ring-[#111c33]">
+                <ExerciseThumb image={item.guide.images[0]} cardio={item.type === "cardio"} placeholderClassName="bg-raised text-muted" />
+                <span className="absolute -top-1.5 -left-1.5 flex size-5 items-center justify-center rounded-full bg-raised text-[11px] font-semibold text-ink ring-2 ring-surface">
                   {i + 1}
                 </span>
               </span>
               <div className="min-w-0 flex-1">
                 <p className="flex items-center gap-1.5 font-semibold">
                   {item.name}
-                  {item.doneToday && <CheckCircle2 className="size-4 text-lime-300" aria-label="Hecho hoy" />}
+                  {item.doneToday && <CheckCircle2 className="size-4 text-success" aria-label="Hecho hoy" />}
                 </p>
-                <p className="text-sm text-lime-200">{prescription(item)}</p>
+                <p className="text-sm text-accent-soft">{prescription(item)}</p>
                 <ReplacedNote today={today} item={item} />
               </div>
               <button
@@ -143,7 +143,7 @@ export function PreviewScreen({
                 onClick={() => setMenuFor(item)}
                 disabled={today.busy}
                 aria-label={`Opciones de ${item.name}`}
-                className="-mr-1 flex size-11 shrink-0 items-center justify-center rounded-full text-slate-400 transition hover:bg-white/5 hover:text-white focus-visible:ring-2 focus-visible:ring-lime-300/70 focus-visible:outline-none disabled:opacity-40"
+                className="-mr-1 flex size-11 shrink-0 items-center justify-center rounded-full text-muted transition hover:bg-white/5 hover:text-white focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:outline-none disabled:opacity-40"
               >
                 <MoreHorizontal className="size-5" />
               </button>
@@ -164,11 +164,11 @@ export function PreviewScreen({
 
 function Stat({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
   return (
-    <div className="flex flex-col gap-1 rounded-2xl border border-[#1f3157] bg-[#111c33] p-3">
-      <span className="flex items-center gap-1 text-xs font-medium text-slate-400">
+    <div className="flex flex-col gap-1 rounded-2xl border border-line bg-surface p-3">
+      <span className="flex items-center gap-1 text-xs font-medium text-muted">
         {icon} {label}
       </span>
-      <span className="text-lg font-bold tabular-nums">{value}</span>
+      <span className="text-lg font-bold num">{value}</span>
     </div>
   );
 }
@@ -207,8 +207,8 @@ export function WarmUpScreen({
         </ul>
         {rampUp && (
           <section className="flex flex-col gap-2">
-            <h2 className="text-sm font-semibold tracking-wide text-slate-300 uppercase">Series de aproximación</h2>
-            <p className="-mt-1 text-sm text-slate-400">
+            <h2 className="text-sm font-semibold tracking-wide text-ink-2 uppercase">Series de aproximación</h2>
+            <p className="-mt-1 text-sm text-muted">
               {rampUp.exerciseName}, antes de tus series de {fmtKg(rampUp.workingWeightKg)}. Descansa lo justo entre ellas.
             </p>
             <ul className="flex flex-col gap-2">
@@ -228,7 +228,7 @@ export function WarmUpScreen({
       </div>
       <BottomBar>
         <PrimaryButton onClick={() => onDone(false)}>{allDone ? "¡A entrenar!" : "Listo, a entrenar"}</PrimaryButton>
-        <button type="button" onClick={() => onDone(true)} className="h-10 text-sm font-medium text-slate-400 hover:text-slate-200">
+        <button type="button" onClick={() => onDone(true)} className="h-10 text-sm font-medium text-muted hover:text-ink">
           Saltar calentamiento
         </button>
       </BottomBar>
@@ -251,15 +251,15 @@ function CheckRow({
 }) {
   return (
     <li>
-      <label className="group flex min-h-16 cursor-pointer items-center gap-3 rounded-2xl border border-[#1f3157] bg-[#111c33] px-4 py-3 transition-colors has-[:checked]:border-lime-400/60 has-[:checked]:bg-lime-400/10 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-lime-300/70">
+      <label className="group flex min-h-16 cursor-pointer items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3 transition-colors has-[:checked]:border-success/60 has-[:checked]:bg-success/10 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent/70">
         <input type="checkbox" checked={checked} onChange={() => onToggle(id)} className="sr-only" />
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className={`font-semibold ${checked ? "text-slate-300 line-through decoration-lime-400/60" : "text-white"}`}>{title}</span>
-          <span className="text-sm text-slate-400">{detail}</span>
+          <span className={`font-semibold ${checked ? "text-ink-2 line-through decoration-success/60" : "text-white"}`}>{title}</span>
+          <span className="text-sm text-muted">{detail}</span>
         </span>
         <span
           aria-hidden
-          className="flex size-7 shrink-0 items-center justify-center rounded-full border-2 border-[#2c4675] text-[#0a0f1a] group-has-[:checked]:border-lime-400 group-has-[:checked]:bg-lime-400"
+          className="flex size-7 shrink-0 items-center justify-center rounded-full border-2 border-dim text-canvas group-has-[:checked]:border-success group-has-[:checked]:bg-success"
         >
           <Check className="size-4 opacity-0 group-has-[:checked]:opacity-100" strokeWidth={3} />
         </span>
@@ -282,7 +282,7 @@ function ExerciseHeader({ item, position, total }: ExerciseHeaderProps) {
   return (
     <div className="flex flex-col gap-2">
       <div>
-        <p className="text-sm font-semibold tracking-wide text-lime-300 uppercase">
+        <p className="text-sm font-semibold tracking-wide text-accent uppercase">
           Ejercicio {position} de {total} · {MUSCLE_GROUP_LABELS[item.muscleGroup]}
         </p>
         <h1 className="mt-1 text-2xl leading-tight font-bold tracking-tight">{item.name}</h1>
@@ -297,7 +297,7 @@ function DoneSets({ progress }: { progress: ExerciseProgress }) {
   return (
     <ul className="flex flex-wrap gap-1.5" aria-label="Series hechas">
       {progress.sets.map((s, i) => (
-        <li key={i} className="flex items-center gap-1 rounded-full bg-lime-400/15 px-2.5 py-1 text-xs font-semibold text-lime-200">
+        <li key={i} className="flex items-center gap-1 rounded-full bg-brand/15 px-2.5 py-1 text-xs font-semibold text-accent-soft">
           <Check className="size-3.5" strokeWidth={3} /> {s.weightKg > 0 ? `${fmtKg(s.weightKg)} × ${s.reps}` : `${s.reps} reps`}
         </li>
       ))}
@@ -343,9 +343,9 @@ export function StrengthScreen({
       <>
         <div className="flex flex-col gap-5">
           <ExerciseHeader item={item} position={position} total={total} />
-          <div className="flex flex-col gap-3 rounded-2xl border border-[#1f3157] bg-[#111c33] p-4">
+          <div className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4">
             <p className="flex items-center gap-2 font-semibold">
-              {skipped ? <SkipForward className="size-5 text-slate-400" /> : <CheckCircle2 className="size-5 text-lime-300" />}
+              {skipped ? <SkipForward className="size-5 text-muted" /> : <CheckCircle2 className="size-5 text-success" />}
               {skipped ? "Ejercicio saltado" : `Hecho: ${progress.sets.length} series`}
             </p>
             <DoneSets progress={progress} />
@@ -370,20 +370,20 @@ export function StrengthScreen({
       <div className="flex flex-col gap-5 pb-16">
         <ExerciseHeader item={item} position={position} total={total} />
         <div className="flex items-end justify-between gap-2">
-          <p className="text-3xl font-black tabular-nums" aria-live="polite">
-            Serie {setNumber} <span className="text-slate-500">de {progress.targetSets}</span>
+          <p className="text-3xl font-black num" aria-live="polite">
+            Serie {setNumber} <span className="text-faint">de {progress.targetSets}</span>
           </p>
-          <p className="pb-1 text-sm text-slate-400">
+          <p className="pb-1 text-sm text-muted">
             {s.repMin}–{s.repMax} reps
           </p>
         </div>
         <DoneSets progress={progress} />
         {s.weightKg === null && !s.bodyweight ? (
-          <p className="rounded-2xl border border-sky-400/30 bg-sky-400/10 px-4 py-3 text-sm text-sky-100">
+          <p className="rounded-2xl border border-info/30 bg-info/10 px-4 py-3 text-sm text-info-soft">
             Primera vez: elige un peso que te deje unas {s.targetReps} repeticiones con 2–3 en reserva.
           </p>
         ) : (
-          <p className="-mt-2 text-sm text-slate-400">{s.reason}</p>
+          <p className="-mt-2 text-sm text-muted">{s.reason}</p>
         )}
         <PhaseNote phase={phase} compact />
         <Stepper
@@ -453,8 +453,8 @@ export function CardioScreen({
       <>
         <div className="flex flex-col gap-5">
           <ExerciseHeader item={item} position={position} total={total} />
-          <p className="flex items-center gap-2 rounded-2xl border border-[#1f3157] bg-[#111c33] p-4 font-semibold">
-            {skipped ? <SkipForward className="size-5 text-slate-400" /> : <CheckCircle2 className="size-5 text-lime-300" />}
+          <p className="flex items-center gap-2 rounded-2xl border border-line bg-surface p-4 font-semibold">
+            {skipped ? <SkipForward className="size-5 text-muted" /> : <CheckCircle2 className="size-5 text-success" />}
             {skipped || !progress.cardio
               ? "Ejercicio saltado"
               : `Hecho: ${progress.cardio.durationMin} min · ${progress.cardio.speedKmh} km/h · ${progress.cardio.inclinePct} %`}
@@ -478,9 +478,9 @@ export function CardioScreen({
     <>
       <div className="flex flex-col gap-5 pb-16">
         <ExerciseHeader item={item} position={position} total={total} />
-        <div className="flex items-center gap-3 rounded-2xl border border-[#1f3157] bg-[#111c33] p-3">
-          <Timer className="size-5 shrink-0 text-lime-300" />
-          <span className="flex-1 text-3xl font-bold tabular-nums" aria-label="Cronómetro">
+        <div className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-3">
+          <Timer className="size-5 shrink-0 text-accent" />
+          <span className="flex-1 text-3xl font-bold num" aria-label="Cronómetro">
             {formatClock(elapsedMs / 1000)}
           </span>
           {watch.startedAt === null ? (
@@ -503,7 +503,7 @@ export function CardioScreen({
             </GhostButton>
           )}
           {watch.startedAt === null && elapsedMs > 0 && (
-            <button type="button" aria-label="Reiniciar cronómetro" onClick={() => setWatch({ startedAt: null, accumulatedMs: 0 })} className="p-2 text-slate-400">
+            <button type="button" aria-label="Reiniciar cronómetro" onClick={() => setWatch({ startedAt: null, accumulatedMs: 0 })} className="p-2 text-muted">
               <RotateCcw className="size-4" />
             </button>
           )}
@@ -512,7 +512,7 @@ export function CardioScreen({
         <Stepper label="Velocidad (km/h)" value={entry.speedKmh} step={0.5} max={40} unit="km/h" onChange={(speedKmh) => set({ speedKmh })} />
         <Stepper label="Inclinación (%)" value={entry.inclinePct} step={1} max={40} unit="%" onChange={(inclinePct) => set({ inclinePct })} />
         <EffortChips value={entry.rpe} onChange={(rpe) => set({ rpe })} />
-        <p className="text-xs text-slate-500">{c.reason}</p>
+        <p className="text-xs text-faint">{c.reason}</p>
         {phase.deload && <PhaseNote phase={phase} compact />}
       </div>
       <BottomBar>
@@ -564,25 +564,24 @@ export function RestScreen({
   return (
     <>
       <div className="flex flex-col items-center gap-6 pt-2 text-center">
-        <p className="text-sm font-semibold tracking-wide text-lime-300 uppercase">Descanso</p>
+        <p className="text-sm font-semibold tracking-wide text-accent uppercase">Descanso</p>
         <div className="relative size-64">
           <svg viewBox="0 0 240 240" className="size-full -rotate-90" aria-hidden>
-            <circle cx="120" cy="120" r="110" fill="none" stroke="#1a2a4a" strokeWidth="12" />
+            <circle cx="120" cy="120" r="110" fill="none" className="stroke-raised" strokeWidth="12" />
             <circle
               cx="120"
               cy="120"
               r="110"
               fill="none"
-              stroke="#a3e635"
               strokeWidth="12"
               strokeLinecap="round"
               strokeDasharray={RING}
               strokeDashoffset={RING * (1 - fraction)}
-              className="transition-[stroke-dashoffset] duration-200 ease-linear motion-reduce:transition-none"
+              className="stroke-brand-strong transition-[stroke-dashoffset] duration-200 ease-linear motion-reduce:transition-none"
             />
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="text-7xl font-black tabular-nums" role="timer" aria-live="off" aria-label={`Quedan ${remaining} segundos`}>
+            <span className="text-7xl font-black num" role="timer" aria-live="off" aria-label={`Quedan ${remaining} segundos`}>
               {formatClock(remaining)}
             </span>
           </div>
@@ -595,16 +594,16 @@ export function RestScreen({
             Saltar <SkipForward className="size-4" />
           </GhostButton>
         </div>
-        <div className="w-full rounded-2xl border border-[#1f3157] bg-[#111c33] p-4 text-left">
-          <p className="text-xs font-semibold tracking-wide text-slate-400 uppercase">Siguiente</p>
+        <div className="w-full rounded-2xl border border-line bg-surface p-4 text-left">
+          <p className="text-xs font-semibold tracking-wide text-muted uppercase">Siguiente</p>
           <p className="mt-1 text-lg font-semibold">{nextLabel}</p>
-          <p className="text-sm text-lime-200">{nextDetail}</p>
+          <p className="text-sm text-accent-soft">{nextDetail}</p>
         </div>
         <button
           type="button"
           onClick={onToggleSound}
           aria-pressed={sound}
-          className="flex items-center gap-2 rounded-full px-3 py-2 text-sm text-slate-400 hover:text-slate-200"
+          className="flex items-center gap-2 rounded-full px-3 py-2 text-sm text-muted hover:text-ink"
         >
           {sound ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />} Aviso sonoro {sound ? "activado" : "desactivado"}
         </button>
@@ -647,13 +646,13 @@ export function FinishScreen({
     <>
       <div className="flex flex-col gap-5 pb-24">
         <div className="onb-step flex flex-col items-center gap-3 pt-2 text-center">
-          <span className="flex size-16 items-center justify-center rounded-full bg-lime-400 text-[#0a0f1a] shadow-lg shadow-lime-400/20">
+          <span className="flex size-16 items-center justify-center rounded-full bg-brand text-on-brand shadow-lg shadow-brand/20">
             <Check className="size-9" strokeWidth={3} />
           </span>
           <h1 className="text-[1.7rem] leading-tight font-bold tracking-tight">
             {nothing ? "Entrenamiento terminado" : "¡Entrenamiento completado!"}
           </h1>
-          <p className="text-slate-400">{session.title}</p>
+          <p className="text-muted">{session.title}</p>
         </div>
 
         <div className="grid grid-cols-2 gap-2">
@@ -673,7 +672,7 @@ export function FinishScreen({
         )}
 
         {error && (
-          <div className="flex flex-col gap-2 rounded-2xl border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-100">
+          <div className="flex flex-col gap-2 rounded-2xl border border-danger/40 bg-danger/10 p-4 text-sm text-danger">
             <p>No se pudo guardar todo: {error}</p>
             <GhostButton onClick={onRetry}>Reintentar</GhostButton>
           </div>
@@ -681,13 +680,13 @@ export function FinishScreen({
 
         {(records.length > 0 || others.length > 0) && (
           <section className="flex flex-col gap-2">
-            <h2 className="text-sm font-semibold tracking-wide text-slate-300 uppercase">Desbloqueado hoy</h2>
+            <h2 className="text-sm font-semibold tracking-wide text-ink-2 uppercase">Desbloqueado hoy</h2>
             <ul className="flex flex-col gap-2">
               {[...records, ...others].map((a) => (
-                <li key={a.code} className="flex items-center gap-3 rounded-2xl border border-[#1f3157] bg-[#111c33] px-4 py-3">
-                  {a.record ? <Trophy className="size-5 shrink-0 text-amber-300" /> : <Medal className="size-5 shrink-0 text-lime-300" />}
+                <li key={a.code} className="flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3">
+                  {a.record ? <Trophy className="size-5 shrink-0 text-amber-300" /> : <Medal className="size-5 shrink-0 text-accent" />}
                   <span className="flex-1 text-sm font-medium">{a.title}</span>
-                  <span className="text-xs font-semibold text-lime-300">+{a.xp} XP</span>
+                  <span className="text-xs font-semibold text-accent">+{a.xp} XP</span>
                 </li>
               ))}
             </ul>
@@ -695,25 +694,25 @@ export function FinishScreen({
         )}
 
         {summary?.nextSession && (
-          <div className="rounded-2xl border border-[#1f3157] bg-[#111c33] px-4 py-3">
-            <p className="text-xs font-semibold tracking-wide text-slate-400 uppercase">Próxima sesión</p>
+          <div className="rounded-2xl border border-line bg-surface px-4 py-3">
+            <p className="text-xs font-semibold tracking-wide text-muted uppercase">Próxima sesión</p>
             <p className="mt-1 font-semibold">
               {summary.nextSession.dayName} · {summary.nextSession.title}
             </p>
-            <p className="text-sm text-slate-400">{summary.nextSession.exercises} ejercicios</p>
+            <p className="text-sm text-muted">{summary.nextSession.exercises} ejercicios</p>
           </div>
         )}
 
         {!nothing && (
           <label className="flex flex-col gap-1.5">
-            <span className="text-xs font-semibold tracking-wide text-slate-400 uppercase">¿Cómo te sentiste? (opcional)</span>
+            <span className="text-xs font-semibold tracking-wide text-muted uppercase">¿Cómo te sentiste? (opcional)</span>
             <textarea
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               maxLength={1000}
               rows={3}
               placeholder="Con energía, la última serie costó, me molestó el hombro…"
-              className="rounded-2xl border border-[#1f3157] bg-[#111c33] px-4 py-3 text-base text-white outline-none placeholder:text-slate-500 focus:border-lime-400"
+              className="rounded-2xl border border-line bg-surface px-4 py-3 text-base text-white outline-none placeholder:text-faint focus:border-brand-strong"
             />
           </label>
         )}

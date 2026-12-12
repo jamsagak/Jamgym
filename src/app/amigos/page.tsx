@@ -7,9 +7,10 @@ import { UserSearch } from "@/components/social/UserSearch";
 import { listBlockedUsers, listFriendRequests, listFriends, type PersonCard } from "@/server/social/friends";
 import { getFriendInviteToken } from "@/server/social/usernames";
 import { requireUser } from "@/server/users/currentUser";
+import { brand } from "@/brand";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Amigos · Jamgym" };
+export const metadata = { title: "Amigos" };
 
 const TABS = [
   { id: "amigos", label: "Amigos" },
@@ -35,23 +36,23 @@ export default async function FriendsPage({ searchParams }: { searchParams: Prom
         </Link>
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-bold">Amigos</h1>
-          <p className="truncate text-sm text-zinc-400">Tu usuario: @{user.username}</p>
+          <p className="truncate text-sm text-muted">Tu usuario: @{user.username}</p>
         </div>
       </header>
 
-      <nav aria-label="Secciones de amigos" className="grid grid-cols-4 gap-1 rounded-2xl border border-zinc-800 bg-zinc-900/70 p-1">
+      <nav aria-label="Secciones de amigos" className="grid grid-cols-4 gap-1 rounded-2xl border border-line bg-surface/70 p-1">
         {TABS.map((t) => (
           <Link
             key={t.id}
             href={t.id === "amigos" ? "/amigos" : `/amigos?tab=${t.id}`}
             aria-current={tab === t.id ? "page" : undefined}
             className={`relative rounded-xl px-1 py-2 text-center text-xs font-semibold transition ${
-              tab === t.id ? "bg-lime-400 text-zinc-950" : "text-zinc-400 hover:text-zinc-200"
+              tab === t.id ? "bg-brand text-on-brand" : "text-muted hover:text-ink"
             }`}
           >
             {t.label}
             {t.id === "solicitudes" && requests.received.length > 0 && (
-              <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-400 px-1 text-[10px] text-zinc-950">
+              <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-on-brand">
                 {requests.received.length}
               </span>
             )}
@@ -86,8 +87,8 @@ async function FriendsTab({ friends, userId }: { friends: PersonCard[]; userId: 
     <>
       {friends.length === 0 ? (
         <section className="card flex flex-col items-center gap-3 py-8 text-center">
-          <Users className="size-10 text-lime-300/60" aria-hidden="true" />
-          <p className="text-sm text-zinc-400">Todavía no tienes amigos en Jamgym. Búscalos por su usuario o comparte tu enlace.</p>
+          <Users className="size-10 text-accent/60" aria-hidden="true" />
+          <p className="text-sm text-muted">Todavía no tienes amigos en {brand.shortName}. Búscalos por su usuario o comparte tu enlace.</p>
           <div className="flex w-full gap-2">
             <Link href="/amigos?tab=buscar" className="btn-primary flex-1">
               <Search className="size-4" /> Buscar
@@ -100,9 +101,9 @@ async function FriendsTab({ friends, userId }: { friends: PersonCard[]; userId: 
       ) : (
         <section>
           <h2 className="section-title">
-            <Users className="size-4 text-lime-300" /> {friends.length} {friends.length === 1 ? "amigo" : "amigos"}
+            <Users className="size-4 text-accent" /> {friends.length} {friends.length === 1 ? "amigo" : "amigos"}
           </h2>
-          <ul className="card flex flex-col divide-y divide-zinc-800 p-0">
+          <ul className="card flex flex-col divide-y divide-line p-0">
             {friends.map((f) => (
               <PersonRow key={f.username} person={f} />
             ))}
@@ -111,8 +112,8 @@ async function FriendsTab({ friends, userId }: { friends: PersonCard[]; userId: 
       )}
       {blocked.length > 0 && (
         <section>
-          <h2 className="section-title text-zinc-500">Bloqueados</h2>
-          <ul className="card flex flex-col divide-y divide-zinc-800 p-0">
+          <h2 className="section-title text-faint">Bloqueados</h2>
+          <ul className="card flex flex-col divide-y divide-line p-0">
             {blocked.map((b) => (
               <PersonRow key={b.username} person={b}>
                 <FriendActions username={b.username} displayName={b.name || `@${b.username}`} relation="blocking" requestId={null} compact />
@@ -130,12 +131,12 @@ function RequestsTab({ requests }: { requests: Awaited<ReturnType<typeof listFri
     <>
       <section>
         <h2 className="section-title">
-          <UserPlus className="size-4 text-lime-300" /> Recibidas
+          <UserPlus className="size-4 text-accent" /> Recibidas
         </h2>
         {requests.received.length === 0 ? (
-          <p className="card text-sm text-zinc-400">No tienes solicitudes pendientes.</p>
+          <p className="card text-sm text-muted">No tienes solicitudes pendientes.</p>
         ) : (
-          <ul className="card flex flex-col divide-y divide-zinc-800 p-0">
+          <ul className="card flex flex-col divide-y divide-line p-0">
             {requests.received.map((r) => (
               <PersonRow key={r.requestId} person={r}>
                 <FriendActions
@@ -153,9 +154,9 @@ function RequestsTab({ requests }: { requests: Awaited<ReturnType<typeof listFri
       <section>
         <h2 className="section-title">Enviadas</h2>
         {requests.sent.length === 0 ? (
-          <p className="card text-sm text-zinc-400">No has enviado solicitudes pendientes.</p>
+          <p className="card text-sm text-muted">No has enviado solicitudes pendientes.</p>
         ) : (
-          <ul className="card flex flex-col divide-y divide-zinc-800 p-0">
+          <ul className="card flex flex-col divide-y divide-line p-0">
             {requests.sent.map((r) => (
               <PersonRow key={r.requestId} person={r}>
                 <FriendActions

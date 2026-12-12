@@ -146,7 +146,7 @@ export function LogForm({ exercise, today, strengthDefaults, cardioDefaults }: L
 function Row({ index, row, onChange }: { index: number; row: SetRow; onChange: (patch: Partial<SetRow>) => void }) {
   return (
     <>
-      <span className="self-center text-sm text-zinc-500">{index + 1}</span>
+      <span className="self-center text-sm text-faint">{index + 1}</span>
       <input
         inputMode="decimal"
         className="input text-center"

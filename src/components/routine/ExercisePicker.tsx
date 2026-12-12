@@ -53,10 +53,10 @@ export function ExercisePicker({
 
   return (
     <BottomSheet title={title} subtitle={target ? `En lugar de ${target.name}` : undefined} onClose={onClose} tall>
-      <label className="sticky top-0 z-10 -mx-5 block bg-zinc-900 px-5 pb-3">
+      <label className="sticky top-0 z-10 -mx-5 block bg-surface px-5 pb-3">
         <span className="sr-only">Buscar ejercicio</span>
         <span className="relative block">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-zinc-500" />
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" />
           <input
             type="search"
             value={query}
@@ -70,7 +70,7 @@ export function ExercisePicker({
 
       {heading && <p className="label mb-1">{heading}</p>}
       {list.length === 0 ? (
-        <p className="py-6 text-center text-sm text-zinc-400">
+        <p className="py-6 text-center text-sm text-muted">
           {searching ? "No hay ejercicios con ese nombre." : "No hay alternativas parecidas con tu material. Prueba a buscar."}
         </p>
       ) : (
@@ -85,15 +85,15 @@ export function ExercisePicker({
                 <button
                   type="button"
                   onClick={() => onPick(e)}
-                  className="flex w-full items-center gap-3 rounded-xl px-1 py-2 text-left transition hover:bg-zinc-800 focus-visible:ring-2 focus-visible:ring-lime-300/70 focus-visible:outline-none"
+                  className="flex w-full items-center gap-3 rounded-xl px-1 py-2 text-left transition hover:bg-raised focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:outline-none"
                 >
                   <ExerciseThumb image={e.thumbnail} cardio={e.type === "cardio"} />
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="text-sm leading-snug font-medium">{e.name}</span>
-                    <span className="text-xs text-zinc-400">
+                    <span className="text-xs text-muted">
                       {e.equipment || "Sin material"} · {MUSCLE_GROUP_LABELS[e.muscleGroup]}
                     </span>
-                    {!compatible && <span className="text-xs text-amber-300">Necesita material que no marcaste</span>}
+                    {!compatible && <span className="text-xs text-warning">Necesita material que no marcaste</span>}
                   </span>
                 </button>
               </li>

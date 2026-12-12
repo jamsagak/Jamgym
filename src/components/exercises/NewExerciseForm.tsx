@@ -55,7 +55,7 @@ export function NewExerciseForm() {
     <form action={submit} className="card flex flex-col gap-3">
       <div className="flex items-center justify-between">
         <h2 className="section-title mb-0">Nuevo ejercicio</h2>
-        <button type="button" aria-label="Cerrar" onClick={() => setOpen(false)} className="text-zinc-500">
+        <button type="button" aria-label="Cerrar" onClick={() => setOpen(false)} className="text-faint">
           <X className="size-5" />
         </button>
       </div>

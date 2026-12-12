@@ -24,7 +24,7 @@ export function OptionCard({
 }) {
   return (
     <label
-      className={`group flex min-h-16 cursor-pointer items-center gap-3 rounded-2xl border border-[#1f3157] bg-[#111c33] px-4 py-3.5 transition-colors has-[:checked]:border-lime-400 has-[:checked]:bg-lime-400/10 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-lime-300/70 hover:border-[#2c4675] ${
+      className={`group flex min-h-16 cursor-pointer items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3.5 transition-colors has-[:checked]:border-brand-strong has-[:checked]:bg-brand/10 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent/70 hover:border-line-strong ${
         disabled ? "cursor-not-allowed opacity-50" : ""
       }`}
     >
@@ -32,11 +32,11 @@ export function OptionCard({
       {icon && <span className="shrink-0">{icon}</span>}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-base font-semibold text-white">{title}</span>
-        {description && <span className="text-sm leading-snug text-slate-400">{description}</span>}
+        {description && <span className="text-sm leading-snug text-muted">{description}</span>}
       </span>
       <span
         aria-hidden
-        className={`flex size-6 shrink-0 items-center justify-center border-2 border-[#2c4675] text-[#0a0f1a] transition-colors group-has-[:checked]:border-lime-400 group-has-[:checked]:bg-lime-400 ${
+        className={`flex size-6 shrink-0 items-center justify-center border-2 border-dim text-on-brand transition-colors group-has-[:checked]:border-brand-strong group-has-[:checked]:bg-brand ${
           type === "radio" ? "rounded-full" : "rounded-md"
         }`}
       >
@@ -67,7 +67,7 @@ export function Chip({
 }) {
   return (
     <label
-      className={`flex cursor-pointer items-center justify-center rounded-full border border-[#1f3157] bg-[#111c33] font-semibold text-slate-300 transition-colors has-[:checked]:border-lime-400 has-[:checked]:bg-lime-400 has-[:checked]:text-[#0a0f1a] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-lime-300/70 hover:border-[#2c4675] ${className}`}
+      className={`flex cursor-pointer items-center justify-center rounded-full border border-line bg-surface font-semibold text-ink-2 transition-colors has-[:checked]:border-brand-strong has-[:checked]:bg-brand has-[:checked]:text-on-brand has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent/70 hover:border-line-strong ${className}`}
     >
       <input type={type} name={name} checked={checked} onChange={onChange} className="sr-only" aria-label={label} />
       <span aria-hidden={label ? true : undefined}>{children}</span>

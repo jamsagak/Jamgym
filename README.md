@@ -1,6 +1,8 @@
-# Jamgym
+# TNT Deluxe Gym
 
-A mobile-first, gamified gym companion with an AI coach. Log workouts with forms **or** by chatting with the coach ("hice press de banca 3x10 con 15 kg, la última costó"). Both paths call the same service functions and write to the same Postgres database, so the coach always knows what you logged manually.
+The app of [TNT Deluxe Gym](https://tntdeluxe.com) ("Detona tu potencial"), live at https://app.tntdeluxe.com: a mobile-first, gamified gym companion with an AI coach (Coach TNT). The codebase is white-label (see "Branding"); internal identifiers (package, database, storage keys) keep the original `jamgym` name so no user data or state is lost.
+
+Log workouts with forms **or** by chatting with the coach ("hice press de banca 3x10 con 15 kg, la última costó"). Both paths call the same service functions and write to the same Postgres database, so the coach always knows what you logged manually.
 
 - **Progression engine** — double progression for strength (increase / add reps / deload / decrease) and one-variable-at-a-time cardio progression. The coach never invents numbers: it reads them from the engine.
 - **Game layer** — XP per muscle-group skill, player level, achievements (PRs, milestones, level-ups, weekly streaks) and weekly missions.
@@ -13,6 +15,47 @@ A mobile-first, gamified gym companion with an AI coach. Log workouts with forms
 - **Multi-user, invite-only** — sign in with Google (Auth.js v5). The owner (ADMIN_EMAILS) invites friends by email from **Perfil → Invitaciones**; each person has their own profile, workouts, routines, achievements, chat and custom exercises, while the exercise library is shared.
 
 The UI and the coach speak Spanish; code and docs are in English.
+
+## Branding (white-label)
+
+Everything that identifies the gym lives in **`src/brand/index.ts`**: name, short name, tagline,
+description, coach persona name, website, logo paths, icon colors, theme color, fonts and the color
+palette. The root layout puts the colors on `<html>` as `--brand-*` CSS variables and
+`src/app/globals.css` maps them to semantic Tailwind tokens, so components never use raw palette
+classes:
+
+| Token | Use |
+| --- | --- |
+| `brand`, `brand-strong`, `brand-deep` + `text-on-brand` | Fills: primary buttons, active tabs, progress bars, badges |
+| `accent`, `accent-soft` | Brand-colored text and icons on dark surfaces |
+| `canvas`, `surface`, `raised`, `line`, `line-strong` | Page, cards, controls, borders |
+| `ink`, `ink-2`, `muted`, `faint`, `dim` | Text from primary to decorative (`dim`: placeholders/disabled only) |
+| `success`, `warning`, `danger`, `info` | Status: done/completed, attention, errors, neutral info |
+
+Fonts: Archivo (variable, semi-condensed and heavy for headings; regular for body text) and Space
+Mono for numbers (`font-mono` or the `.num` utility). Both are self-hosted by `next/font` (`src/app/fonts.ts`).
+
+Contrast and color decisions (checked by `src/brand/brand.test.ts`):
+
+- The brand red `#cc0107` is a **fill**: white text on it is 5.9:1, but as text on the dark
+  surfaces it is only ~3.1:1, so red text and icons use `accent` `#ff5a4f` (≥5.5:1) and chip text
+  `accent-soft`.
+- `success` is a calm green so "done/completed" never reads as an error or as a brand highlight.
+- `danger` is a pink-magenta `#ff5c93`, a different hue from the brand red, and error messages
+  also show an icon (`FormError`, error toasts), so errors never look like branded UI.
+- `warning` is amber (e.g. missed days, "go lighter" recovery hints).
+
+To rebrand for another gym:
+
+1. Edit `src/brand/index.ts` (texts, colors, fonts) and put the logos in `public/brand/<gym>/`
+   (wordmark for dark backgrounds, optional secondary marks, a single-color mark for the icon).
+2. If the fonts change, update `src/app/fonts.ts`.
+3. Run `node scripts/generate-icons.mjs` (Node 22.18+): it regenerates `src/app/icon.svg` and
+   `public/icons/*` (192/512 "any", maskable 512 with the mark inside the safe zone, apple-touch 180).
+4. Update the offline page texts/colors in `public/sw.js` (static file) and its version line.
+5. `npm test` checks the color contrast and that no old product name is left in the UI.
+
+The manifest keeps `id: "/"`, so installed apps update their name and icons in place.
 
 ## Architecture
 
@@ -263,8 +306,13 @@ TEST_DATABASE_URL=postgres://jamgym:jamgym@localhost:5433/jamgym_test npm test
    - `COACH_MODEL_MODE`, `COACH_FAST_MODEL`, `COACH_SMART_MODEL` — optional (see "Coach models and cost")
    - `TOKEN_ENCRYPTION_KEY` — optional, encrypts stored OAuth tokens (defaults to `AUTH_SECRET`)
    - `APP_TIMEZONE` — optional, e.g. `Europe/Madrid`
-   - `APP_URL` — optional public URL used for the Google Health redirect URI (falls back to `AUTH_URL`)
+   - `APP_URL` — optional canonical public URL (falls back to `AUTH_URL`): used for the Google Health redirect URI and the canonical-domain redirect
 4. **Domain**: add your domain and point it to container **port 3000** (HTTPS is handled by Easypanel).
+   Requests for any other public host (e.g. the old `*.easypanel.host` URL) get a 308 redirect to the
+   same path and query on `APP_URL`/`AUTH_URL` (`src/lib/canonicalHost.ts`); localhost, IPs and dotless
+   internal hostnames are never redirected. Keep the old domain attached to the service so it can redirect.
+   Sessions are per host, so users sign in once more on the new domain, and a PWA installed from the old
+   domain should be reinstalled from the new one.
 5. Deploy. On every start the container runs the migrations and the idempotent seed (which also
    ensures the owner user exists), then `node server.js`. Upgrading from the single-user version:
    deploy, then sign in with the Google account in `ADMIN_EMAILS` — it takes over the owner user and

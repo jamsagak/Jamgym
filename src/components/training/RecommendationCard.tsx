@@ -15,19 +15,33 @@ const KIND_LABELS: Record<string, string> = {
   maintain: "Mantén",
 };
 
-export function RecommendationSummary({ rec }: { rec: Recommendation }) {
+/**
+ * "3 × 12 · 40 kg" / "20 min · 6 km/h · 2 %". With `mono`, only the numbers use the
+ * Space Mono `.num` face; the words keep the surrounding font.
+ */
+export function RecommendationSummary({ rec, mono = false }: { rec: Recommendation; mono?: boolean }) {
+  const num = mono ? "num" : undefined;
   if (rec.type === "cardio") {
     const r = rec.recommendation;
     return (
       <span>
-        {r.durationMin} min · {r.speedKmh} km/h · {r.inclinePct} %
+        <span className={num}>{r.durationMin}</span> min · <span className={num}>{r.speedKmh}</span> km/h · <span className={num}>{r.inclinePct}</span> %
       </span>
     );
   }
   const r = rec.recommendation;
   return (
     <span>
-      {r.sets} × {r.targetReps} {r.weightKg === null ? "· peso a elegir" : `· ${r.weightKg} kg`}
+      <span className={num}>
+        {r.sets} × {r.targetReps}
+      </span>{" "}
+      {r.weightKg === null ? (
+        "· peso a elegir"
+      ) : (
+        <>
+          · <span className={num}>{r.weightKg}</span> kg
+        </>
+      )}
     </span>
   );
 }
@@ -35,17 +49,17 @@ export function RecommendationSummary({ rec }: { rec: Recommendation }) {
 export function RecommendationCard({ rec }: { rec: Recommendation }) {
   const kind = rec.recommendation.reasonCode;
   return (
-    <section className="card border-lime-400/30">
+    <section className="card border-brand-strong/30">
       <div className="flex items-center justify-between">
         <h2 className="section-title mb-0">
-          <Sparkles className="size-4 text-lime-300" /> Próxima sesión
+          <Sparkles className="size-4 text-accent" /> Próxima sesión
         </h2>
-        <span className="chip bg-lime-400/15 text-lime-200">{KIND_LABELS[kind] ?? kind}</span>
+        <span className="chip bg-brand/15 text-accent-soft">{KIND_LABELS[kind] ?? kind}</span>
       </div>
-      <p className="mt-2 text-2xl font-black">
-        <RecommendationSummary rec={rec} />
+      <p className="mt-2 text-2xl font-extrabold">
+        <RecommendationSummary rec={rec} mono />
       </p>
-      <p className="mt-1 text-sm text-zinc-400">{rec.recommendation.reason}</p>
+      <p className="mt-1 text-sm text-muted">{rec.recommendation.reason}</p>
     </section>
   );
 }

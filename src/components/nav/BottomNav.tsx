@@ -24,7 +24,7 @@ export function BottomNav() {
     return null;
   }
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-800 bg-zinc-950/95 backdrop-blur">
+    <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-canvas/95 backdrop-blur">
       <ul className="mx-auto flex max-w-xl justify-around pb-[env(safe-area-inset-bottom)]">
         {TABS.map(({ href, label, icon: Icon }) => {
           const active =
@@ -38,7 +38,7 @@ export function BottomNav() {
               <Link
                 href={href}
                 className={`flex flex-col items-center gap-1 px-2 py-3 text-xs font-medium transition ${
-                  active ? "text-lime-300" : "text-zinc-500 hover:text-zinc-300"
+                  active ? "text-accent" : "text-faint hover:text-ink-2"
                 }`}
               >
                 <Icon className="size-6" strokeWidth={active ? 2.5 : 2} />

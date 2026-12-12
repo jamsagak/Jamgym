@@ -29,17 +29,17 @@ export function CreatingPlan({
               key={label}
               className={`flex items-center gap-3 rounded-2xl border px-4 py-3.5 transition-colors ${
                 state === "done"
-                  ? "border-lime-400/40 bg-lime-400/10"
+                  ? "border-success/40 bg-success/10"
                   : state === "active"
-                    ? "border-[#2c4675] bg-[#111c33]"
+                    ? "border-line-strong bg-surface"
                     : state === "failed"
-                      ? "border-rose-400/40 bg-rose-400/10"
-                      : "border-[#1f3157] bg-[#111c33]/50"
+                      ? "border-danger/40 bg-danger/10"
+                      : "border-line bg-surface/50"
               }`}
             >
               <span
                 className={`flex size-7 shrink-0 items-center justify-center rounded-full ${
-                  state === "done" ? "bg-lime-400 text-[#0a0f1a]" : state === "failed" ? "bg-rose-400 text-[#0a0f1a]" : "bg-[#1f3157] text-slate-300"
+                  state === "done" ? "bg-success text-canvas" : state === "failed" ? "bg-danger text-canvas" : "bg-raised text-ink-2"
                 }`}
                 aria-hidden
               >
@@ -47,7 +47,7 @@ export function CreatingPlan({
                 {state === "active" && <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />}
                 {state === "failed" && <AlertTriangle className="size-4" />}
               </span>
-              <span className={`font-medium ${state === "pending" ? "text-slate-500" : "text-white"}`}>{label}</span>
+              <span className={`font-medium ${state === "pending" ? "text-faint" : "text-white"}`}>{label}</span>
               <span className="sr-only">
                 {state === "done" ? "(hecho)" : state === "active" ? "(en curso)" : state === "failed" ? "(error)" : "(pendiente)"}
               </span>
@@ -57,23 +57,23 @@ export function CreatingPlan({
       </ol>
 
       {error && (
-        <div role="alert" className="flex flex-col gap-3 rounded-2xl border border-rose-400/40 bg-rose-400/10 p-4">
-          <p className="text-sm text-rose-100">
-            <strong className="block text-rose-50">No se pudo crear tu plan.</strong>
+        <div role="alert" className="flex flex-col gap-3 rounded-2xl border border-danger/40 bg-danger/10 p-4">
+          <p className="text-sm text-danger">
+            <strong className="block text-ink">No se pudo crear tu plan.</strong>
             {error}
           </p>
           <div className="flex gap-2">
             <button
               type="button"
               onClick={onRetry}
-              className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-full bg-white font-semibold text-[#0a0f1a] transition active:scale-[0.98]"
+              className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-full bg-brand font-semibold text-on-brand transition active:scale-[0.98]"
             >
               <RotateCcw className="size-4" aria-hidden /> Reintentar
             </button>
             <button
               type="button"
               onClick={onBack}
-              className="inline-flex h-11 items-center justify-center rounded-full border border-[#2c4675] px-4 font-medium text-slate-200"
+              className="inline-flex h-11 items-center justify-center rounded-full border border-line-strong px-4 font-medium text-ink"
             >
               Volver
             </button>

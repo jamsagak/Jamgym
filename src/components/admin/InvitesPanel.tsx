@@ -32,10 +32,10 @@ export function InvitesPanel({ invites, coachDailyLimit }: { invites: InviteItem
   return (
     <section>
       <h2 className="section-title">
-        <Users className="size-4 text-sky-300" /> Invitaciones
+        <Users className="size-4 text-accent" /> Invitaciones
       </h2>
       <div className="card flex flex-col gap-3">
-        <p className="text-sm text-zinc-400">
+        <p className="text-sm text-muted">
           Invita a tus amigos con su email de Google. Cada persona tiene sus propios datos. El coach permite{" "}
           {coachDailyLimit} mensajes al día por persona.
         </p>
@@ -64,18 +64,18 @@ export function InvitesPanel({ invites, coachDailyLimit }: { invites: InviteItem
         </form>
 
         {invites.length === 0 ? (
-          <p className="text-sm text-zinc-500">Todavía no has invitado a nadie.</p>
+          <p className="text-sm text-faint">Todavía no has invitado a nadie.</p>
         ) : (
-          <ul className="flex flex-col divide-y divide-zinc-800">
+          <ul className="flex flex-col divide-y divide-line">
             {invites.map((invite) => (
               <li key={invite.id} className="flex items-center gap-2 py-2.5">
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{invite.user?.name || invite.email}</p>
-                  {invite.user?.name && <p className="truncate text-xs text-zinc-500">{invite.email}</p>}
-                  <p className="flex items-center gap-1 text-xs text-zinc-400">
+                  {invite.user?.name && <p className="truncate text-xs text-faint">{invite.email}</p>}
+                  <p className="flex items-center gap-1 text-xs text-muted">
                     {invite.acceptedAt ? (
                       <>
-                        <Check className="size-3 text-lime-300" /> Se unió el {invite.acceptedAt.slice(0, 10)}
+                        <Check className="size-3 text-success" /> Se unió el {invite.acceptedAt.slice(0, 10)}
                       </>
                     ) : (
                       <>
@@ -94,7 +94,7 @@ export function InvitesPanel({ invites, coachDailyLimit }: { invites: InviteItem
                         invite.user!.coachDisabled ? "Coach activado" : "Coach desactivado",
                       )
                     }
-                    className={`chip ${invite.user.coachDisabled ? "text-zinc-500" : "bg-lime-400/15 text-lime-200"}`}
+                    className={`chip ${invite.user.coachDisabled ? "text-faint" : "bg-success/15 text-success"}`}
                     title={invite.user.coachDisabled ? "Activar el coach" : "Desactivar el coach"}
                   >
                     {invite.user.coachDisabled ? <BotOff className="size-3.5" /> : <Bot className="size-3.5" />}
@@ -109,7 +109,7 @@ export function InvitesPanel({ invites, coachDailyLimit }: { invites: InviteItem
                       act(() => removeInviteAction(invite.id), "Invitación eliminada");
                     }
                   }}
-                  className="rounded-lg p-2 text-zinc-500 hover:bg-zinc-800 hover:text-red-300"
+                  className="rounded-lg p-2 text-faint hover:bg-raised hover:text-danger"
                   aria-label={`Quitar la invitación de ${invite.email}`}
                 >
                   <Trash2 className="size-4" />

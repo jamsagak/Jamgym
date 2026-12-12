@@ -1,6 +1,6 @@
 export function ProgressBar({
   ratio,
-  color = "bg-lime-400",
+  color = "bg-brand",
   className = "h-2",
 }: {
   ratio: number;
@@ -10,7 +10,7 @@ export function ProgressBar({
   const pct = Math.round(Math.min(1, Math.max(0, ratio)) * 100);
   return (
     <div
-      className={`w-full overflow-hidden rounded-full bg-zinc-800 ${className}`}
+      className={`w-full overflow-hidden rounded-full bg-raised ${className}`}
       role="progressbar"
       aria-valuenow={pct}
       aria-valuemin={0}

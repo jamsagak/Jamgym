@@ -1,5 +1,7 @@
-import { Dumbbell } from "lucide-react";
 import Link from "next/link";
+import { brand } from "@/brand";
+import { BrandLogo } from "@/components/brand/BrandLogo";
+import { FormError } from "@/components/ui/FormError";
 import { redirect } from "next/navigation";
 import { authMode, isDevLoginEnabled, safeNextPath } from "@/lib/auth";
 import { resolveCurrentUser } from "@/server/users/currentUser";
@@ -7,10 +9,10 @@ import { googleLogin } from "./actions";
 import { DevLoginForm, PasswordLoginForm } from "./LoginForm";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Entrar · Jamgym" };
+export const metadata = { title: "Entrar" };
 
 const ERRORS: Record<string, string> = {
-  AccessDenied: "Tu cuenta no tiene invitación para usar Jamgym.",
+  AccessDenied: `Tu cuenta no tiene invitación para usar ${brand.name}.`,
   Configuration: "El inicio de sesión no está bien configurado en el servidor.",
 };
 
@@ -26,13 +28,11 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   if (current.status === "no-access") redirect("/sin-invitacion");
 
   return (
-    <main className="flex min-h-[80dvh] flex-col items-center justify-center gap-6">
-      <div className="flex flex-col items-center gap-2 text-center">
-        <div className="rounded-2xl bg-lime-400/15 p-4 text-lime-300">
-          <Dumbbell className="size-10" />
-        </div>
-        <h1 className="text-2xl font-bold">Jamgym</h1>
-        <p className="text-sm text-zinc-400">
+    <main className="flex min-h-[80dvh] flex-col items-center justify-center gap-8">
+      <div className="flex flex-col items-center gap-6 text-center">
+        <h1 className="sr-only">{brand.name}</h1>
+        <BrandLogo width={220} tagline />
+        <p className="text-sm text-muted">
           {mode === "google"
             ? "Entra con tu cuenta de Google para continuar"
             : mode === "password"
@@ -41,7 +41,11 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         </p>
       </div>
 
-      {error && <p className="card w-full max-w-sm text-sm text-red-300">{ERRORS[error] ?? "No se pudo iniciar sesión. Inténtalo de nuevo."}</p>}
+      {error && (
+        <div className="card w-full max-w-sm border-danger/40">
+          <FormError>{ERRORS[error] ?? "No se pudo iniciar sesión. Inténtalo de nuevo."}</FormError>
+        </div>
+      )}
 
       {mode === "google" && (
         <form action={googleLogin} className="w-full max-w-sm">
@@ -55,7 +59,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       {mode === "none" && devLogin && (
         <>
           <DevLoginForm />
-          <Link href="/" className="text-sm text-zinc-400 hover:text-zinc-200">
+          <Link href="/" className="text-sm text-muted hover:text-ink">
             Seguir como usuario local (propietario)
           </Link>
         </>

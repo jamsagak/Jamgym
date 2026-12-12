@@ -19,7 +19,7 @@ export function WeekdayPicker({ value, onChange }: { value: number[]; onChange: 
             aria-pressed={active}
             aria-label={DAY_NAMES_ES[day]}
             className={`size-11 rounded-full text-sm font-bold transition active:scale-95 ${
-              active ? "bg-lime-400 text-zinc-950 shadow-lg shadow-lime-400/20" : "bg-zinc-800 text-zinc-400 hover:bg-zinc-700"
+              active ? "bg-brand text-on-brand shadow-lg shadow-brand/20" : "bg-raised text-muted hover:bg-line-strong"
             }`}
           >
             {WEEKDAY_SHORT_ES[day]}

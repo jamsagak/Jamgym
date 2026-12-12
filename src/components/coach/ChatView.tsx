@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { AchievementBadge } from "@/components/game/AchievementBadge";
 import { useToast } from "@/components/ui/Toast";
 import { Markdown } from "./Markdown";
+import { brand } from "@/brand";
 
 interface ChatAchievement {
   code: string;
@@ -91,19 +92,19 @@ export function ChatView({
   return (
     <div className="flex flex-col gap-3">
       {!aiEnabled && (
-        <p className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-100">
+        <p className="rounded-xl border border-warning/30 bg-warning/10 p-3 text-sm text-warning-soft">
           El coach con IA no está configurado (falta ANTHROPIC_API_KEY). El resto de la app funciona con normalidad.
         </p>
       )}
 
       <div className="flex min-h-[50dvh] flex-col gap-3">
         {messages.length === 0 && (
-          <div className="card flex flex-col gap-2 text-sm text-zinc-300">
+          <div className="card flex flex-col gap-2 text-sm text-ink-2">
             <p className="flex items-center gap-2 font-medium">
-              <Bot className="size-5 text-lime-300" /> ¡Hola! Soy tu coach. Prueba con:
+              <Bot className="size-5 text-accent" /> ¡Hola! Soy {brand.coachName}, tu coach. Prueba con:
             </p>
             {SUGGESTIONS.map((s) => (
-              <button key={s} type="button" onClick={() => send(s)} className="chip w-fit text-left hover:bg-zinc-700">
+              <button key={s} type="button" onClick={() => send(s)} className="chip w-fit text-left hover:bg-line-strong">
                 {s}
               </button>
             ))}
@@ -115,8 +116,8 @@ export function ChatView({
             <div
               className={`max-w-[85%] min-w-0 rounded-2xl px-4 py-2.5 text-[15px] leading-relaxed break-words ${
                 m.role === "user"
-                  ? "rounded-br-sm bg-lime-400 whitespace-pre-wrap text-zinc-950"
-                  : "rounded-bl-sm bg-zinc-800 text-zinc-100"
+                  ? "rounded-br-sm bg-brand whitespace-pre-wrap text-on-brand"
+                  : "rounded-bl-sm bg-raised text-ink"
               }`}
             >
               {m.role === "assistant" ? <Markdown>{m.content}</Markdown> : m.content}
@@ -130,9 +131,9 @@ export function ChatView({
         ))}
 
         {sending && (
-          <div className="flex items-center gap-1.5 self-start rounded-2xl rounded-bl-sm bg-zinc-800 px-4 py-3" aria-label="El coach está escribiendo">
+          <div className="flex items-center gap-1.5 self-start rounded-2xl rounded-bl-sm bg-raised px-4 py-3" aria-label="El coach está escribiendo">
             {[0, 150, 300].map((delay) => (
-              <span key={delay} className="size-2 animate-bounce rounded-full bg-zinc-400" style={{ animationDelay: `${delay}ms` }} />
+              <span key={delay} className="size-2 animate-bounce rounded-full bg-muted" style={{ animationDelay: `${delay}ms` }} />
             ))}
           </div>
         )}
@@ -144,7 +145,7 @@ export function ChatView({
           e.preventDefault();
           void send(input);
         }}
-        className="sticky bottom-24 flex items-end gap-2 rounded-2xl border border-zinc-800 bg-zinc-900 p-2"
+        className="sticky bottom-24 flex items-end gap-2 rounded-2xl border border-line bg-surface p-2"
       >
         <textarea
           value={input}
@@ -157,7 +158,7 @@ export function ChatView({
           }}
           rows={1}
           placeholder="Escribe a tu coach…"
-          className="max-h-32 flex-1 resize-none bg-transparent px-2 py-2 text-base outline-none placeholder:text-zinc-600"
+          className="max-h-32 flex-1 resize-none bg-transparent px-2 py-2 text-base outline-none placeholder:text-dim"
           aria-label="Mensaje para el coach"
         />
         <button type="submit" disabled={sending || !input.trim()} className="btn-primary px-3" aria-label="Enviar">

@@ -1,9 +1,9 @@
 /**
- * Google Health API → Jamgym mapping (pure, no I/O). Shapes follow the v4 REST reference
+ * Google Health API → app mapping (pure, no I/O). Shapes follow the v4 REST reference
  * (https://developers.google.com/health/reference/rest): every int64 arrives as a JSON
  * string ("count": "40"), doubles as numbers, durations as "1800s", and civil (local)
  * times as { date: { year, month, day }, time: { hours, minutes, … } } with zero fields
- * omitted. Only the fields Jamgym reads are typed.
+ * omitted. Only the fields the app reads are typed.
  */
 import { addDays } from "./dates";
 

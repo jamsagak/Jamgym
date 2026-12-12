@@ -4,7 +4,7 @@ import { listExercises } from "@/server/exercises/service";
 import { requireUser } from "@/server/users/currentUser";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Ejercicios · Jamgym" };
+export const metadata = { title: "Ejercicios" };
 
 export default async function ExercisesPage() {
   const user = await requireUser();

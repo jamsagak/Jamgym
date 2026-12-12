@@ -1,7 +1,51 @@
 @import "tailwindcss";
 
-@theme {
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+/*
+ * Design tokens. Values come from src/brand/index.ts (brandCssVariables() sets the
+ * --brand-* variables on <html>); this block only maps them to Tailwind utilities.
+ * Use the semantic names, never raw palette colors:
+ *   brand / brand-strong / brand-deep  fills (buttons, bars, badges) with text-on-brand
+ *   accent / accent-soft               red text and icons on dark surfaces (WCAG AA)
+ *   canvas / surface / raised          page, cards, controls; line / line-strong borders
+ *   ink / ink-2 / muted / faint / dim  text, from primary to decorative
+ *   success / warning / danger / info  status colors (danger is pink-magenta, not brand red)
+ *   warning-soft / info-soft           body text inside warning / info callouts
+ *   phase-base / phase-peak / phase-deload  mesocycle phase accents
+ */
+@theme inline {
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-space-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-brand: var(--brand-brand);
+  --color-brand-strong: var(--brand-brand-strong);
+  --color-brand-deep: var(--brand-brand-deep);
+  --color-on-brand: var(--brand-on-brand);
+  --color-accent: var(--brand-accent);
+  --color-accent-soft: var(--brand-accent-soft);
+
+  --color-canvas: var(--brand-canvas);
+  --color-surface: var(--brand-surface);
+  --color-raised: var(--brand-raised);
+  --color-line: var(--brand-line);
+  --color-line-strong: var(--brand-line-strong);
+
+  --color-ink: var(--brand-ink);
+  --color-ink-2: var(--brand-ink-2);
+  --color-muted: var(--brand-muted);
+  --color-faint: var(--brand-faint);
+  --color-dim: var(--brand-dim);
+
+  --color-success: var(--brand-success);
+  --color-warning: var(--brand-warning);
+  --color-warning-soft: var(--brand-warning-soft);
+  --color-danger: var(--brand-danger);
+  --color-info: var(--brand-info);
+  --color-info-soft: var(--brand-info-soft);
+
+  --color-phase-base: var(--brand-phase-base);
+  --color-phase-peak: var(--brand-phase-peak);
+  --color-phase-deload: var(--brand-phase-deload);
 }
 
 :root {
@@ -9,30 +53,46 @@
 }
 
 body {
-  @apply bg-zinc-950 text-zinc-100 antialiased;
+  @apply bg-canvas font-sans text-ink antialiased;
+}
+
+/* Headings: Archivo, heavy and semi-condensed (the brand look). */
+h1,
+h2,
+.font-display {
+  font-family: var(--font-display);
+  font-stretch: 87.5%;
+}
+
+h1 {
+  @apply font-extrabold tracking-tight;
 }
 
 @layer components {
   .card {
-    @apply rounded-2xl border border-zinc-800 bg-zinc-900/70 p-4 shadow-lg shadow-black/20;
+    @apply rounded-2xl border border-line bg-surface p-4 shadow-lg shadow-black/30;
   }
   .label {
-    @apply text-xs font-medium tracking-wide text-zinc-400 uppercase;
+    @apply text-xs font-medium tracking-wide text-muted uppercase;
   }
   .input {
-    @apply w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-base text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-lime-400 focus:ring-2 focus:ring-lime-400/20;
+    @apply w-full rounded-xl border border-line-strong bg-canvas px-3 py-2 text-base text-ink outline-none placeholder:text-dim focus:border-brand-strong focus:ring-2 focus:ring-brand/30;
   }
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-lime-400 px-4 py-2.5 font-semibold text-zinc-950 transition hover:bg-lime-300 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2.5 font-semibold text-on-brand transition hover:bg-brand-strong active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
   }
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-2.5 font-medium text-zinc-100 transition hover:bg-zinc-700 active:scale-[0.98] disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-line-strong bg-raised px-4 py-2.5 font-medium text-ink transition hover:bg-line-strong active:scale-[0.98] disabled:opacity-50;
   }
   .chip {
-    @apply inline-flex items-center gap-1 rounded-full bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-300;
+    @apply inline-flex items-center gap-1 rounded-full bg-raised px-2.5 py-1 text-xs font-medium text-ink-2;
   }
   .section-title {
-    @apply mb-2 flex items-center gap-2 text-sm font-semibold tracking-wide text-zinc-300 uppercase;
+    @apply mb-2 flex items-center gap-2 font-display text-sm font-bold tracking-wide text-ink-2 uppercase;
+  }
+  /* Numbers (weights, reps, XP, timers, stats): Space Mono, tabular. */
+  .num {
+    @apply font-mono tabular-nums;
   }
 }
 
@@ -98,9 +158,11 @@ body {
   }
 }
 
-/* Onboarding: full-screen navy flow (Jamgym identity). */
+/* Full-screen flows (onboarding, training player): canvas with a faint brand glow. */
 .onb-shell {
-  background: linear-gradient(180deg, #0a0f1a 0%, #0e1a2e 100%);
+  background:
+    radial-gradient(120% 60% at 50% 0%, color-mix(in oklab, var(--color-brand) 14%, transparent) 0%, transparent 60%),
+    var(--color-canvas);
 }
 
 .no-scrollbar {

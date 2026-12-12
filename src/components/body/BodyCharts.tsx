@@ -13,12 +13,13 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { brand, chartColors as C } from "@/brand";
 
-const AXIS = { stroke: "#71717a", fontSize: 11, tickLine: false } as const;
+const AXIS = { stroke: C.axis, fontSize: 11, tickLine: false } as const;
 const TOOLTIP = {
-  contentStyle: { background: "#18181b", border: "1px solid #3f3f46", borderRadius: 12, fontSize: 12 },
-  labelStyle: { color: "#a1a1aa" },
-  itemStyle: { color: "#f4f4f5" },
+  contentStyle: { background: C.tooltipBg, border: `1px solid ${C.tooltipBorder}`, borderRadius: 12, fontSize: 12 },
+  labelStyle: { color: C.tooltipLabel },
+  itemStyle: { color: C.tooltipText },
 } as const;
 
 export interface WeightPoint {
@@ -51,20 +52,20 @@ export function WeightChart({
     <div className="h-56 w-full" role="img" aria-label="Evolución del peso">
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={points} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
-          <CartesianGrid stroke="#27272a" strokeDasharray="3 3" vertical={false} />
-          {band && <ReferenceArea y1={band.min} y2={band.max} fill="#a3e635" fillOpacity={0.1} stroke="none" ifOverflow="hidden" />}
+          <CartesianGrid stroke={C.grid} strokeDasharray="3 3" vertical={false} />
+          {band && <ReferenceArea y1={band.min} y2={band.max} fill={brand.colors.success} fillOpacity={0.12} stroke="none" ifOverflow="hidden" />}
           {targetKg && (
             <ReferenceLine
               y={targetKg}
-              stroke="#a1a1aa"
+              stroke={C.tooltipLabel}
               strokeDasharray="4 4"
-              label={{ value: `Objetivo ${targetKg} kg`, fill: "#a1a1aa", fontSize: 10, position: "insideTopRight" }}
+              label={{ value: `Objetivo ${targetKg} kg`, fill: C.tooltipLabel, fontSize: 10, position: "insideTopRight" }}
             />
           )}
           <XAxis dataKey="label" {...AXIS} minTickGap={16} />
           <YAxis {...AXIS} domain={[min, max]} allowDecimals={false} allowDataOverflow />
           <Tooltip {...TOOLTIP} formatter={(v) => [`${v} kg`, "Peso"]} labelFormatter={(_, p) => p?.[0]?.payload?.date ?? ""} />
-          <Line type="monotone" dataKey="weightKg" name="Peso" stroke="#a3e635" strokeWidth={2} dot={{ r: 4, strokeWidth: 2, stroke: "#18181b" }} activeDot={{ r: 5 }} />
+          <Line type="monotone" dataKey="weightKg" name="Peso" stroke={C.line} strokeWidth={2} dot={{ r: 4, strokeWidth: 2, stroke: C.tooltipBg, fill: C.dot }} activeDot={{ r: 5 }} />
         </LineChart>
       </ResponsiveContainer>
     </div>
@@ -84,24 +85,24 @@ export function DayBars({ days, unit, goal, goalLabel }: { days: DayBar[]; unit:
     <div className="h-40 w-full" role="img" aria-label={`Últimos 7 días (${unit})`}>
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={days} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
-          <CartesianGrid stroke="#27272a" strokeDasharray="3 3" vertical={false} />
+          <CartesianGrid stroke={C.grid} strokeDasharray="3 3" vertical={false} />
           {goal && (
             <ReferenceLine
               y={goal}
-              stroke="#a1a1aa"
+              stroke={C.tooltipLabel}
               strokeDasharray="4 4"
-              label={{ value: goalLabel ?? String(goal), fill: "#a1a1aa", fontSize: 10, position: "insideTopRight" }}
+              label={{ value: goalLabel ?? String(goal), fill: C.tooltipLabel, fontSize: 10, position: "insideTopRight" }}
             />
           )}
           <XAxis dataKey="label" {...AXIS} />
           <YAxis {...AXIS} allowDecimals={false} />
           <Tooltip
             {...TOOLTIP}
-            cursor={{ fill: "#27272a" }}
+            cursor={{ fill: C.grid }}
             formatter={(v) => [v === null || v === undefined ? "Sin datos" : `${Number(v).toLocaleString("es")} ${unit}`, ""]}
             labelFormatter={(_, p) => p?.[0]?.payload?.date ?? ""}
           />
-          <Bar dataKey="value" fill="#a3e635" radius={[4, 4, 0, 0]} maxBarSize={28} />
+          <Bar dataKey="value" fill={C.bar} radius={[4, 4, 0, 0]} maxBarSize={28} />
         </BarChart>
       </ResponsiveContainer>
     </div>

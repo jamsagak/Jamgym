@@ -16,11 +16,11 @@ function formatRange(r: { min: number; max: number }, unit: "kg" | "lbs"): strin
 function Row({ label, value, children }: { label: string; value: string; children?: React.ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-3">
-      <span className="min-w-0 text-sm leading-snug text-slate-300">
+      <span className="min-w-0 text-sm leading-snug text-ink-2">
         {label}
         {children}
       </span>
-      <span className="shrink-0 text-sm font-semibold whitespace-nowrap text-white tabular-nums">{value}</span>
+      <span className="shrink-0 text-sm font-semibold whitespace-nowrap text-white num">{value}</span>
     </div>
   );
 }
@@ -60,11 +60,11 @@ export function WeightRecommendationCard({
           <div>
             <Row label={r.bodyFat.label} value={formatRange(r.bodyFat, unit)}>
               {" "}
-              <span className="ml-0.5 inline-block rounded-full bg-lime-400/15 px-1.5 py-px align-[1px] text-[10px] font-semibold tracking-wide text-lime-300 uppercase">
+              <span className="ml-0.5 inline-block rounded-full bg-brand/15 px-1.5 py-px align-[1px] text-[10px] font-semibold tracking-wide text-accent uppercase">
                 más precisa
               </span>
             </Row>
-            <p className="mt-0.5 text-xs text-slate-400">{r.bodyFat.note}</p>
+            <p className="mt-0.5 text-xs text-muted">{r.bodyFat.note}</p>
           </div>
         )}
         {r.milestone &&
@@ -73,12 +73,12 @@ export function WeightRecommendationCard({
               type="button"
               onClick={() => onUse!(suggested!)}
               aria-pressed={applied}
-              className="-mx-2 flex flex-col gap-1.5 rounded-xl border border-lime-400/30 bg-lime-400/5 px-2 py-2 text-left transition-colors hover:border-lime-400/60 focus-visible:ring-2 focus-visible:ring-lime-300/70 focus-visible:outline-none"
+              className="-mx-2 flex flex-col gap-1.5 rounded-xl border border-brand-strong/30 bg-brand/5 px-2 py-2 text-left transition-colors hover:border-brand-strong/60 focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:outline-none"
             >
               <Row label={r.milestone.label} value={formatRange(r.milestone, unit)} />
               <span
                 className={`inline-flex items-center gap-1 self-start rounded-full px-2.5 py-1 text-xs font-semibold ${
-                  applied ? "bg-lime-400/15 text-lime-300" : "bg-lime-400 text-[#0a0f1a]"
+                  applied ? "bg-brand/15 text-accent" : "bg-brand text-on-brand"
                 }`}
               >
                 {applied ? (
@@ -95,21 +95,21 @@ export function WeightRecommendationCard({
           ))}
       </div>
       {(r.healthy?.note || r.notes.length > 0) && (
-        <div className="flex flex-col gap-1 text-xs text-slate-400">
+        <div className="flex flex-col gap-1 text-xs text-muted">
           {r.healthy?.note && <p>{r.healthy.note}</p>}
           {r.notes.map((n) => (
             <p key={n}>{n}</p>
           ))}
         </div>
       )}
-      <p className="text-xs text-slate-500">{r.disclaimer}</p>
+      <p className="text-xs text-faint">{r.disclaimer}</p>
     </>
   );
 
   return bare ? (
     <div className="flex flex-col gap-2.5">{body}</div>
   ) : (
-    <section aria-label="Tu peso recomendado" className="flex flex-col gap-2.5 rounded-2xl border border-[#1f3157] bg-[#111c33] p-4">
+    <section aria-label="Tu peso recomendado" className="flex flex-col gap-2.5 rounded-2xl border border-line bg-surface p-4">
       {body}
     </section>
   );

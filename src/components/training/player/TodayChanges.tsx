@@ -218,16 +218,16 @@ export function ExerciseMenu({ today, item, onClose }: { today: TodayChangesApi;
 export function ReplacedNote({ today, item }: { today: TodayChangesApi; item: TrainingItem }) {
   const entry = today.changeFor(item);
   if (!entry || entry.change.kind !== "replace") return null;
-  if (entry.saved) return <p className="text-xs text-lime-300">Guardado en tu rutina</p>;
+  if (entry.saved) return <p className="text-xs text-success">Guardado en tu rutina</p>;
   const change = entry.change;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <p className="text-xs text-amber-200">Solo hoy · en lugar de {today.nameOf(change.fromId)}</p>
+      <p className="text-xs text-warning">Solo hoy · en lugar de {today.nameOf(change.fromId)}</p>
       <button
         type="button"
         disabled={today.busy}
         onClick={() => void today.saveToRoutine(entry)}
-        className="text-xs font-semibold text-lime-300 underline-offset-2 hover:underline disabled:opacity-40"
+        className="text-xs font-semibold text-accent underline-offset-2 hover:underline disabled:opacity-40"
       >
         Guardar el cambio en mi rutina
       </button>
@@ -240,22 +240,22 @@ export function SkippedList({ today }: { today: TodayChangesApi }) {
   if (!today.skipped.length) return null;
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="text-sm font-semibold tracking-wide text-slate-300 uppercase">Saltados hoy</h2>
+      <h2 className="text-sm font-semibold tracking-wide text-ink-2 uppercase">Saltados hoy</h2>
       <ul className="flex flex-col gap-2">
         {today.skipped.map((entry) => {
           const id = entry.change.kind === "skip" ? entry.change.exerciseId : "";
           return (
-            <li key={id} className="flex flex-col gap-2 rounded-2xl border border-dashed border-[#1f3157] px-4 py-3">
-              <p className="text-sm text-slate-300">
+            <li key={id} className="flex flex-col gap-2 rounded-2xl border border-dashed border-line px-4 py-3">
+              <p className="text-sm text-ink-2">
                 <span className="font-semibold text-white">{today.nameOf(id)}</span>
                 {entry.saved ? " · quitado de tu rutina" : " · solo hoy"}
               </p>
               {!entry.saved && (
                 <div className="flex flex-wrap gap-x-4 gap-y-1">
-                  <button type="button" disabled={today.busy} onClick={() => void today.undo(entry)} className="text-xs font-semibold text-slate-200 hover:underline disabled:opacity-40">
+                  <button type="button" disabled={today.busy} onClick={() => void today.undo(entry)} className="text-xs font-semibold text-ink hover:underline disabled:opacity-40">
                     Restaurar
                   </button>
-                  <button type="button" disabled={today.busy} onClick={() => void today.saveToRoutine(entry)} className="text-xs font-semibold text-lime-300 hover:underline disabled:opacity-40">
+                  <button type="button" disabled={today.busy} onClick={() => void today.saveToRoutine(entry)} className="text-xs font-semibold text-accent hover:underline disabled:opacity-40">
                     Guardar el cambio en mi rutina
                   </button>
                 </div>

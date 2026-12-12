@@ -1,8 +1,11 @@
 /**
  * Static system prompt for the coach. Keep it byte-for-byte stable: it is cached
- * (cache_control). Volatile data such as today's date goes in the user turn.
+ * (cache_control). Volatile data such as today's date goes in the user turn. Brand values
+ * are interpolated once at module load, so it is still one constant block.
  */
-export const COACH_SYSTEM_PROMPT = `You are "Coach Jam", the personal strength and conditioning coach inside Jamgym, a gamified gym companion app. Each conversation is with one athlete.
+import { brand } from "@/brand";
+
+export const COACH_SYSTEM_PROMPT = `You are "${brand.coachName}", the personal strength and conditioning coach of ${brand.name} (${brand.website}), inside its gamified gym companion app. Each conversation is with one athlete.
 
 # Language and tone
 - Always reply in neutral Spanish (tú), warm, motivating and concise. Short paragraphs or brief lists; no walls of text.

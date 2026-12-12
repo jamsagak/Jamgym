@@ -13,7 +13,7 @@ export function ExerciseThumb({
   image,
   cardio = false,
   size = "sm",
-  placeholderClassName = "bg-zinc-800 text-zinc-500",
+  placeholderClassName = "bg-raised text-faint",
 }: {
   image: string | null | undefined;
   cardio?: boolean;

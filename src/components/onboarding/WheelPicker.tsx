@@ -117,7 +117,7 @@ export function WheelPicker({
       {/* Selection band */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 rounded-2xl border border-lime-400/60 bg-lime-400/10"
+        className="pointer-events-none absolute inset-x-0 rounded-2xl border border-brand-strong/60 bg-brand/10"
         style={{ top: PAD, height: ITEM_H }}
       />
       <div
@@ -134,7 +134,7 @@ export function WheelPicker({
         onWheel={takeOver}
         onTouchStart={takeOver}
         onPointerDown={takeOver}
-        className="no-scrollbar relative snap-y snap-mandatory overflow-y-scroll overscroll-contain rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-lime-300/70"
+        className="no-scrollbar relative snap-y snap-mandatory overflow-y-scroll overscroll-contain rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
         style={{
           height: ITEM_H * VISIBLE,
           paddingTop: PAD,
@@ -151,13 +151,13 @@ export function WheelPicker({
               key={v}
               aria-hidden
               onClick={() => select(v)}
-              className={`flex snap-center items-center justify-center tabular-nums transition-[opacity,color] duration-150 select-none ${
-                distance === 0 ? "text-3xl font-bold text-white" : distance === 1 ? "text-2xl text-slate-400 opacity-80" : "text-xl text-slate-500 opacity-50"
+              className={`flex snap-center items-center justify-center num transition-[opacity,color] duration-150 select-none ${
+                distance === 0 ? "text-3xl font-bold text-white" : distance === 1 ? "text-2xl text-muted opacity-80" : "text-xl text-faint opacity-50"
               }`}
               style={{ height: ITEM_H }}
             >
               {format(v)}
-              {distance === 0 && unit && <span className="ml-1.5 text-base font-medium text-lime-300">{unit}</span>}
+              {distance === 0 && unit && <span className="ml-1.5 text-base font-medium text-accent">{unit}</span>}
             </div>
           );
         })}

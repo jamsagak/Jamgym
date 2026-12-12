@@ -6,7 +6,7 @@ import { listNotifications } from "@/server/social/notifications";
 import { requireUser } from "@/server/users/currentUser";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Notificaciones · Jamgym" };
+export const metadata = { title: "Notificaciones" };
 
 export default async function NotificationsPage() {
   const user = await requireUser();
