@@ -16,7 +16,7 @@ export default async function CoachPage({ searchParams }: { searchParams: Promis
   const [messages, { start }] = await Promise.all([getRecentChatMessages(user.id, 50), searchParams]);
   return (
     <main className="flex flex-col gap-4">
-      <header className="sticky top-0 z-20 -mx-4 -mt-[max(1rem,env(safe-area-inset-top))] flex items-center gap-3 bg-canvas/85 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 backdrop-blur-xl">
+      <header className="sticky top-0 z-20 -mx-4 -mt-[max(1rem,env(safe-area-inset-top))] flex items-center gap-3 glass-bar px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 backdrop-blur-xl">
         <BackButton fallback="/" />
         <span
           aria-hidden="true"

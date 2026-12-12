@@ -146,7 +146,7 @@ export default async function RoutinePage({ searchParams }: { searchParams: Prom
       />
 
       <div className="flex flex-col gap-8">
-        <div className="sticky top-[env(safe-area-inset-top)] z-10 -mx-4 -my-2 bg-canvas/85 px-4 py-2 backdrop-blur-xl">
+        <div className="sticky top-[env(safe-area-inset-top)] z-10 -mx-4 -my-2 glass-bar px-4 py-2 backdrop-blur-xl">
           <nav className="card p-3" aria-label="Semana">
             <div className="flex items-center justify-between gap-2">
               {offset > -MAX_WEEK_OFFSET ? (

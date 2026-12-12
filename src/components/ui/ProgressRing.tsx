@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from "react";
 
-/** Circular progress (brand gradient arc on a neutral track) with a center slot, e.g. the level. */
+/** Circular progress (brand gradient arc on a red-tinted track) with a center slot, e.g. the level. */
 export function ProgressRing({
   ratio,
   size = 72,
@@ -36,7 +36,7 @@ export function ProgressRing({
             <stop offset="100%" style={{ stopColor: "var(--color-brand-strong)" }} />
           </linearGradient>
         </defs>
-        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" strokeWidth={stroke} className="stroke-track" />
+        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" strokeWidth={stroke} className="stroke-track-brand" />
         <circle
           cx={size / 2}
           cy={size / 2}

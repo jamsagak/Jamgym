@@ -24,9 +24,9 @@ export function EmptyState({
         <span
           aria-hidden="true"
           className="pointer-events-none absolute top-1/2 left-1/2 size-32 -translate-x-1/2 -translate-y-1/2"
-          style={{ background: "radial-gradient(closest-side, color-mix(in oklab, var(--color-brand) 14%, transparent), transparent)" }}
+          style={{ background: "radial-gradient(closest-side, color-mix(in oklab, var(--color-brand) 26%, transparent), transparent)" }}
         />
-        <span className="relative flex size-16 items-center justify-center rounded-full bg-tint text-ink-2 ring-1 ring-hairline">
+        <span className="relative flex size-16 items-center justify-center rounded-full bg-brand-tint text-accent ring-1 ring-brand-line">
           <Icon className="size-6" strokeWidth={1.75} aria-hidden="true" />
         </span>
       </span>

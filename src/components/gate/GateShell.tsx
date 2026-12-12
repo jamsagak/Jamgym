@@ -56,7 +56,7 @@ export function GateBrand({ size = "sm" }: { size?: "lg" | "sm" }) {
 }
 
 const TONES = {
-  neutral: "bg-tint text-ink-2 ring-hairline",
+  neutral: "bg-brand-tint text-accent ring-brand-line",
   warning: "bg-warning/12 text-warning ring-warning/25",
   success: "bg-success/12 text-success ring-success/25",
 } as const;

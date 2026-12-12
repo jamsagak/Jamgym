@@ -1,6 +1,6 @@
 /**
  * Horizontal progress bar. The default fill is the brand progress gradient; pass `color`
- * (e.g. `bg-success`) for a semantic override. `spark` adds a glowing dot at the fill's end (XP).
+ * (e.g. `bg-success`) for a semantic override (it gets a neutral track). `spark` adds a glowing dot at the fill's end (XP).
  */
 export function ProgressBar({
   ratio,
@@ -16,7 +16,7 @@ export function ProgressBar({
   const pct = Math.round(Math.min(1, Math.max(0, ratio)) * 100);
   return (
     <div
-      className={`relative w-full rounded-full bg-track ${className}`}
+      className={`relative w-full rounded-full ${color ? "bg-track" : "bg-track-brand"} ${className}`}
       role="progressbar"
       aria-valuenow={pct}
       aria-valuemin={0}
@@ -51,7 +51,7 @@ export function SegmentedProgress({ value, total, label }: { value: number; tota
       aria-valuemax={total}
     >
       {Array.from({ length: total }, (_, i) => (
-        <span key={i} className={`h-1.5 flex-1 rounded-full ${i < done ? "bg-brand-strong" : "bg-track"}`} />
+        <span key={i} className={`h-1.5 flex-1 rounded-full ${i < done ? "bg-brand-strong" : "bg-track-brand"}`} />
       ))}
     </div>
   );

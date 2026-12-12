@@ -33,12 +33,14 @@ export function BottomNav() {
                 href={href}
                 aria-current={active ? "page" : undefined}
                 className={`group flex h-full flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition active:scale-95 motion-reduce:active:scale-100 ${
-                  active ? "text-ink" : "text-faint hover:text-ink-2"
+                  active ? "text-accent" : "text-faint hover:text-ink-2"
                 }`}
               >
                 <span
                   className={`flex h-8 w-14 items-center justify-center rounded-full transition-colors duration-(--dur-base) ${
-                    active ? "bg-brand/15 text-accent" : "text-faint group-hover:text-ink-2"
+                    active
+                      ? "bg-brand-tint-strong text-ink shadow-[inset_0_1px_0_var(--color-brand-edge),0_6px_16px_-8px_var(--color-brand)] ring-1 ring-brand-line ring-inset"
+                      : "text-faint group-hover:text-ink-2"
                   }`}
                 >
                   <Icon className="size-5" strokeWidth={active ? 2.25 : 1.75} aria-hidden="true" />

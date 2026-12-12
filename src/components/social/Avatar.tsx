@@ -5,7 +5,7 @@ const TONES = [
   "bg-success/15 text-success",
   "bg-phase-deload/20 text-phase-deload",
   "bg-phase-peak/15 text-phase-peak",
-  "bg-tint text-ink-2",
+  "bg-brand-deep/70 text-ink",
 ] as const;
 
 function toneFor(username: string): string {

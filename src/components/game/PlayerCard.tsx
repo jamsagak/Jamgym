@@ -50,7 +50,7 @@ export function PlayerCard({
           stroke={4}
           label={`Nivel ${progress.level}: ${progress.current} de ${progress.needed} XP`}
         >
-          <span className="num-display text-lg leading-none text-ink">{progress.level}</span>
+          <span className="num-display text-lg leading-none text-accent">{progress.level}</span>
         </ProgressRing>
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between gap-2">
@@ -104,7 +104,7 @@ export function PlayerCard({
         <div>
           <div className="flex items-baseline justify-between gap-2">
             <p className="text-ink">
-              <span className="num-display text-xl leading-none">{progress.current}</span>
+              <span className="num-display text-xl leading-none text-accent">{progress.current}</span>
               <span className="t-meta">/{progress.needed} XP</span>
             </p>
             <p className="t-meta">

@@ -11,7 +11,7 @@ export function ListRow({
   href,
   onClick,
   icon,
-  iconTone = "neutral",
+  iconTone = "brand",
   leading,
   title,
   subtitle,

@@ -71,7 +71,7 @@ export function AchievementBadge({
         {record && label ? (
           <>
             <span className="sr-only">{title}</span>
-            <span aria-hidden="true" className="num-display text-lg leading-none text-ink">
+            <span aria-hidden="true" className="num-display text-lg leading-none text-accent">
               {record.value}
               <span className="t-meta ml-0.5 font-sans font-normal">{record.unit}</span>
             </span>
@@ -104,7 +104,7 @@ export function AchievementBadge({
       </span>
       {value ? (
         <span className="flex shrink-0 flex-col items-end gap-1">
-          <span className="num-display text-xl leading-none text-ink">{value}</span>
+          <span className="num-display text-xl leading-none text-accent">{value}</span>
           <span className="chip-reward num">+{xp} XP</span>
         </span>
       ) : (

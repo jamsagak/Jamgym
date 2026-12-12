@@ -11,7 +11,7 @@ interface SegmentItem {
  * Pill segmented control. Items with `href` render as links (`aria-current`); otherwise as
  * tabs (`role="tablist"`, `aria-selected`) that call `onChange` (client parents only), or,
  * with `mode="toggle"`, as a group of pressed/unpressed buttons for a setting.
- * The active item is raised, never red; red is only the optional count badge.
+ * The active item is a red-tinted pill with a red outline; the count badge is solid red.
  */
 export function SegmentedControl({
   items,
@@ -32,7 +32,7 @@ export function SegmentedControl({
   // flex-auto: items share the extra width but never squeeze a longer label (with its count).
   const itemClass = (on: boolean) =>
     `t-meta flex min-h-11 flex-auto items-center justify-center rounded-full px-2.5 font-semibold whitespace-nowrap transition duration-(--dur-fast) disabled:opacity-60 ${
-      on ? "bg-raised text-ink shadow-[inset_0_1px_0_var(--color-highlight)]" : "text-muted hover:text-ink-2"
+      on ? "bg-brand-tint-strong text-ink shadow-[inset_0_1px_0_var(--color-brand-edge)] ring-1 ring-brand-line ring-inset" : "text-muted hover:text-ink-2"
     }`;
   const count = (n?: number) =>
     n ? <span className="num ml-1.5 rounded-full bg-brand px-1.5 text-[11px] leading-4 text-on-brand">{n}</span> : null;

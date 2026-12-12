@@ -79,7 +79,7 @@ export default async function TrainTogetherPage() {
             <ol className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-hairline pt-4">
               {STEPS.map((step, i) => (
                 <li key={step} className="t-meta flex items-center gap-1.5 text-ink-2">
-                  <span className="num flex size-5 items-center justify-center rounded-full bg-tint text-xs text-ink">{i + 1}</span>
+                  <span className="num flex size-5 items-center justify-center rounded-full bg-brand-tint text-xs text-accent-soft">{i + 1}</span>
                   {step}
                 </li>
               ))}

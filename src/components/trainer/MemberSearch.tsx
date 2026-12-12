@@ -24,7 +24,7 @@ export function MemberSearch() {
   };
 
   return (
-    <form onSubmit={submit} className="sticky top-0 z-10 -mx-4 -mt-2 flex flex-col gap-2 bg-canvas/85 px-4 pt-2 pb-3 backdrop-blur-xl">
+    <form onSubmit={submit} className="sticky top-0 z-10 -mx-4 -mt-2 flex flex-col gap-2 glass-bar px-4 pt-2 pb-3 backdrop-blur-xl">
       <label htmlFor="member-code" className="label">
         Código de socio
       </label>

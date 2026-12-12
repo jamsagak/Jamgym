@@ -40,7 +40,7 @@ export function ExerciseBrowser({ exercises }: { exercises: ExerciseItem[] }) {
   return (
     <div className="flex flex-col gap-6">
       {/* Direct child of the list wrapper, so it stays stuck while every group scrolls by. */}
-      <div className="sticky top-[env(safe-area-inset-top)] z-10 -mx-4 -mt-2 bg-canvas/85 px-4 pt-2 pb-3 backdrop-blur-xl">
+      <div className="sticky top-[env(safe-area-inset-top)] z-10 -mx-4 -mt-2 glass-bar px-4 pt-2 pb-3 backdrop-blur-xl">
         <label className="relative block">
           <Search className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-dim" aria-hidden="true" />
           <input

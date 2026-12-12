@@ -110,7 +110,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                 </p>
               ) : (
                 <p className="chip border border-hairline bg-transparent" title="Días de entrenamiento seguidos según tu rutina">
-                  <Flame className="size-3.5 text-muted" aria-hidden="true" /> Empieza tu racha
+                  <Flame className="size-3.5 text-accent" aria-hidden="true" /> Empieza tu racha
                 </p>
               ))}
             <NotificationBell unread={unread} />

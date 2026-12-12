@@ -67,7 +67,7 @@ export default async function BodyPage() {
           {trend ? (
             <>
               <p className="mt-2 flex items-baseline gap-1.5">
-                <span className="num-display text-stat text-ink">{kg(trend.latestKg)}</span>
+                <span className="num-display text-stat text-accent">{kg(trend.latestKg)}</span>
                 <span className="t-meta text-base">kg</span>
               </p>
               {(change7 !== null || trend.change30dKg !== null) && (

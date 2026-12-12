@@ -14,6 +14,9 @@
  *   overlay / track                    opaque elevation (nav, sheets) and progress tracks
  *   reward / reward-soft / reward-deep achievements and XP (brass); heart: heart-rate accents
  *   hairline / highlight / tint / scrim  derived translucent ink/canvas (borders, top light, fills, backdrops)
+ *   brand-tint / brand-tint-strong / brand-line / brand-edge / track-brand
+ *                                      derived brand red (tinted plates, active pills, red borders,
+ *                                      card top light, red-tinted progress tracks)
  *   qr-plate                           the access QR's white plate only
  */
 @theme inline {
@@ -66,6 +69,12 @@
   --color-highlight: color-mix(in oklab, var(--brand-ink) 6%, transparent); /* inset top light */
   --color-tint: color-mix(in oklab, var(--brand-ink) 5%, transparent); /* icon tiles, ghost fills */
   --color-scrim: color-mix(in oklab, var(--brand-canvas) 72%, transparent); /* sheet backdrop */
+  /* Brand red, derived: the gym's main color carried through plates, active states and edges. */
+  --color-brand-tint: color-mix(in oklab, var(--brand-brand) 16%, transparent); /* icon plates, quiet red fills */
+  --color-brand-tint-strong: color-mix(in oklab, var(--brand-brand) 28%, transparent); /* active pills and chips */
+  --color-brand-line: color-mix(in oklab, var(--brand-brand) 45%, transparent); /* red borders and rings */
+  --color-brand-edge: color-mix(in oklab, var(--brand-accent) 22%, transparent); /* card top light */
+  --color-track-brand: color-mix(in oklab, var(--brand-brand) 22%, var(--brand-track)); /* progress tracks */
 
   /* Radii. */
   --radius-control: 0.875rem; /* 14px: inputs, secondary buttons, icon tiles, segments */
@@ -73,12 +82,14 @@
   --radius-hero: 1.75rem; /* 28px: hero cards, membership card, sheet tops */
 
   /* Shadows (built from brand vars so they never depend on emitted theme vars). */
+  /* Cards catch a faint red top light; heroes a red top edge and a warm red glow. */
   --shadow-card:
-    inset 0 1px 0 color-mix(in oklab, var(--brand-ink) 6%, transparent), 0 1px 2px rgb(0 0 0 / 0.5),
+    inset 0 1px 0 color-mix(in oklab, var(--brand-accent) 22%, transparent), 0 1px 2px rgb(0 0 0 / 0.5),
     0 16px 32px -20px rgb(0 0 0 / 0.9);
   --shadow-hero:
-    inset 0 1px 0 color-mix(in oklab, var(--brand-ink) 6%, transparent),
-    0 24px 48px -24px color-mix(in oklab, var(--brand-brand) 45%, transparent);
+    inset 0 1px 0 color-mix(in oklab, var(--brand-accent) 70%, transparent),
+    inset 0 0 0 1px color-mix(in oklab, var(--brand-brand) 30%, transparent),
+    0 28px 56px -24px color-mix(in oklab, var(--brand-brand) 70%, transparent);
   --shadow-glow: 0 10px 28px -10px color-mix(in oklab, var(--brand-brand) 75%, transparent);
   --shadow-nav: 0 -1px 0 color-mix(in oklab, var(--brand-ink) 8%, transparent), 0 -16px 32px -20px rgb(0 0 0 / 0.9);
 
@@ -128,7 +139,8 @@
   --gradient-cta: linear-gradient(180deg, var(--brand-brand-strong), var(--brand-brand));
   --gradient-progress: linear-gradient(90deg, var(--brand-brand-deep), var(--brand-brand-strong));
   --gradient-hero:
-    radial-gradient(120% 90% at 0% 0%, color-mix(in oklab, var(--brand-brand) 24%, transparent), transparent 62%),
+    radial-gradient(120% 90% at 0% 0%, color-mix(in oklab, var(--brand-brand) 30%, transparent), transparent 64%),
+    radial-gradient(90% 70% at 100% 100%, color-mix(in oklab, var(--brand-brand-deep) 30%, transparent), transparent 70%),
     linear-gradient(180deg, var(--brand-raised), var(--brand-surface));
   --gradient-reward: radial-gradient(
     circle at 30% 25%,
@@ -139,8 +151,15 @@
 }
 
 @layer base {
+  /* The canvas carries a faint red charge at the top of every screen. */
   body {
     @apply bg-canvas font-sans text-ink antialiased;
+    background-image: radial-gradient(
+      120% 420px at 50% 0%,
+      color-mix(in oklab, var(--brand-brand) 13%, transparent),
+      transparent 70%
+    );
+    background-repeat: no-repeat;
   }
 
   /* Headings: Archivo, heavy and semi-condensed (the brand look). In the base layer so the
@@ -196,11 +215,12 @@ h1 {
 @utility t-meta {
   @apply text-meta text-muted;
 }
+/* Eyebrows and section labels speak in brand red (accent: AA on every dark surface). */
 @utility t-eyebrow {
-  @apply text-eyebrow font-semibold text-muted uppercase;
+  @apply text-eyebrow font-semibold text-accent uppercase;
 }
 @utility t-label {
-  @apply text-label font-bold text-muted uppercase;
+  @apply text-label font-bold text-accent uppercase;
 }
 /* Small meta digits, timers: Space Mono, tabular. Wrap only digits and units. */
 @utility num {
@@ -239,7 +259,7 @@ h1 {
     @apply rounded-card bg-surface/60 p-4;
   }
   .card-hero {
-    @apply relative isolate overflow-hidden rounded-hero border border-hairline p-5 shadow-hero;
+    @apply relative isolate overflow-hidden rounded-hero border border-transparent p-5 shadow-hero;
     background: var(--gradient-hero);
   }
   .card-interactive {
@@ -265,8 +285,9 @@ h1 {
   .btn-danger {
     @apply btn h-12 rounded-full bg-danger px-6 text-canvas hover:bg-danger/85 disabled:bg-raised disabled:text-dim;
   }
+  /* Secondary: red outline on a quiet red tint, light text (the solid primary stays strongest). */
   .btn-secondary {
-    @apply btn h-11 rounded-control border border-hairline bg-raised px-4 text-ink shadow-[inset_0_1px_0_var(--color-highlight)] hover:bg-overlay disabled:text-dim;
+    @apply btn h-11 rounded-control border border-brand-line bg-brand-tint px-4 text-ink shadow-[inset_0_1px_0_var(--color-brand-edge)] hover:bg-brand-tint-strong disabled:border-hairline disabled:bg-raised disabled:text-dim;
   }
   .btn-ghost {
     @apply btn h-11 rounded-control px-3 text-ink-2 hover:bg-tint disabled:text-dim;
@@ -287,7 +308,7 @@ h1 {
 
   /* Chips (static). */
   .chip-brand {
-    @apply chip bg-brand/15 text-accent-soft;
+    @apply chip bg-brand-tint-strong text-accent-soft;
   }
   .chip-reward {
     @apply chip bg-reward/12 text-reward-soft;
@@ -303,8 +324,16 @@ h1 {
   .input:is(textarea) {
     @apply h-auto py-2.5;
   }
+  /* Form labels stay neutral: red is for section labels, not every field. */
   .label {
-    @apply t-label;
+    @apply t-label text-muted;
+  }
+
+  /* Sticky top bars (coach header, search/week bars): frosted canvas. Where scroll-driven
+     animations exist, the bar starts clear and fills in over the first scroll, so it never
+     cuts a hard band through the canvas's red top glow while the page rests at the top. */
+  .glass-bar {
+    background-color: color-mix(in oklab, var(--brand-canvas) 85%, transparent);
   }
 
   /* Media. */
@@ -312,8 +341,9 @@ h1 {
     @apply relative overflow-hidden bg-raised ring-1 ring-hairline ring-inset;
   }
   .skeleton {
-    @apply rounded-control bg-raised;
-    background-image: linear-gradient(90deg, transparent, var(--color-tint), transparent);
+    @apply rounded-control;
+    background-color: color-mix(in oklab, var(--brand-brand) 8%, var(--brand-raised));
+    background-image: linear-gradient(90deg, transparent, var(--color-brand-tint), transparent);
     background-size: 200% 100%;
   }
 }
@@ -328,6 +358,32 @@ h1 {
   background-image: var(--grain);
   opacity: 0.035;
   mix-blend-mode: overlay;
+}
+/* Clear at rest; an inactive timeline (nothing to scroll) leaves it clear too. */
+@keyframes glass-bar-fill {
+  to {
+    background-color: color-mix(in oklab, var(--brand-canvas) 85%, transparent);
+  }
+}
+@supports (animation-timeline: scroll()) {
+  .glass-bar {
+    background-color: transparent;
+    animation: glass-bar-fill linear both;
+    animation-timeline: scroll(nearest block);
+    animation-range: 0 56px;
+  }
+}
+
+/* Page titles: a short red charge bar under the h1. */
+h1.t-display::after {
+  content: "";
+  display: block;
+  width: 2rem;
+  height: 3px;
+  margin-top: 0.5rem;
+  border-radius: 9999px;
+  background-image: var(--gradient-cta);
+  box-shadow: 0 0 12px -2px color-mix(in oklab, var(--brand-brand) 80%, transparent);
 }
 /* Member card (Membresía): credit-card gradient with a static light sweep. */
 .member-card {
@@ -491,8 +547,8 @@ h1 {
 .gate-glow {
   background: radial-gradient(
     closest-side,
-    color-mix(in oklab, var(--color-brand) 30%, transparent),
-    color-mix(in oklab, var(--color-brand) 9%, transparent) 55%,
+    color-mix(in oklab, var(--color-brand) 42%, transparent),
+    color-mix(in oklab, var(--color-brand) 14%, transparent) 55%,
     transparent
   );
 }
@@ -500,7 +556,7 @@ h1 {
 /* Full-screen flows (onboarding, training player): canvas with a faint brand glow. */
 .onb-shell {
   background:
-    radial-gradient(120% 60% at 50% 0%, color-mix(in oklab, var(--color-brand) 14%, transparent) 0%, transparent 60%),
+    radial-gradient(120% 60% at 50% 0%, color-mix(in oklab, var(--color-brand) 20%, transparent) 0%, transparent 60%),
     var(--color-canvas);
 }
 

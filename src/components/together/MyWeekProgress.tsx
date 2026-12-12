@@ -21,7 +21,7 @@ export function MyWeekProgress({ progress }: { progress: WeekProgress | null }) 
   return (
     <section className="card-hero flex items-center gap-5" aria-label="Tu semana">
       <ProgressRing ratio={done / planned} size={88} stroke={7} label={`${done} de ${planned} entrenamientos esta semana`}>
-        <span className="num-display text-2xl leading-none text-ink">
+        <span className="num-display text-2xl leading-none text-accent">
           {done}
           <span className="text-muted">/{planned}</span>
         </span>

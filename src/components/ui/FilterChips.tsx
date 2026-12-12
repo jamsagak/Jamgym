@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-/** Horizontally scrolling filter links; the active one is a solid bone chip. */
+/** Horizontally scrolling filter links; the active one is a red-tinted chip with a red outline. */
 export function FilterChips({
   items,
   active,
@@ -20,11 +20,11 @@ export function FilterChips({
             href={item.href}
             aria-current={on ? "page" : undefined}
             className={`t-meta hit-44 inline-flex h-9 shrink-0 items-center rounded-full border px-3.5 font-medium whitespace-nowrap transition duration-(--dur-fast) ${
-              on ? "border-transparent bg-ink text-canvas" : "border-hairline text-ink-2 hover:bg-tint"
+              on ? "border-brand-line bg-brand-tint-strong text-ink" : "border-hairline text-ink-2 hover:bg-tint"
             }`}
           >
             {item.label}
-            {item.count !== undefined && <span className={`num ml-1.5 ${on ? "text-canvas/70" : "text-muted"}`}>{item.count}</span>}
+            {item.count !== undefined && <span className={`num ml-1.5 ${on ? "text-accent-soft" : "text-muted"}`}>{item.count}</span>}
           </Link>
         );
       })}

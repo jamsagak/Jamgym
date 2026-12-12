@@ -27,6 +27,20 @@ const contrast = (a: string, b: string): number => {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
   return (hi + 0.05) / (lo + 0.05);
 };
+/** `fg` at `alpha` (0..1) composited over the opaque `bg`, as the browser paints a translucent fill. */
+const over = (fg: string, alpha: number, bg: string): string => {
+  const rgb = (hex: string) => [16, 8, 0].map((shift) => (Number.parseInt(hex.slice(1), 16) >> shift) & 255);
+  const [f, b] = [rgb(fg), rgb(bg)];
+  return `#${f.map((c, i) => Math.round(c * alpha + b[i]! * (1 - alpha)).toString(16).padStart(2, "0")).join("")}`;
+};
+const hue = (hex: string): number => {
+  const [r, g, b] = [16, 8, 0].map((shift) => ((Number.parseInt(hex.slice(1), 16) >> shift) & 255) / 255) as [number, number, number];
+  const max = Math.max(r, g, b);
+  const d = max - Math.min(r, g, b);
+  if (d === 0) return 0;
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return (h * 60 + 360) % 360;
+};
 
 describe("brand", () => {
   it("has no user-facing legacy product name in src/ (internal identifiers stay lowercase)", () => {
@@ -81,6 +95,43 @@ describe("brand", () => {
     // Danger and success fills carry dark text.
     expect(contrast(brand.colors.canvas, brand.colors.danger)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(brand.colors.canvas, brand.colors.success)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("keeps red text and labels at AA on the derived brand-red plates and active pills", () => {
+    const css = readFileSync(join(SRC, "app", "globals.css"), "utf8");
+    const mix = (token: string): number => {
+      const match = css.match(new RegExp(`--color-${token}: color-mix\\(in oklab, var\\(--brand-brand\\) (\\d+)%, transparent\\)`));
+      expect(match, token).not.toBeNull();
+      return Number(match![1]) / 100;
+    };
+    const { brand: red, canvas, surface, raised, overlay } = brand.colors;
+    // Icon plates, secondary buttons, empty-state medallions (brand-tint); active segments,
+    // filter chips, chip-brand and the bottom-nav pill (brand-tint-strong).
+    for (const token of ["brand-tint", "brand-tint-strong"]) {
+      for (const base of [canvas, surface, raised, overlay]) {
+        const plate = over(red, mix(token), base);
+        for (const fg of ["ink", "accent", "accentSoft"] as const) {
+          expect(contrast(brand.colors[fg], plate), `${fg} on ${token} over ${base}`).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+    // The active tab label is accent text on the translucent nav bar.
+    expect(contrast(brand.colors.accent, overlay)).toBeGreaterThanOrEqual(4.5);
+    // Hero eyebrows and stats sit on the hero's red corner glow: check its strongest point.
+    const heroGlow = css.match(/--gradient-hero:\s*radial-gradient\([^,]+, color-mix\(in oklab, var\(--brand-brand\) (\d+)%/);
+    expect(heroGlow).not.toBeNull();
+    const heroPeak = over(red, Number(heroGlow![1]) / 100, raised);
+    for (const fg of ["ink", "ink2", "muted", "accent", "accentSoft"] as const) {
+      expect(contrast(brand.colors[fg], heroPeak), `${fg} on the hero glow`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("keeps danger visibly apart from brand red (pink-magenta, not another red)", () => {
+    const distance = Math.abs(hue(brand.colors.danger) - hue(brand.colors.brand));
+    expect(Math.min(distance, 360 - distance)).toBeGreaterThanOrEqual(15);
+    // Magenta lean: a strong blue channel next to the red one (brand red has almost none).
+    const channel = (hex: string, shift: number) => (Number.parseInt(hex.slice(1), 16) >> shift) & 255;
+    expect(channel(brand.colors.danger, 0) / channel(brand.colors.danger, 16)).toBeGreaterThanOrEqual(0.5);
   });
 
   it("gives the coach its branded persona in the static system prompt", () => {
