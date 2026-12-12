@@ -1,4 +1,4 @@
-import { Award, ChevronRight, ClipboardList, Scale, Swords } from "lucide-react";
+import { Award, ChevronRight, ClipboardList, Scale, Smartphone, Swords } from "lucide-react";
 import Link from "next/link";
 import { coachModelConfig } from "@/ai/models";
 import { CoachCostPanel } from "@/components/admin/CoachCostPanel";
@@ -9,6 +9,7 @@ import { GoogleHealthCard } from "@/components/health/GoogleHealthCard";
 import { ProgressBar } from "@/components/game/ProgressBar";
 import { AccountCard } from "@/components/profile/AccountCard";
 import { ProfileForm } from "@/components/profile/ProfileForm";
+import { InstallAppButton } from "@/components/pwa/InstallAppButton";
 import { goalsOf } from "@/domain/goals";
 import type { EquipmentItem, FocusArea, Motivation } from "@/domain/types";
 import { coachDailyLimit, isAuthEnabled, isDevLoginEnabled } from "@/lib/auth";
@@ -61,6 +62,13 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
         </span>
         <ChevronRight className="size-4 text-zinc-500" />
       </Link>
+
+      <section className="card flex flex-col gap-2">
+        <h2 className="flex items-center gap-2 font-medium">
+          <Smartphone className="size-5 text-lime-300" /> App en tu teléfono
+        </h2>
+        <InstallAppButton />
+      </section>
 
       <GoogleHealthCard
         available={health.available}

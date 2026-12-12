@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { HealthAutoSync } from "@/components/health/HealthAutoSync";
 import { BottomNav } from "@/components/nav/BottomNav";
+import { InstallPrompt } from "@/components/pwa/InstallPrompt";
 import { ServiceWorkerRegister } from "@/components/pwa/ServiceWorkerRegister";
 import { ToastProvider } from "@/components/ui/Toast";
 import "./globals.css";
@@ -31,6 +32,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <BottomNav />
         </ToastProvider>
         <ServiceWorkerRegister />
+        <InstallPrompt />
         <HealthAutoSync />
       </body>
     </html>

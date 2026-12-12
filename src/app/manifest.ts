@@ -3,6 +3,8 @@ import type { MetadataRoute } from "next";
 /** Web app manifest, served at /manifest.webmanifest (public: excluded from auth). */
 export default function manifest(): MetadataRoute.Manifest {
   return {
+    // Stable identity so browsers treat future manifest changes as the same installed app.
+    id: "/",
     name: "Jamgym · Tu coach de gimnasio",
     short_name: "Jamgym",
     description: "Registra tus entrenamientos, sube de nivel y entrena con tu coach con IA.",
