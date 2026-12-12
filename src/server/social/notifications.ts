@@ -75,7 +75,7 @@ function describe(
     case "friend_request":
       // Only a request still waiting for an answer leads to Solicitudes.
       if (request === "pending") return { text: `${who} te ha enviado una solicitud de amistad.`, href: "/amigos?tab=solicitudes" };
-      if (request === "accepted") return { text: `Tú y ${who} ahora sois amigos.`, href: profile };
+      if (request === "accepted") return { text: `Tú y ${who} ahora son amigos.`, href: profile };
       return { text: `${who} te envió una solicitud de amistad.`, href: profile };
     case "friend_accepted":
       return { text: `${who} ha aceptado tu solicitud de amistad.`, href: profile };

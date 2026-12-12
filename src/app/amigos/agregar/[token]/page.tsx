@@ -50,7 +50,7 @@ export default async function AddFriendPage({ params }: { params: Promise<{ toke
         {relation === "self" ? (
           <p className="text-sm text-muted">Este es tu enlace personal. Compártelo para que te envíen solicitudes.</p>
         ) : relation === "friends" ? (
-          <p className="text-sm text-success">Ya sois amigos.</p>
+          <p className="text-sm text-success">Ya son amigos.</p>
         ) : (
           <FriendActions username={person.username} displayName={displayName} relation={relation} requestId={profile.requestId} />
         )}

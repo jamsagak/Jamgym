@@ -208,14 +208,14 @@ describe.skipIf(!TEST_URL)("friends (real database)", () => {
       // an empty Solicitudes list; A is told it was accepted.
       expect(await notifications.countUnreadNotifications(u.b)).toBe(0);
       expect(await notifications.listNotifications(u.b)).toMatchObject([
-        { type: "friend_request", href: "/amigos/ana", text: "Tú y friend.a ahora sois amigos." },
+        { type: "friend_request", href: "/amigos/ana", text: "Tú y friend.a ahora son amigos." },
       ]);
       expect(await notifications.listNotifications(u.a)).toMatchObject([{ type: "friend_accepted", href: "/amigos/beto" }]);
       expect(await friends.getFriendCounts(u.a)).toEqual({ friends: 1, pendingReceived: 0 });
 
       await friends.removeFriend(u.a, "beto");
       expect(await access.relationBetween(u.a, u.b)).toBe("none");
-      await expect(friends.removeFriend(u.a, "beto")).rejects.toThrow(/No sois amigos/);
+      await expect(friends.removeFriend(u.a, "beto")).rejects.toThrow(/No son amigos/);
     });
 
     it("cannot friend yourself or unknown people", async () => {

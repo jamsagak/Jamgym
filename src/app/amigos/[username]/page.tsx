@@ -6,10 +6,14 @@ import { PlayerCard } from "@/components/game/PlayerCard";
 import { Avatar } from "@/components/social/Avatar";
 import { CopyRoutineButton } from "@/components/social/CopyRoutineButton";
 import { FriendActions } from "@/components/social/FriendActions";
+import { CreateChallengeButton } from "@/components/together/CreateChallengeButton";
+import { InviteToTrainSheet } from "@/components/together/InviteToTrainSheet";
 import { formatAchievementDate } from "@/domain/achievementLog";
-import { formatShortDate } from "@/domain/dates";
-import { appTimeZone } from "@/server/clock";
+import { addDays, formatShortDate } from "@/domain/dates";
+import { INVITE_HORIZON_DAYS } from "@/domain/together";
+import { appTimeZone, today } from "@/server/clock";
 import { getFriendProfile, type FriendProfileView } from "@/server/social/profile";
+import { getCommonDays } from "@/server/together/commonDays";
 import { requireUser } from "@/server/users/currentUser";
 import { brand } from "@/brand";
 
@@ -37,6 +41,9 @@ export default async function FriendProfilePage({ params }: { params: Promise<{ 
   const { person, relation, access } = profile;
   const displayName = person.name || `@${person.username}`;
   const isFriendView = relation === "friends" || relation === "self";
+  // Train together is offered to friends even when their activity is private (then no common days are visible).
+  const common = relation === "friends" ? await getCommonDays(user.id, person.username) : null;
+  const date = today();
 
   return (
     <main className="flex flex-col gap-5">
@@ -63,6 +70,23 @@ export default async function FriendProfilePage({ params }: { params: Promise<{ 
         <FriendActions username={person.username} displayName={displayName} relation={relation} requestId={profile.requestId} />
         {relation === "request_received" && <p className="text-xs text-muted">Te ha enviado una solicitud de amistad.</p>}
       </section>
+
+      {common && (
+        <section className="card flex flex-col gap-2">
+          <h2 className="section-title mb-0">Entrenar juntos</h2>
+          <div className="flex gap-2">
+            <InviteToTrainSheet
+              username={person.username}
+              displayName={displayName}
+              common={common}
+              today={date}
+              maxDate={addDays(date, INVITE_HORIZON_DAYS)}
+            />
+            <CreateChallengeButton username={person.username} displayName={displayName} />
+          </div>
+          {common.reason === "no_shared_routine" && <p className="text-xs text-muted">Sin días en común visibles.</p>}
+        </section>
+      )}
 
       {!isFriendView && (
         <p className="card flex items-center gap-2 text-sm text-muted">

@@ -15,7 +15,7 @@ import { MembershipCard } from "@/components/tnt/MembershipCard";
 import { NotificationBell } from "@/components/social/NotificationBell";
 import { RecommendationSummary } from "@/components/training/RecommendationCard";
 import { StaleSessionBanner, StartTrainingButton } from "@/components/training/TrainingEntry";
-import { DAY_NAMES_ES, isoDayOfWeek } from "@/domain/dates";
+import { addDays, DAY_NAMES_ES, isoDayOfWeek } from "@/domain/dates";
 import { getProfile } from "@/server/athlete/service";
 import { getRecoveryHint } from "@/server/body/metrics";
 import { today } from "@/server/clock";
@@ -26,6 +26,7 @@ import { countUnreadNotifications } from "@/server/social/notifications";
 import { LINK_PROMPT_COOKIE, shouldPromptLink } from "@/server/tnt/linkPrompt";
 import { getMembership } from "@/server/tnt/membership";
 import { listRoutineProposals } from "@/server/trainer/assignments";
+import { getUpcomingTogether } from "@/server/together/invites";
 import { getTrainerContext } from "@/server/trainer/profiles";
 import { requireUser } from "@/server/users/currentUser";
 
@@ -56,6 +57,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     membership,
     proposals,
     trainer,
+    upcomingTogether,
   ] = await Promise.all([
     searchParams,
     getPlayerLevel(user.id),
@@ -71,8 +73,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     getMembership(user.id, { schedule: (task) => after(task) }),
     listRoutineProposals(user.id),
     getTrainerContext(user),
+    getUpcomingTogether(user.id),
   ]);
   const phase = cycle?.current ?? null;
+  const tomorrowSession = upcomingTogether.find((s) => s.date === addDays(date, 1));
 
   // Rest day with an active routine: point to the next training day (wrapping to next week).
   const todayDow = isoDayOfWeek(date);
@@ -231,7 +235,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         )}
       </section>
 
-      <FriendsTrainingTodayCard friends={friendsToday} />
+      <FriendsTrainingTodayCard
+        friends={friendsToday}
+        tomorrow={tomorrowSession ? { name: tomorrowSession.person.name || `@${tomorrowSession.person.username}`, time: tomorrowSession.time } : null}
+      />
 
       <MissionList missions={weekly.missions} />
 

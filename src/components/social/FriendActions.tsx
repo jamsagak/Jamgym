@@ -39,9 +39,9 @@ export function useFriendAction(onChanged?: () => void) {
 
 const SENT_MESSAGES: Record<string, string> = {
   sent: "Solicitud enviada",
-  accepted: "¡Ahora sois amigos!",
+  accepted: "¡Ahora son amigos!",
   already_sent: "Ya le habías enviado una solicitud",
-  already_friends: "Ya sois amigos",
+  already_friends: "Ya son amigos",
 };
 
 /** Request / accept / cancel / remove / block buttons for a person, by relation. */
@@ -99,7 +99,7 @@ export function FriendActions({
               type="button"
               disabled={pending || !requestId}
               className={`btn-primary ${size}`}
-              onClick={() => requestId && act(() => acceptFriendRequestAction(requestId), "¡Ahora sois amigos!")}
+              onClick={() => requestId && act(() => acceptFriendRequestAction(requestId), "¡Ahora son amigos!")}
             >
               <Check className="size-4" /> Aceptar
             </button>
@@ -150,7 +150,7 @@ export function FriendActions({
               <SheetAction
                 icon={<UserMinus className="size-4" />}
                 label="Eliminar de amigos"
-                detail="Dejaréis de ver vuestra actividad."
+                detail="Dejarán de ver la actividad del otro."
                 onClick={() => {
                   setMenu(false);
                   setConfirm("remove");
@@ -176,7 +176,7 @@ export function FriendActions({
           title={confirm === "remove" ? `¿Eliminar a ${displayName}?` : `¿Bloquear a ${displayName}?`}
           subtitle={
             confirm === "remove"
-              ? "Podréis volver a ser amigos con una nueva solicitud."
+              ? "Podrán volver a ser amigos con una nueva solicitud."
               : "Se eliminará la amistad y cualquier solicitud pendiente. Puedes desbloquear más tarde."
           }
           onClose={() => setConfirm(null)}

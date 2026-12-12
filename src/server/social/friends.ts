@@ -195,7 +195,7 @@ export async function removeFriend(actorId: string, username: string): Promise<v
     if (removed.length) await cancelTogetherBetween(tx, actorId, targetId, actorId);
     return removed;
   });
-  if (!deleted.length) throw new UserFacingError("No sois amigos.");
+  if (!deleted.length) throw new UserFacingError("No son amigos.");
 }
 
 /**

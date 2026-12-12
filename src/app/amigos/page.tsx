@@ -1,4 +1,4 @@
-import { ArrowLeft, Link2, Search, UserPlus, Users } from "lucide-react";
+import { ArrowLeft, Handshake, Link2, Search, UserPlus, Users } from "lucide-react";
 import Link from "next/link";
 import { Avatar, PersonName } from "@/components/social/Avatar";
 import { FriendActions } from "@/components/social/FriendActions";
@@ -38,6 +38,9 @@ export default async function FriendsPage({ searchParams }: { searchParams: Prom
           <h1 className="text-2xl font-bold">Amigos</h1>
           <p className="truncate text-sm text-muted">Tu usuario: @{user.username}</p>
         </div>
+        <Link href="/juntos" className="btn-secondary shrink-0 px-3 py-2 text-sm">
+          <Handshake className="size-4" /> Entrenar juntos
+        </Link>
       </header>
 
       <nav aria-label="Secciones de amigos" className="grid grid-cols-4 gap-1 rounded-2xl border border-line bg-surface/70 p-1">

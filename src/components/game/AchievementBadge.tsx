@@ -1,7 +1,11 @@
-import { Award, Flame, Medal, Target, Trophy, TrendingUp } from "lucide-react";
+import { Award, Flag, Flame, Handshake, Medal, Target, Trophy, TrendingUp, Users } from "lucide-react";
 
 function iconFor(code: string) {
   if (code.startsWith("pr_")) return Trophy;
+  // Train together ("duos:" does not start with "duo:", so the order between them does not matter).
+  if (code.startsWith("duo:")) return Users;
+  if (code.startsWith("duos:")) return Handshake;
+  if (code.startsWith("challenge:")) return Flag;
   if (code.startsWith("skill_level")) return TrendingUp;
   if (code.startsWith("mission")) return Target;
   if (code.startsWith("week_") || code.startsWith("streak")) return Flame;

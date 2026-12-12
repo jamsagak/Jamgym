@@ -38,9 +38,9 @@ export function BottomNav() {
             href === "/"
               ? pathname === "/"
               : pathname.startsWith(href) ||
-                // Friends, notifications, achievements, membership and the trainer workspace are reached from Perfil.
+                // Friends, train together, notifications, achievements, membership and the trainer workspace are reached from Perfil.
                 (href === "/perfil" &&
-                  ["/amigos", "/notificaciones", "/logros", "/membresia", "/entrenador"].some((p) => pathname.startsWith(p)));
+                  ["/amigos", "/juntos", "/notificaciones", "/logros", "/membresia", "/entrenador"].some((p) => pathname.startsWith(p)));
           return (
             <li key={href}>
               <Link
