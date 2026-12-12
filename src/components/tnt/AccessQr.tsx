@@ -2,15 +2,10 @@
 
 import { Sun, WifiOff, X } from "lucide-react";
 import Link from "next/link";
-import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import type { AccessPass } from "@/server/tnt/membership";
 import { clearAccessPass, loadAccessPass, saveAccessPass, type StoredAccessPass } from "./accessStore";
-
-/** Same SVG options as the offline page reads back: error correction M, 4-module quiet zone, pure black on white. */
-async function renderQr(payload: string): Promise<string> {
-  return QRCode.toString(payload, { type: "svg", errorCorrectionLevel: "M", margin: 4, color: { dark: "#000000", light: "#ffffff" } });
-}
+import { renderBrandedQrSvg } from "./brandedQr";
 
 /** Keeps the screen on while the QR is open (where the browser supports it). */
 function useWakeLock() {
@@ -50,8 +45,8 @@ const TONE: Record<string, string> = {
 };
 
 /**
- * Full-screen access QR: white background, large QR generated on the device from
- * TNT's payload, the member code as text, the member's name (no photo) and the status
+ * Full-screen access QR: white background, large branded QR (see brandedQr.ts) generated
+ * on the device from TNT's payload, the member code as text, the member's name (no photo) and the status
  * TNT reports (information only). Offline it shows the copy saved on this device.
  */
 export function AccessQr({ pass, userId }: { pass: AccessPass; userId: string }) {
@@ -61,10 +56,14 @@ export function AccessQr({ pass, userId }: { pass: AccessPass; userId: string })
   useWakeLock();
 
   useEffect(() => {
-    let cancelled = false;
     if (pass.state === "ok") {
-      void renderQr(pass.qrPayload).then((svg) => {
-        if (cancelled) return;
+      let svg: string | null = null;
+      try {
+        svg = renderBrandedQrSvg(pass.qrPayload);
+      } catch {
+        // Unencodable payload (should not happen with TNT's member codes): keep the device copy.
+      }
+      if (svg) {
         const stored: StoredAccessPass = {
           userId: pass.userId,
           memberName: pass.memberName,
@@ -75,9 +74,11 @@ export function AccessQr({ pass, userId }: { pass: AccessPass; userId: string })
         };
         saveAccessPass(stored);
         setView(stored);
-        setOffline(false);
-        setReady(true);
-      });
+      } else {
+        setView(loadAccessPass(userId));
+      }
+      setOffline(false);
+      setReady(true);
     } else if (pass.state === "unavailable") {
       // TNT is down: the copy saved on this device (if any) still opens the door.
       setView(loadAccessPass(userId));
@@ -89,9 +90,6 @@ export function AccessQr({ pass, userId }: { pass: AccessPass; userId: string })
       setView(null);
       setReady(true);
     }
-    return () => {
-      cancelled = true;
-    };
   }, [pass, userId]);
 
   const status = pass.state === "ok" ? pass.status : pass.state === "unavailable" ? pass.lastKnownStatus : null;
@@ -112,12 +110,12 @@ export function AccessQr({ pass, userId }: { pass: AccessPass; userId: string })
       ) : view ? (
         <div className="mt-4 flex w-full max-w-sm flex-col items-center gap-4">
           <p className="text-center text-2xl font-bold">{view.memberName}</p>
-          {/* Data URL image: the SVG never runs as markup in the page. */}
+          {/* Data URL image: the SVG never runs as markup in the page. Vector shapes, so no pixelated rendering. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(view.svg)}`}
             alt={`Código QR de acceso de ${view.memberName}`}
-            className="aspect-square w-full max-w-[22rem] [image-rendering:pixelated]"
+            className="aspect-square w-full max-w-[22rem]"
           />
           <p className="font-mono text-3xl font-bold tracking-widest">{view.memberCode}</p>
           {status && (

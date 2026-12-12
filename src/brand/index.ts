@@ -5,7 +5,7 @@
  * `brandCssVariables()` puts on <html>, which the Tailwind tokens in globals.css map
  * to semantic utilities such as `bg-brand`, `text-accent`, `bg-surface`, `text-ink`).
  * To rebrand for another gym: change this file, drop its logos in public/brand/<gym>/,
- * update `logos` below, and run `node scripts/generate-icons.mjs` (see README).
+ * update `logos` and `qr.logo` below, and run `node scripts/generate-icons.mjs` (see README).
  *
  * Keep this file free of imports and non-erasable TypeScript: scripts/generate-icons.mjs
  * imports it directly with Node's type stripping.
@@ -39,6 +39,33 @@ export const brand = {
    * with `foreground` on `background` and writes src/app/icon.svg and public/icons/*.
    */
   icon: { background: "#e30613", foreground: "#ffffff", mark: "/brand/tnt/logo-tnt.svg" },
+
+  /**
+   * Branded access QR (src/components/tnt/brandedQr.ts): rounded data modules in
+   * `moduleColor`, finder patterns framed in `finderColor`, and the logo in a cleared
+   * zone in the middle. Keep `moduleColor` and `finderColor` dark: door readers need
+   * strong contrast against the white `background`. Many door/access readers image mostly
+   * in red (red LED or red-filtered mono sensors), so the RED channel of both colours must
+   * stay at or below ~0x7a (122); a lighter red reads as "light" there and the finder is lost.
+   * The brandedQr tests decode with the red channel only to guard this.
+   * The logo is an inline copy of `logos.wordmarkBrand` (its viewBox size and path data),
+   * because the QR is shown as a data-URL image, which cannot load other files.
+   */
+  qr: {
+    background: "#ffffff",
+    moduleColor: "#190305",
+    finderColor: "#7a060a",
+    logo: {
+      source: "/brand/tnt/logo-tnt-red.svg",
+      width: 173.967,
+      height: 56.7973,
+      color: "#cc0107",
+      paths: [
+        "M109.669 0C104.613 0 100.52 4.05498 100.52 9.05209V34.9412C100.52 36.5885 98.4601 37.3598 97.3576 36.1257L68.7705 4.03845C66.482 1.47103 63.1857 0 59.7278 0H1.80763C0.437856 0 -0.43078 1.44899 0.220697 2.63904L6.60183 14.3192C6.91922 14.8976 7.52615 15.2558 8.18876 15.2558H21.4466C22.4433 15.2558 23.2507 16.0546 23.2507 17.0408V55.0067C23.2507 55.9929 24.0581 56.7918 25.0548 56.7918H38.7024C39.6991 56.7918 40.5065 55.9929 40.5065 55.0067V17.0408C40.5065 16.0546 41.3139 15.2558 42.3106 15.2558H58.7757C59.3548 15.2558 59.9004 15.5312 60.2401 15.994C60.2735 16.0381 60.3125 16.0877 60.3515 16.1318L92.6024 52.2189C95.2027 55.1334 98.9445 56.7973 102.876 56.7973H113.784C114.78 56.7973 115.588 55.9984 115.588 55.0122V17.0408C115.588 16.0546 116.395 15.2558 117.392 15.2558H130.7C131.697 15.2558 132.504 16.0546 132.504 17.0408V55.0067C132.504 55.9929 133.311 56.7918 134.308 56.7918H147.738C148.735 56.7918 149.543 55.9929 149.543 55.0067V17.0408C149.543 16.0546 150.35 15.2558 151.347 15.2558H163.669C164.248 15.2558 164.799 14.9803 165.133 14.512L173.625 2.83188C174.482 1.64734 173.631 0 172.161 0H109.647L109.669 0Z",
+        "M61.3476 56.7972H70.8247C71.8214 56.7972 72.6287 55.9983 72.6287 55.0066V33.74C72.6287 33.3268 72.484 32.9246 72.2167 32.605L60.7184 18.7377C60.2228 18.1371 59.2373 18.4897 59.2484 19.2666L59.5435 55.0231C59.5491 56.0038 60.3565 56.7972 61.3476 56.7972Z",
+      ],
+    },
+  },
 
   /** Browser chrome / splash screen color (manifest theme_color and background_color). */
   themeColor: "#08090a",

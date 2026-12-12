@@ -6,14 +6,14 @@
 // cleared on sign-out and unlink.
 // Bump the version line when this file must reach installed apps (any byte change triggers an update).
 // Brand values below mirror src/brand/index.ts (this file is static and cannot import it).
-// Version: 2026-12 TNT integration (offline access QR).
+// Version: 2026-12 branded access QR (vector, no pixelated rendering).
 const OFFLINE_HTML = `<!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sin conexión · TNT Deluxe Gym</title>
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#08090a;color:#f5f4f2;font-family:system-ui,sans-serif;text-align:center;padding:24px}
 h1{color:#ff5a4f;font-size:1.4rem;font-weight:800}p{color:#a8a49d}button{margin-top:16px;padding:12px 20px;border:0;border-radius:12px;background:#cc0107;color:#fff;font-weight:600;font-size:1rem}
 #qr{display:none}body.qr{background:#fff;color:#000;place-items:start center}body.qr #msg{display:none}body.qr #qr{display:flex;flex-direction:column;align-items:center;gap:14px;max-width:24rem;width:100%}
-#qr img{width:100%;max-width:22rem;aspect-ratio:1;image-rendering:pixelated}#qr .code{font:700 1.9rem ui-monospace,monospace;letter-spacing:.15em}#qr .name{font-size:1.5rem;font-weight:700}#qr p{color:#525252;font-size:.9rem}
+#qr img{width:100%;max-width:22rem;aspect-ratio:1}#qr .code{font:700 1.9rem ui-monospace,monospace;letter-spacing:.15em}#qr .name{font-size:1.5rem;font-weight:700}#qr p{color:#525252;font-size:.9rem}
 #qr button{background:#e5e5e5;color:#000}</style>
 </head><body><div id="msg"><h1>Sin conexión</h1><p>La app de TNT Deluxe Gym necesita internet para guardar tus entrenamientos y hablar con tu coach.</p>
 <button onclick="location.reload()">Reintentar</button><div><button id="showqr" style="display:none">Mostrar mi QR de acceso</button></div></div>
