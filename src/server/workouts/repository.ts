@@ -11,6 +11,7 @@ import { epley1RM } from "@/domain/oneRepMax";
 import { CYCLE_WEEKS, DELOAD_WEEK_INDEX } from "@/domain/periodization";
 import type { CardioSession, StrengthSession } from "@/domain/progression";
 import type { XpCardioEntry, XpStrengthEntry } from "@/domain/xp";
+import { appTimeZoneName } from "../clock";
 
 export interface StrengthSessionDetail extends StrengthSession {
   workoutId: string;
@@ -190,6 +191,46 @@ export async function getTrainedDatesBetween(db: DbExecutor, userId: string, sta
     .from(workouts)
     .where(and(eq(workouts.userId, userId), between(workouts.performedOn, start, end)));
   return rows.map((r) => r.performedOn);
+}
+
+/**
+ * Distinct trained dates in `[start, end]` of each of `userIds` in one query, keyed by user id
+ * (users without workouts are absent).
+ *
+ * `onTimeOnly`: a date counts only if that workout has a strength set or cardio log made
+ * before the end of the next day (`logged_at < performed_on + 2` at local midnight in the app
+ * time zone, the same grace as the duo bonus). This stops back-filling a closed week; watch
+ * imports keep their real session end time, so they count when they happened.
+ */
+export async function getTrainedDatesForUsers(
+  db: DbExecutor,
+  userIds: string[],
+  start: string,
+  end: string,
+  { onTimeOnly = false }: { onTimeOnly?: boolean } = {},
+): Promise<Map<string, string[]>> {
+  const ids = [...new Set(userIds)];
+  if (!ids.length) return new Map();
+  const conditions = [inArray(workouts.userId, ids), between(workouts.performedOn, start, end)];
+  if (onTimeOnly) {
+    const cutoff = sql`((${workouts.performedOn} + 2)::timestamp at time zone ${appTimeZoneName()}::text)`;
+    conditions.push(sql`(
+      exists (select 1 from ${strengthSets} where ${strengthSets.workoutId} = ${workouts.id} and ${strengthSets.loggedAt} < ${cutoff})
+      or exists (select 1 from ${cardioLogs} where ${cardioLogs.workoutId} = ${workouts.id} and ${cardioLogs.loggedAt} < ${cutoff})
+    )`);
+  }
+  const rows = await db
+    .selectDistinct({ userId: workouts.userId, performedOn: workouts.performedOn })
+    .from(workouts)
+    .where(and(...conditions))
+    .orderBy(asc(workouts.userId), asc(workouts.performedOn));
+  const result = new Map<string, string[]>();
+  for (const r of rows) {
+    const dates = result.get(r.userId);
+    if (dates) dates.push(r.performedOn);
+    else result.set(r.userId, [r.performedOn]);
+  }
+  return result;
 }
 
 export async function countWorkoutsBetween(db: DbExecutor, userId: string, start: string, end: string): Promise<number> {
