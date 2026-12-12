@@ -380,6 +380,11 @@ h1 {
     transform: scale(0.75);
   }
 }
+@keyframes glow-in {
+  from {
+    transform: scale(0.6);
+  }
+}
 @keyframes shimmer {
   from {
     background-position: -200% 0;
@@ -405,6 +410,9 @@ h1 {
   }
   .anim-pop {
     animation: pop-in var(--dur-base) var(--ease-out-quart);
+  }
+  .anim-glow {
+    animation: glow-in 900ms var(--ease-out-quart);
   }
   .skeleton {
     animation: shimmer 1.4s linear infinite;
@@ -477,6 +485,16 @@ h1 {
     animation: none;
     opacity: 1;
   }
+}
+
+/* Gate screens (login, no invitation, membership blocked, linking): the one warm glow behind the logo. */
+.gate-glow {
+  background: radial-gradient(
+    closest-side,
+    color-mix(in oklab, var(--color-brand) 30%, transparent),
+    color-mix(in oklab, var(--color-brand) 9%, transparent) 55%,
+    transparent
+  );
 }
 
 /* Full-screen flows (onboarding, training player): canvas with a faint brand glow. */

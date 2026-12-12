@@ -1,9 +1,11 @@
-import { CalendarX2, MapPin, UserX, WifiOff } from "lucide-react";
+import { CalendarX2, IdCard, MapPin, UserX, WifiOff } from "lucide-react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { GateActions, GateBody, GateBrand, GateMessage, GateShell } from "@/components/gate/GateShell";
 import { SignOutForm } from "@/components/profile/SignOutForm";
 import { MembershipRecheck } from "@/components/tnt/MembershipRecheck";
 import { StatusChip } from "@/components/tnt/StatusChip";
+import { IconTile } from "@/components/ui/IconTile";
 import { membershipBlockCopy, membershipBlockPlan, membershipRecheckLabel } from "@/domain/membershipGate";
 import { formatTntDate } from "@/domain/tntMembership";
 import { LINK_REQUIRED_PATH, requireSignedInUser } from "@/server/users/currentUser";
@@ -28,41 +30,48 @@ export default async function MembershipBlockedPage() {
   const Icon = reason === "unverified" ? WifiOff : reason === "suspended" || reason === "member_inactive" ? UserX : CalendarX2;
 
   return (
-    <main className="flex min-h-[80dvh] flex-col items-center justify-center gap-5 text-center">
-      <div className="rounded-2xl bg-warning/15 p-4 text-warning">
-        <Icon className="size-10" />
-      </div>
-      <h1 className="text-2xl font-bold">{copy.title}</h1>
-      <p className="max-w-sm text-sm text-ink-2">{copy.body}</p>
+    <GateShell>
+      <GateBody className="gap-10">
+        <GateBrand />
+        <GateMessage icon={Icon} tone="warning" title={copy.title}>
+          <p>{copy.body}</p>
+        </GateMessage>
 
-      {sede && (
-        <section className="card flex w-full max-w-sm items-start gap-3 text-left">
-          <MapPin className="mt-0.5 size-5 shrink-0 text-accent" />
-          <div>
-            <p className="text-xs text-muted uppercase">Tu sede</p>
-            <p className="font-semibold">{sede.name}</p>
-            {(sede.address || sede.district) && <p className="text-sm text-muted">{[sede.address, sede.district].filter(Boolean).join(", ")}</p>}
+        {(sede || plan) && (
+          <div className="list-group w-full text-left">
+            {sede && (
+              <section className="flex items-start gap-3 px-4 py-3">
+                <IconTile icon={MapPin} />
+                <div className="min-w-0">
+                  <p className="t-eyebrow">Tu sede</p>
+                  <p className="t-headline mt-0.5 text-[15px]">{sede.name}</p>
+                  {(sede.address || sede.district) && <p className="t-meta">{[sede.address, sede.district].filter(Boolean).join(", ")}</p>}
+                </div>
+              </section>
+            )}
+            {plan && (
+              <section className="flex min-h-14 items-center gap-3 px-4 py-3">
+                <IconTile icon={IdCard} />
+                <div className="min-w-0 flex-1">
+                  <p className="t-headline truncate text-[15px]">{plan.planName}</p>
+                  <p className="t-meta">
+                    {plan.dateLabel}: {formatTntDate(plan.date)}
+                  </p>
+                </div>
+                {plan.chip && <StatusChip {...plan.chip} />}
+              </section>
+            )}
           </div>
-        </section>
-      )}
+        )}
+      </GateBody>
 
-      {plan && (
-        <section className="card flex w-full max-w-sm items-center justify-between gap-3 text-left">
-          <div className="min-w-0">
-            <p className="truncate font-semibold">{plan.planName}</p>
-            <p className="text-sm text-muted">
-              {plan.dateLabel}: {formatTntDate(plan.date)}
-            </p>
-          </div>
-          {plan.chip && <StatusChip {...plan.chip} />}
-        </section>
-      )}
-
-      <div className="flex w-full max-w-sm flex-col gap-3">
+      <GateActions>
         <MembershipRecheck label={membershipRecheckLabel(reason)} />
-        <SignOutForm className="w-full" buttonClassName="btn-secondary w-full" />
-      </div>
-      <p className="max-w-sm text-xs text-faint">Tus entrenamientos, rutinas y progreso siguen guardados. Volverás a verlos en cuanto tu membresía esté vigente.</p>
-    </main>
+        <SignOutForm className="w-full" buttonClassName="btn-ghost h-12 w-full" />
+        <p className="t-meta mt-2 text-center text-balance text-faint">
+          Tus entrenamientos, rutinas y progreso siguen guardados. Volverás a verlos en cuanto tu membresía esté vigente.
+        </p>
+      </GateActions>
+    </GateShell>
   );
 }

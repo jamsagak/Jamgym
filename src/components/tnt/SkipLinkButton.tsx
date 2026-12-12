@@ -12,7 +12,7 @@ export function SkipLinkButton() {
     <button
       type="button"
       disabled={pending}
-      className="text-sm text-muted underline"
+      className="btn-ghost h-12 w-full"
       onClick={() =>
         startTransition(async () => {
           await dismissLinkPromptAction();

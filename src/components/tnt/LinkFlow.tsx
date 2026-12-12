@@ -11,6 +11,7 @@ import {
   verifyOtpChallengeAction,
 } from "@/app/vincular/actions";
 import { FormError } from "@/components/ui/FormError";
+import { IconTile } from "@/components/ui/IconTile";
 import { useToast } from "@/components/ui/Toast";
 import { DOCUMENT_TYPE_LABELS, DOCUMENT_TYPES, type DocumentType } from "@/domain/tntLink";
 import type { LinkSuggestion } from "@/server/tnt/links";
@@ -56,22 +57,22 @@ export function LinkFlow({ suggestion, openChallenge, notice }: { suggestion: Li
 
   if (step === "confirm" && suggestion) {
     return (
-      <section className="card flex flex-col items-center gap-4 text-center">
-        <div className="flex size-16 items-center justify-center rounded-full bg-brand/15 text-accent">
-          <UserRound className="size-8" />
-        </div>
-        <h2 className="text-2xl font-bold">¿Eres tú?</h2>
-        <p className="text-lg">
-          <span className="font-semibold">
+      <section className="card flex flex-col items-center gap-4 p-5 text-center">
+        <span className="flex size-14 items-center justify-center rounded-full bg-tint text-ink-2 ring-1 ring-hairline">
+          <UserRound className="size-6" strokeWidth={1.75} aria-hidden="true" />
+        </span>
+        <h2 className="t-title">¿Eres tú?</h2>
+        <p className="t-headline">
+          <span>
             {suggestion.firstName} {suggestion.lastInitial ? `${suggestion.lastInitial}.` : ""}
           </span>{" "}
-          · <span className="text-muted">{suggestion.homeGymName}</span>
+          · <span className="font-normal text-muted">{suggestion.homeGymName}</span>
         </p>
-        <p className="text-sm text-muted">Tu email de Google coincide con un socio de TNT. Vincúlalo para ver tu membresía y tu QR de acceso.</p>
+        <p className="t-meta max-w-[34ch] text-balance">Tu email de Google coincide con un socio de TNT. Vincúlalo para ver tu membresía y tu QR de acceso.</p>
         {error && <FormError>{error}</FormError>}
         <button
           type="button"
-          className="btn-primary h-12 w-full"
+          className="btn-primary btn-lg mt-1 w-full"
           disabled={pending}
           onClick={() =>
             run(async () => {
@@ -81,11 +82,11 @@ export function LinkFlow({ suggestion, openChallenge, notice }: { suggestion: Li
             })
           }
         >
-          <BadgeCheck className="size-5" /> Sí, soy yo
+          <BadgeCheck className="size-5" aria-hidden="true" /> Sí, soy yo
         </button>
         <button
           type="button"
-          className="btn-secondary h-12 w-full"
+          className="btn-ghost h-12 w-full"
           disabled={pending}
           onClick={() =>
             run(async () => {
@@ -103,7 +104,7 @@ export function LinkFlow({ suggestion, openChallenge, notice }: { suggestion: Li
   if (step === "otp") {
     return (
       <form
-        className="card flex flex-col gap-3"
+        className="card flex flex-col gap-4 p-5"
         onSubmit={(e) => {
           e.preventDefault();
           run(async () => {
@@ -113,10 +114,12 @@ export function LinkFlow({ suggestion, openChallenge, notice }: { suggestion: Li
           });
         }}
       >
-        <MailCheck className="size-8 text-accent" />
-        <h2 className="text-xl font-bold">Revisa tu correo</h2>
-        <p className="text-sm text-ink-2">
-          TNT envió un código de 6 dígitos a <span className="font-semibold">{masked}</span>.
+        <div className="flex items-center gap-3">
+          <IconTile icon={MailCheck} size="lg" />
+          <h2 className="t-headline text-lg">Revisa tu correo</h2>
+        </div>
+        <p className="t-body">
+          TNT envió un código de 6 dígitos a <span className="font-semibold text-ink">{masked}</span>.
         </p>
         <label className="flex flex-col gap-1.5">
           <span className="label">Código</span>
@@ -131,12 +134,12 @@ export function LinkFlow({ suggestion, openChallenge, notice }: { suggestion: Li
           />
         </label>
         {error && <FormError>{error}</FormError>}
-        <button type="submit" className="btn-primary h-12" disabled={pending || otp.length !== 6}>
+        <button type="submit" className="btn-primary btn-lg w-full" disabled={pending || otp.length !== 6}>
           {pending ? "Comprobando…" : "Vincular"}
         </button>
         <button
           type="button"
-          className="text-sm text-muted underline"
+          className="btn-ghost -mt-1 w-full"
           onClick={() =>
             run(async () => {
               await cancelOtpChallengeAction();
@@ -146,7 +149,7 @@ export function LinkFlow({ suggestion, openChallenge, notice }: { suggestion: Li
             })
           }
         >
-          Volver a introducir mis datos
+          Volver a ingresar mis datos
         </button>
       </form>
     );
@@ -154,7 +157,7 @@ export function LinkFlow({ suggestion, openChallenge, notice }: { suggestion: Li
 
   return (
     <form
-      className="card flex flex-col gap-3"
+      className="card flex flex-col gap-4 p-5"
       onSubmit={(e) => {
         e.preventDefault();
         run(async () => {
@@ -167,10 +170,14 @@ export function LinkFlow({ suggestion, openChallenge, notice }: { suggestion: Li
         });
       }}
     >
-      <h2 className="text-xl font-bold">Vincula con tu código de socio</h2>
-      {notice && <p className="text-sm text-warning">{notice}</p>}
-      {restarted && <p className="text-sm text-warning">Escribe de nuevo tu documento para recibir otro código.</p>}
-      <p className="text-sm text-muted">Te enviaremos un código al email que tienes registrado en TNT.</p>
+      <div className="flex flex-col gap-1">
+        <h2 className="t-headline text-lg">Vincula con tu código de socio</h2>
+        <p className="t-meta">Te enviaremos un código al email que tienes registrado en TNT.</p>
+      </div>
+      {notice && <p className="rounded-control bg-warning/10 px-3.5 py-2.5 text-meta text-warning-soft">{notice}</p>}
+      {restarted && (
+        <p className="rounded-control bg-warning/10 px-3.5 py-2.5 text-meta text-warning-soft">Escribe de nuevo tu documento para recibir otro código.</p>
+      )}
       <label className="flex flex-col gap-1.5">
         <span className="label">Código de socio</span>
         <input
@@ -209,10 +216,10 @@ export function LinkFlow({ suggestion, openChallenge, notice }: { suggestion: Li
         </label>
       </div>
       {error && <FormError>{error}</FormError>}
-      <button type="submit" className="btn-primary h-12" disabled={pending || !code.trim() || !documentNumber.trim()}>
+      <button type="submit" className="btn-primary btn-lg w-full" disabled={pending || !code.trim() || !documentNumber.trim()}>
         {pending ? "Enviando…" : "Enviarme el código"}
       </button>
-      <p className="text-xs text-faint">Tu documento solo se usa para que TNT te identifique: la app no lo guarda.</p>
+      <p className="text-center text-meta text-faint">Tu documento solo se usa para que TNT te identifique: la app no lo guarda.</p>
     </form>
   );
 }

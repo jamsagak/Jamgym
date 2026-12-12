@@ -14,7 +14,7 @@ export function MembershipRecheck({ label }: { label: string }) {
     <div className="flex w-full flex-col gap-2">
       <button
         type="button"
-        className="btn-primary h-12 w-full"
+        className="btn-primary btn-lg w-full text-[15px]"
         disabled={pending}
         onClick={() =>
           startTransition(async () => {
@@ -31,10 +31,10 @@ export function MembershipRecheck({ label }: { label: string }) {
           })
         }
       >
-        <RefreshCw className={`size-5 ${pending ? "animate-spin" : ""}`} /> {pending ? "Comprobando…" : label}
+        <RefreshCw className={`size-5 shrink-0 ${pending ? "motion-safe:animate-spin" : ""}`} aria-hidden="true" /> {pending ? "Comprobando…" : label}
       </button>
       {message && (
-        <p role="status" className="text-center text-sm text-warning">
+        <p role="status" className="text-center text-meta text-warning">
           {message}
         </p>
       )}

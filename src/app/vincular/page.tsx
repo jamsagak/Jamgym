@@ -1,7 +1,8 @@
-import { BadgeCheck } from "lucide-react";
+import { BadgeCheck, Link2 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { GateActions, GateBody, GateBrand, GateMessage, GateShell } from "@/components/gate/GateShell";
 import { SignOutForm } from "@/components/profile/SignOutForm";
 import { BackButton } from "@/components/ui/BackButton";
 import { LinkFlow } from "@/components/tnt/LinkFlow";
@@ -24,39 +25,45 @@ export default async function LinkPage() {
   if (current.status === "membership-blocked") redirect(MEMBERSHIP_BLOCKED_PATH);
   const { user } = current;
   const required = current.status === "link-required";
+  const topBar = required ? undefined : <BackButton fallback="/perfil" />;
   const header = (
-    <header className="flex items-center gap-3">
-      {!required && <BackButton fallback="/perfil" />}
-      <h1 className="text-2xl font-bold">Membresía TNT</h1>
+    <header className="flex flex-col items-center gap-8 text-center">
+      <GateBrand />
+      <h1 className="t-title">Membresía TNT</h1>
     </header>
   );
 
   if (getTntGateway().kind === "disabled") {
     return (
-      <main className="flex flex-col gap-5">
-        {header}
-        <p className="card text-sm text-muted">La conexión con TNT todavía no está activa. Cuando lo esté, podrás vincular tu membresía desde aquí.</p>
-      </main>
+      <GateShell topBar={topBar}>
+        <GateBody className="gap-8">
+          <GateBrand />
+          <GateMessage icon={Link2} title="Membresía TNT">
+            <p>La conexión con TNT todavía no está activa. Cuando lo esté, podrás vincular tu membresía desde aquí.</p>
+          </GateMessage>
+        </GateBody>
+      </GateShell>
     );
   }
 
   const link = await getActiveLink(user.id);
   if (link) {
     return (
-      <main className="flex flex-col gap-5">
-        {header}
-        <div className="card flex flex-col gap-3">
-          <p className="flex items-center gap-2 font-medium">
-            <BadgeCheck className="size-5 text-success" /> Tu cuenta ya está vinculada
-          </p>
-          <p className="text-sm text-muted">
-            Socio <span className="num">{link.memberCode}</span>
-          </p>
-          <Link href="/membresia" className="btn-primary">
+      <GateShell topBar={topBar}>
+        <GateBody className="gap-8">
+          <GateBrand />
+          <GateMessage icon={BadgeCheck} tone="success" eyebrow="Membresía TNT" title="Tu cuenta ya está vinculada">
+            <p>
+              Socio <span className="num text-ink-2">{link.memberCode}</span>
+            </p>
+          </GateMessage>
+        </GateBody>
+        <GateActions>
+          <Link href="/membresia" className="btn-primary btn-lg w-full">
             Ver mi membresía
           </Link>
-        </div>
-      </main>
+        </GateActions>
+      </GateShell>
     );
   }
 
@@ -71,15 +78,19 @@ export default async function LinkPage() {
   const challenge = await getOpenChallenge(user.id);
 
   return (
-    <main className="flex flex-col gap-5">
-      {header}
-      {required && (
-        <p className="card text-sm text-ink-2">
-          Para usar la app como socio, primero vincula tu cuenta con tu membresía. Así comprobamos que tu membresía está vigente.
-        </p>
-      )}
-      <LinkFlow suggestion={suggestion} openChallenge={challenge?.maskedDestination ?? null} notice={notice} />
-      {required ? <SignOutForm className="flex justify-center" buttonClassName="inline-flex items-center gap-1.5 text-sm text-muted underline" /> : <SkipLinkButton />}
-    </main>
+    <GateShell topBar={topBar}>
+      <div className="anim-rise flex flex-1 flex-col gap-6 py-8">
+        {header}
+        {required && (
+          <p className="t-body -mt-2 text-center text-balance text-muted">
+            Para usar la app como socio, primero vincula tu cuenta con tu membresía. Así comprobamos que tu membresía está vigente.
+          </p>
+        )}
+        <LinkFlow suggestion={suggestion} openChallenge={challenge?.maskedDestination ?? null} notice={notice} />
+      </div>
+      <GateActions>
+        {required ? <SignOutForm className="w-full" buttonClassName="btn-ghost h-12 w-full" /> : <SkipLinkButton />}
+      </GateActions>
+    </GateShell>
   );
 }
