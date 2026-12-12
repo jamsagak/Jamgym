@@ -20,23 +20,23 @@ export function InviteList({ kind, invites, today }: { kind: InviteListKind; inv
 
   return (
     <>
-      <ul className="card flex flex-col divide-y divide-line p-0">
+      <ul className="list-group">
         {invites.map((invite) => (
-          <li key={invite.id} className="flex flex-col gap-2 px-4 py-3">
-            <div className="flex items-center gap-3">
+          <li key={invite.id} className="flex flex-col gap-3 px-4 py-3">
+            <div className="flex min-h-11 items-center gap-3">
               <Link href={`/amigos/${invite.person.username}`} className="shrink-0" aria-hidden="true" tabIndex={-1}>
-                <Avatar name={invite.person.name} username={invite.person.username} image={invite.person.image} size="sm" />
+                <Avatar name={invite.person.name} username={invite.person.username} image={invite.person.image} />
               </Link>
               <div className="min-w-0 flex-1">
-                <Link href={`/amigos/${invite.person.username}`} className="block truncate font-medium hover:underline">
+                <Link href={`/amigos/${invite.person.username}`} className="t-headline block truncate text-[15px] hover:underline">
                   {personLabel(invite.person)}
                 </Link>
-                <p className="num text-sm text-ink-2">{sessionLabel(invite.date, invite.time, today)}</p>
+                <p className="num text-meta text-ink-2">{sessionLabel(invite.date, invite.time, today)}</p>
               </div>
               {kind === "sent" && <SentStatus invite={invite} />}
               {kind === "recent" && <RecentBadge invite={invite} />}
             </div>
-            {invite.note && <p className="text-sm break-words text-muted">“{invite.note}”</p>}
+            {invite.note && <p className="t-meta rounded-control bg-tint px-3 py-2 break-words text-ink-2">“{invite.note}”</p>}
 
             {kind === "received" && (
               <>
@@ -44,7 +44,7 @@ export function InviteList({ kind, invites, today }: { kind: InviteListKind; inv
                   <button
                     type="button"
                     disabled={pending}
-                    className="btn-primary flex-1 px-3 py-2 text-sm"
+                    className="btn-primary h-11 flex-1 px-4"
                     onClick={() => act(() => respondTrainingInviteAction(invite.id, "accept"), "¡A entrenar juntos!")}
                   >
                     <Check className="size-4" /> Aceptar
@@ -52,13 +52,13 @@ export function InviteList({ kind, invites, today }: { kind: InviteListKind; inv
                   <button
                     type="button"
                     disabled={pending}
-                    className="btn-secondary flex-1 px-3 py-2 text-sm"
+                    className="btn-secondary flex-1"
                     onClick={() => act(() => respondTrainingInviteAction(invite.id, "decline"), "Invitación rechazada")}
                   >
                     <X className="size-4" /> Rechazar
                   </button>
                 </div>
-                <p className="text-xs text-muted">
+                <p className="t-meta">
                   Acepta antes de registrar tu entreno para sumar el bonus de dúo. Si aceptas, cada uno verá si el otro entrenó ese día
                   (solo sí/no).
                 </p>
@@ -67,8 +67,8 @@ export function InviteList({ kind, invites, today }: { kind: InviteListKind; inv
 
             {kind === "upcoming" && (
               <div className="flex items-center justify-between gap-2">
-                <p className="text-xs text-muted">Los dos tienen que registrar un entreno ese día, después de aceptar.</p>
-                <button type="button" disabled={pending} className="btn-secondary shrink-0 px-3 py-1.5 text-sm" onClick={() => setConfirm(invite)}>
+                <p className="t-meta">Los dos tienen que registrar un entreno ese día, después de aceptar.</p>
+                <button type="button" disabled={pending} className="btn-ghost btn-sm shrink-0" onClick={() => setConfirm(invite)}>
                   Cancelar
                 </button>
               </div>
@@ -78,7 +78,7 @@ export function InviteList({ kind, invites, today }: { kind: InviteListKind; inv
               <button
                 type="button"
                 disabled={pending}
-                className="btn-secondary self-end px-3 py-1.5 text-sm"
+                className="btn-ghost btn-sm -mr-2 self-end"
                 onClick={() => act(() => cancelTrainingInviteAction(invite.id), "Invitación cancelada")}
               >
                 Cancelar invitación
@@ -117,7 +117,7 @@ export function InviteList({ kind, invites, today }: { kind: InviteListKind; inv
 }
 
 function SentStatus({ invite }: { invite: InviteView }) {
-  if (invite.state === "expired") return <span className="chip shrink-0 text-faint">Caducada</span>;
+  if (invite.state === "expired") return <span className="chip shrink-0 text-muted">Caducada</span>;
   return (
     <span className="chip shrink-0 text-muted">
       <Clock className="size-3" /> Esperando
@@ -129,17 +129,17 @@ function SentStatus({ invite }: { invite: InviteView }) {
 function RecentBadge({ invite }: { invite: InviteView }) {
   if (invite.bonus === "awarded") {
     return (
-      <span className="chip shrink-0 bg-reward/12 text-reward-soft">
+      <span className="chip-reward shrink-0">
         <Users className="size-3" /> ¡Entrenaron juntos! +{DUO_XP} XP
       </span>
     );
   }
   if (invite.bonus === "none") {
     return (
-      <span className="chip shrink-0 text-success">
+      <span className="chip-success shrink-0">
         <Users className="size-3" /> Entrenaron juntos
       </span>
     );
   }
-  return <span className="chip shrink-0 text-faint">Sin bonus de dúo</span>;
+  return <span className="chip shrink-0 text-muted">Sin bonus de dúo</span>;
 }

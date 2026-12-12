@@ -64,7 +64,9 @@ export function FriendActions({
   const { pending, act } = useFriendAction(onChanged);
   const [menu, setMenu] = useState(false);
   const [confirm, setConfirm] = useState<"remove" | "block" | null>(null);
-  const size = compact ? "px-3 py-2 text-sm" : "";
+  // Compact (lists): quiet small buttons, so a list never shows a column of red pills.
+  const size = compact ? "btn-sm" : "";
+  const lead = compact ? "btn-secondary" : "btn-primary";
 
   if (relation === "self") return null;
 
@@ -75,7 +77,7 @@ export function FriendActions({
           <button
             type="button"
             disabled={pending}
-            className={`btn-primary ${size}`}
+            className={`${lead} ${size}`}
             onClick={() => act(() => sendFriendRequestAction(username), (d) => SENT_MESSAGES[String(d)] ?? "Solicitud enviada")}
           >
             <UserPlus className="size-4" /> Enviar solicitud
@@ -98,7 +100,7 @@ export function FriendActions({
             <button
               type="button"
               disabled={pending || !requestId}
-              className={`btn-primary ${size}`}
+              className={`${lead} ${size}`}
               onClick={() => requestId && act(() => acceptFriendRequestAction(requestId), "¡Ahora son amigos!")}
             >
               <Check className="size-4" /> Aceptar
@@ -106,7 +108,7 @@ export function FriendActions({
             <button
               type="button"
               disabled={pending || !requestId}
-              className={`btn-secondary ${size}`}
+              className={`btn-ghost ${size}`}
               onClick={() => requestId && act(() => declineFriendRequestAction(requestId), "Solicitud rechazada")}
             >
               <X className="size-4" /> Rechazar
@@ -137,9 +139,9 @@ export function FriendActions({
           type="button"
           onClick={() => setMenu(true)}
           aria-label={`Más opciones para ${displayName}`}
-          className={`btn-secondary ${compact ? "px-2 py-2" : "px-3"}`}
+          className={`btn-icon ${compact ? "hit-44 size-9" : ""}`}
         >
-          <MoreHorizontal className="size-4" />
+          <MoreHorizontal className="size-5" strokeWidth={1.75} />
         </button>
       )}
 

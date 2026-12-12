@@ -1,9 +1,14 @@
-import { ArrowLeft, Handshake, Link2, Search, UserPlus, Users } from "lucide-react";
+import { Link2, Search, UserPlus, Users } from "lucide-react";
 import Link from "next/link";
-import { Avatar, PersonName } from "@/components/social/Avatar";
+import { Avatar } from "@/components/social/Avatar";
 import { FriendActions } from "@/components/social/FriendActions";
 import { InviteLinkCard } from "@/components/social/InviteLinkCard";
 import { UserSearch } from "@/components/social/UserSearch";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ListRow } from "@/components/ui/ListRow";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { SectionHeader } from "@/components/ui/SectionHeader";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { listBlockedUsers, listFriendRequests, listFriends, type PersonCard } from "@/server/social/friends";
 import { getFriendInviteToken } from "@/server/social/usernames";
 import { requireUser } from "@/server/users/currentUser";
@@ -29,39 +34,33 @@ export default async function FriendsPage({ searchParams }: { searchParams: Prom
   const [friends, requests] = await Promise.all([listFriends(user.id), listFriendRequests(user.id)]);
 
   return (
-    <main className="flex flex-col gap-5">
-      <header className="flex items-center gap-2">
-        <Link href="/perfil" className="btn-secondary px-2 py-2" aria-label="Volver a Perfil">
-          <ArrowLeft className="size-4" />
-        </Link>
-        <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-bold">Amigos</h1>
-          <p className="truncate text-sm text-muted">Tu usuario: @{user.username}</p>
-        </div>
-        <Link href="/juntos" className="btn-secondary shrink-0 px-3 py-2 text-sm">
-          <Handshake className="size-4" /> Entrenar juntos
-        </Link>
-      </header>
-
-      <nav aria-label="Secciones de amigos" className="grid grid-cols-4 gap-1 rounded-2xl border border-line bg-surface/70 p-1">
-        {TABS.map((t) => (
-          <Link
-            key={t.id}
-            href={t.id === "amigos" ? "/amigos" : `/amigos?tab=${t.id}`}
-            aria-current={tab === t.id ? "page" : undefined}
-            className={`relative rounded-xl px-1 py-2 text-center text-xs font-semibold transition ${
-              tab === t.id ? "bg-brand text-on-brand" : "text-muted hover:text-ink"
-            }`}
-          >
-            {t.label}
-            {t.id === "solicitudes" && requests.received.length > 0 && (
-              <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-on-brand">
-                {requests.received.length}
-              </span>
-            )}
-          </Link>
-        ))}
-      </nav>
+    <main className="flex flex-col gap-8">
+      <div>
+        <PageHeader
+          title="Amigos"
+          back={{ fallback: "/perfil" }}
+          action={
+            <Link href="/juntos" className="btn-icon" aria-label="Entrenar juntos" title="Entrenar juntos">
+              <Users className="size-5" strokeWidth={1.75} />
+            </Link>
+          }
+          subtitle={
+            <>
+              Tu usuario: <span className="num text-ink-2">@{user.username}</span>
+            </>
+          }
+        />
+        <SegmentedControl
+          label="Secciones de amigos"
+          active={tab}
+          items={TABS.map((t) => ({
+            key: t.id,
+            label: t.label,
+            href: t.id === "amigos" ? "/amigos" : `/amigos?tab=${t.id}`,
+            count: t.id === "solicitudes" ? requests.received.length : undefined,
+          }))}
+        />
+      </div>
 
       {tab === "amigos" && <FriendsTab friends={friends} userId={user.id} />}
       {tab === "solicitudes" && <RequestsTab requests={requests} />}
@@ -71,13 +70,29 @@ export default async function FriendsPage({ searchParams }: { searchParams: Prom
   );
 }
 
-/** A person with optional actions, stacked under the name so it is never squeezed on narrow screens. */
-function PersonRow({ person, children }: { person: PersonCard; children?: React.ReactNode }) {
+/** A tappable person row (avatar, name and @usuario) for a `.list-group`. */
+function PersonLinkRow({ person }: { person: PersonCard }) {
   return (
-    <li className="flex flex-col gap-2 px-4 py-3">
-      <Link href={`/amigos/${person.username}`} className="flex min-w-0 items-center gap-3">
+    <ListRow
+      href={`/amigos/${person.username}`}
+      leading={<Avatar name={person.name} username={person.username} image={person.image} />}
+      title={<span className="block truncate">{person.name || `@${person.username}`}</span>}
+      subtitle={person.name ? <span className="num">@{person.username}</span> : undefined}
+      chevron
+    />
+  );
+}
+
+/** A person with actions stacked under the name, so it is never squeezed on narrow screens. */
+function PersonActionRow({ person, children }: { person: PersonCard; children?: React.ReactNode }) {
+  return (
+    <li className="flex flex-col gap-3 px-4 py-3">
+      <Link href={`/amigos/${person.username}`} className="flex min-h-11 min-w-0 items-center gap-3">
         <Avatar name={person.name} username={person.username} image={person.image} />
-        <PersonName name={person.name} username={person.username} />
+        <span className="flex min-w-0 flex-col">
+          <span className="t-headline truncate text-[15px]">{person.name || `@${person.username}`}</span>
+          {person.name && <span className="t-meta num truncate">@{person.username}</span>}
+        </span>
       </Link>
       {children}
     </li>
@@ -88,39 +103,59 @@ async function FriendsTab({ friends, userId }: { friends: PersonCard[]; userId: 
   const blocked = await listBlockedUsers(userId);
   return (
     <>
-      {friends.length === 0 ? (
-        <section className="card flex flex-col items-center gap-3 py-8 text-center">
-          <Users className="size-10 text-accent/60" aria-hidden="true" />
-          <p className="text-sm text-muted">Todavía no tienes amigos en {brand.shortName}. Búscalos por su usuario o comparte tu enlace.</p>
-          <div className="flex w-full gap-2">
-            <Link href="/amigos?tab=buscar" className="btn-primary flex-1">
-              <Search className="size-4" /> Buscar
-            </Link>
-            <Link href="/amigos?tab=enlace" className="btn-secondary flex-1">
-              <Link2 className="size-4" /> Mi enlace
-            </Link>
-          </div>
-        </section>
-      ) : (
+      {friends.length > 0 && (
         <section>
-          <h2 className="section-title">
-            <Users className="size-4 text-accent" /> {friends.length} {friends.length === 1 ? "amigo" : "amigos"}
-          </h2>
-          <ul className="card flex flex-col divide-y divide-line p-0">
+          <SectionHeader title={`${friends.length} ${friends.length === 1 ? "amigo" : "amigos"}`} />
+          <ul className="list-group">
             {friends.map((f) => (
-              <PersonRow key={f.username} person={f} />
+              <li key={f.username}>
+                <PersonLinkRow person={f} />
+              </li>
             ))}
           </ul>
         </section>
       )}
+      {friends.length <= 1 && (
+        <section className="card">
+          {friends.length === 0 ? (
+            <EmptyState
+              icon={UserPlus}
+              title="Suma a tu gente"
+              body={`Todavía no tienes amigos en ${brand.shortName}. Comparte tu enlace o busca por usuario.`}
+              action={
+                <>
+                  <Link href="/amigos?tab=buscar" className="btn-secondary">
+                    <Search className="size-5" strokeWidth={1.75} /> Buscar por usuario
+                  </Link>
+                  <Link href="/amigos?tab=enlace" className="btn-ghost">
+                    <Link2 className="size-5" strokeWidth={1.75} /> Compartir mi enlace
+                  </Link>
+                </>
+              }
+            />
+          ) : (
+            <EmptyState
+              icon={UserPlus}
+              title="Suma a tu gente"
+              body="Comparte tu enlace o busca por usuario."
+              action={
+                <Link href="/amigos?tab=buscar" className="btn-secondary">
+                  <Search className="size-5" strokeWidth={1.75} /> Buscar amigos
+                </Link>
+              }
+              compact
+            />
+          )}
+        </section>
+      )}
       {blocked.length > 0 && (
         <section>
-          <h2 className="section-title text-faint">Bloqueados</h2>
-          <ul className="card flex flex-col divide-y divide-line p-0">
+          <SectionHeader title="Bloqueados" />
+          <ul className="list-group">
             {blocked.map((b) => (
-              <PersonRow key={b.username} person={b}>
+              <PersonActionRow key={b.username} person={b}>
                 <FriendActions username={b.username} displayName={b.name || `@${b.username}`} relation="blocking" requestId={null} compact />
-              </PersonRow>
+              </PersonActionRow>
             ))}
           </ul>
         </section>
@@ -133,15 +168,13 @@ function RequestsTab({ requests }: { requests: Awaited<ReturnType<typeof listFri
   return (
     <>
       <section>
-        <h2 className="section-title">
-          <UserPlus className="size-4 text-accent" /> Recibidas
-        </h2>
+        <SectionHeader title="Recibidas" />
         {requests.received.length === 0 ? (
-          <p className="card text-sm text-muted">No tienes solicitudes pendientes.</p>
+          <p className="card-quiet t-meta">No tienes solicitudes pendientes.</p>
         ) : (
-          <ul className="card flex flex-col divide-y divide-line p-0">
+          <ul className="list-group">
             {requests.received.map((r) => (
-              <PersonRow key={r.requestId} person={r}>
+              <PersonActionRow key={r.requestId} person={r}>
                 <FriendActions
                   username={r.username}
                   displayName={r.name || `@${r.username}`}
@@ -149,19 +182,19 @@ function RequestsTab({ requests }: { requests: Awaited<ReturnType<typeof listFri
                   requestId={r.requestId}
                   compact
                 />
-              </PersonRow>
+              </PersonActionRow>
             ))}
           </ul>
         )}
       </section>
       <section>
-        <h2 className="section-title">Enviadas</h2>
+        <SectionHeader title="Enviadas" />
         {requests.sent.length === 0 ? (
-          <p className="card text-sm text-muted">No has enviado solicitudes pendientes.</p>
+          <p className="card-quiet t-meta">No has enviado solicitudes pendientes.</p>
         ) : (
-          <ul className="card flex flex-col divide-y divide-line p-0">
+          <ul className="list-group">
             {requests.sent.map((r) => (
-              <PersonRow key={r.requestId} person={r}>
+              <PersonActionRow key={r.requestId} person={r}>
                 <FriendActions
                   username={r.username}
                   displayName={r.name || `@${r.username}`}
@@ -169,7 +202,7 @@ function RequestsTab({ requests }: { requests: Awaited<ReturnType<typeof listFri
                   requestId={r.requestId}
                   compact
                 />
-              </PersonRow>
+              </PersonActionRow>
             ))}
           </ul>
         )}

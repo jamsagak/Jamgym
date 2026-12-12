@@ -1,15 +1,16 @@
-import { ArrowLeft, CalendarDays, ChevronRight, Dumbbell, Eye, Flame, Lock, Scale, Trophy } from "lucide-react";
-import Link from "next/link";
+import { Eye, Lock, Trophy } from "lucide-react";
 import { notFound } from "next/navigation";
-import { AchievementIcon } from "@/components/game/AchievementBadge";
-import { PlayerCard } from "@/components/game/PlayerCard";
-import { Avatar } from "@/components/social/Avatar";
+import { AchievementBadge } from "@/components/game/AchievementBadge";
+import { PlayerCard, type HeroStat } from "@/components/game/PlayerCard";
 import { CopyRoutineButton } from "@/components/social/CopyRoutineButton";
 import { FriendActions } from "@/components/social/FriendActions";
 import { CreateChallengeButton } from "@/components/together/CreateChallengeButton";
 import { InviteToTrainSheet } from "@/components/together/InviteToTrainSheet";
+import { IconTile } from "@/components/ui/IconTile";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { SectionHeader } from "@/components/ui/SectionHeader";
 import { formatAchievementDate } from "@/domain/achievementLog";
-import { addDays, formatShortDate } from "@/domain/dates";
+import { addDays, formatDayLabel, formatShortDate } from "@/domain/dates";
 import { INVITE_HORIZON_DAYS } from "@/domain/together";
 import { appTimeZone, today } from "@/server/clock";
 import { getFriendProfile, type FriendProfileView } from "@/server/social/profile";
@@ -20,15 +21,24 @@ import { brand } from "@/brand";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Amigo" };
 
-function PrivateCard({ title, icon }: { title: string; icon: React.ReactNode }) {
+/** "12,5" for display (data keeps the dot). */
+const kg = (value: number) => String(value).replace(".", ",");
+
+/** A quiet locked/notice line with a neutral icon tile. */
+function Notice({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="card-quiet t-meta flex items-center gap-3 text-ink-2">
+      <IconTile icon={Lock} />
+      {children}
+    </p>
+  );
+}
+
+function PrivateCard({ title }: { title: string }) {
   return (
     <section>
-      <h2 className="section-title">
-        {icon} {title}
-      </h2>
-      <p className="card flex items-center gap-2 text-sm text-muted">
-        <Lock className="size-4 shrink-0 text-faint" /> Privado
-      </p>
+      <SectionHeader title={title} />
+      <Notice>Privado</Notice>
     </section>
   );
 }
@@ -45,72 +55,74 @@ export default async function FriendProfilePage({ params }: { params: Promise<{ 
   const common = relation === "friends" ? await getCommonDays(user.id, person.username) : null;
   const date = today();
 
+  const stats: HeroStat[] = [];
+  if (profile.stats) {
+    stats.push({ label: "Racha", value: profile.stats.streak, unit: profile.stats.streak === 1 ? "día" : "días" });
+  }
+  if (profile.achievements) stats.push({ label: "Logros", value: profile.achievements.total });
+
   return (
-    <main className="flex flex-col gap-5">
-      <header className="flex items-center gap-2">
-        <Link href="/amigos" className="btn-secondary px-2 py-2" aria-label="Volver a Amigos">
-          <ArrowLeft className="size-4" />
-        </Link>
-        <h1 className="truncate text-2xl font-bold">{relation === "self" ? "Tu perfil público" : "Perfil"}</h1>
-      </header>
+    <main className="flex flex-col gap-8">
+      <PageHeader
+        title={relation === "self" ? "Tu perfil público" : "Perfil"}
+        back={{ fallback: "/amigos" }}
+        action={
+          relation === "friends" ? (
+            <FriendActions username={person.username} displayName={displayName} relation={relation} requestId={profile.requestId} />
+          ) : undefined
+        }
+      />
 
-      {relation === "self" && (
-        <p className="card flex items-start gap-2 border-info/30 text-sm text-info-soft">
-          <Eye className="mt-0.5 size-4 shrink-0" /> Así te ven tus amigos. Cambia lo que compartes en Perfil → Privacidad.
-        </p>
-      )}
+      <div className="-mt-2 flex flex-col gap-3">
+        {relation === "self" && (
+          <p className="t-meta flex items-start gap-2 rounded-card border border-info/30 bg-info/10 p-3 text-info-soft">
+            <Eye className="mt-px size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" /> Así te ven tus amigos. Cambia lo que compartes en Perfil →
+            Privacidad.
+          </p>
+        )}
 
-      <section className="card flex flex-col items-center gap-3 text-center">
-        <Avatar name={person.name} username={person.username} image={person.image} size="lg" />
-        <div>
-          <p className="text-xl font-bold">{displayName}</p>
-          <p className="text-sm text-muted">@{person.username}</p>
-          {profile.stats && <p className="mt-1 text-xs text-faint">En {brand.shortName} desde el {formatShortDate(profile.stats.memberSince)}</p>}
-        </div>
-        <FriendActions username={person.username} displayName={displayName} relation={relation} requestId={profile.requestId} />
-        {relation === "request_received" && <p className="text-xs text-muted">Te ha enviado una solicitud de amistad.</p>}
-      </section>
+        <PlayerCard
+          name={displayName}
+          progress={profile.stats?.level ?? null}
+          person={person}
+          meta={profile.stats ? `En ${brand.shortName} desde el ${formatShortDate(profile.stats.memberSince)}` : undefined}
+          stats={stats}
+        >
+          {relation !== "self" && relation !== "friends" && relation !== "blocked_by" ? (
+            <div className="flex flex-col gap-2">
+              <FriendActions username={person.username} displayName={displayName} relation={relation} requestId={profile.requestId} />
+              {relation === "request_received" && <p className="t-meta">Te ha enviado una solicitud de amistad.</p>}
+            </div>
+          ) : null}
+        </PlayerCard>
+      </div>
 
       {common && (
-        <section className="card flex flex-col gap-2">
-          <h2 className="section-title mb-0">Entrenar juntos</h2>
-          <div className="flex gap-2">
-            <InviteToTrainSheet
-              username={person.username}
-              displayName={displayName}
-              common={common}
-              today={date}
-              maxDate={addDays(date, INVITE_HORIZON_DAYS)}
-            />
-            <CreateChallengeButton username={person.username} displayName={displayName} />
+        <section>
+          <SectionHeader title="Entrenar juntos" />
+          <div className="card flex flex-col gap-3">
+            <div className="flex gap-2">
+              <InviteToTrainSheet
+                username={person.username}
+                displayName={displayName}
+                common={common}
+                today={date}
+                maxDate={addDays(date, INVITE_HORIZON_DAYS)}
+              />
+              <CreateChallengeButton username={person.username} displayName={displayName} className="btn-secondary h-12 flex-1" />
+            </div>
+            {common.reason === "no_shared_routine" && <p className="t-meta">Sin días en común visibles.</p>}
           </div>
-          {common.reason === "no_shared_routine" && <p className="text-xs text-muted">Sin días en común visibles.</p>}
         </section>
       )}
 
       {!isFriendView && (
-        <p className="card flex items-center gap-2 text-sm text-muted">
-          <Lock className="size-4 shrink-0 text-faint" />
-          {relation === "blocking"
-            ? "Has bloqueado a esta persona."
-            : "Solo sus amigos pueden ver su actividad, sus logros y su rutina."}
-        </p>
+        <Notice>
+          {relation === "blocking" ? "Has bloqueado a esta persona." : "Solo sus amigos pueden ver su actividad, sus logros y su rutina."}
+        </Notice>
       )}
 
-      {isFriendView && access.privateActivity && (
-        <p className="card flex items-center gap-2 text-sm text-muted">
-          <Lock className="size-4 shrink-0 text-faint" /> Su actividad es privada.
-        </p>
-      )}
-
-      {profile.stats && (
-        <>
-          <PlayerCard name={displayName} progress={profile.stats.level} />
-          <p className={`chip self-start ${profile.stats.streak > 0 ? "bg-reward/12 text-reward-soft" : "text-muted"}`}>
-            <Flame className="size-3.5" /> Racha: {profile.stats.streak}
-          </p>
-        </>
-      )}
+      {isFriendView && access.privateActivity && <Notice>Su actividad es privada.</Notice>}
 
       {isFriendView && !access.privateActivity && <Sections profile={profile} self={relation === "self"} />}
     </main>
@@ -124,70 +136,67 @@ function Sections({ profile, self }: { profile: FriendProfileView; self: boolean
     <>
       {access.achievements && profile.achievements ? (
         <section>
-          <div className="flex items-center justify-between">
-            <h2 className="section-title">
-              <Trophy className="size-4 text-reward" /> Logros
-            </h2>
-            {profile.achievements.total > 0 && (
-              <Link href={`/amigos/${person.username}/logros`} className="mb-2 flex items-center text-xs text-muted hover:text-ink">
-                Ver todos ({profile.achievements.total}) <ChevronRight className="size-3" />
-              </Link>
-            )}
-          </div>
+          <SectionHeader
+            title="Logros"
+            action={profile.achievements.total > 0 ? { href: `/amigos/${person.username}/logros`, label: `Ver todos (${profile.achievements.total})` } : undefined}
+          />
           {profile.achievements.recent.length ? (
-            <ul className="card flex flex-col gap-2">
+            <ul className="flex flex-col gap-2">
               {profile.achievements.recent.map((a) => (
-                <li key={a.id} className="flex items-center gap-2 text-sm">
-                  <AchievementIcon code={a.code} className="size-4 shrink-0 text-reward" />
-                  <span className="min-w-0 flex-1 truncate">{a.title}</span>
-                  <time dateTime={a.unlockedAt.toISOString()} className="shrink-0 text-xs text-faint">
-                    {formatAchievementDate(a.unlockedAt, timeZone)}
-                  </time>
+                <li key={a.id}>
+                  <AchievementBadge
+                    code={a.code}
+                    title={a.title}
+                    xp={a.xp}
+                    meta={<time dateTime={a.unlockedAt.toISOString()}>{formatAchievementDate(a.unlockedAt, timeZone)}</time>}
+                  />
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="card text-sm text-muted">Todavía no hay logros.</p>
+            <p className="card-quiet t-meta">Todavía no hay logros.</p>
           )}
         </section>
       ) : (
-        <PrivateCard title="Logros" icon={<Trophy className="size-4 text-reward" />} />
+        <PrivateCard title="Logros" />
       )}
 
       {access.workouts && profile.workouts ? (
         <section>
-          <h2 className="section-title">
-            <Dumbbell className="size-4 text-accent" /> Entrenamientos recientes
-          </h2>
+          <SectionHeader title="Entrenamientos recientes" />
           {profile.workouts.recent.length ? (
-            <ul className="card flex flex-col divide-y divide-line py-1">
+            <ul className="list-group">
               {profile.workouts.recent.map((w) => (
-                <li key={w.id} className="flex items-center justify-between gap-2 py-2.5 text-sm">
+                <li key={w.id} className="flex min-h-14 items-center justify-between gap-3 px-4 py-3">
                   <span className="min-w-0">
-                    <span className="block truncate font-medium">{w.title}</span>
-                    <span className="block text-xs text-faint">
-                      {formatShortDate(w.date)} · {w.exercises} {w.exercises === 1 ? "ejercicio" : "ejercicios"}
+                    <span className="t-headline block truncate text-[15px]">{w.title}</span>
+                    <span className="t-meta block">
+                      <span className="num">{formatDayLabel(w.date, "short")}</span> · <span className="num">{w.exercises}</span>{" "}
+                      {w.exercises === 1 ? "ejercicio" : "ejercicios"}
                     </span>
                   </span>
                   {w.prs > 0 && (
-                    <span className="chip shrink-0 bg-reward/12 text-reward-soft">
-                      <Trophy className="size-3" /> {w.prs} {w.prs === 1 ? "récord" : "récords"}
+                    <span className="chip-reward shrink-0">
+                      <Trophy className="size-3" aria-hidden="true" /> <span className="num">{w.prs}</span> {w.prs === 1 ? "récord" : "récords"}
                     </span>
                   )}
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="card text-sm text-muted">Todavía no ha registrado entrenamientos.</p>
+            <p className="card-quiet t-meta">Todavía no ha registrado entrenamientos.</p>
           )}
           {profile.workouts.topPrs.length > 0 && (
-            <div className="card mt-3 flex flex-col gap-2">
-              <p className="label">Mejores marcas</p>
-              <ul className="flex flex-col gap-1.5 text-sm">
+            <div className="mt-3">
+              <p className="t-eyebrow mb-2">Mejores marcas</p>
+              <ul className="list-group">
                 {profile.workouts.topPrs.map((p) => (
-                  <li key={p.exerciseName} className="flex justify-between gap-2">
-                    <span className="truncate">{p.exerciseName}</span>
-                    <span className="shrink-0 font-semibold text-accent-soft">{p.weightKg} kg</span>
+                  <li key={p.exerciseName} className="flex min-h-12 items-center justify-between gap-3 px-4 py-2.5">
+                    <span className="t-body truncate text-ink">{p.exerciseName}</span>
+                    <span className="flex shrink-0 items-baseline gap-1">
+                      <span className="num-display text-lg leading-none text-ink">{kg(p.weightKg)}</span>
+                      <span className="t-meta">kg</span>
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -195,31 +204,30 @@ function Sections({ profile, self }: { profile: FriendProfileView; self: boolean
           )}
         </section>
       ) : (
-        <PrivateCard title="Entrenamientos recientes" icon={<Dumbbell className="size-4 text-accent" />} />
+        <PrivateCard title="Entrenamientos recientes" />
       )}
 
       {access.routine ? (
         <section>
-          <h2 className="section-title">
-            <CalendarDays className="size-4 text-accent" /> Rutina activa
-          </h2>
+          <SectionHeader title="Rutina activa" />
           {profile.routine ? (
-            <div className="card flex flex-col gap-3">
-              <p className="font-medium">{profile.routine.name}</p>
-              <ul className="flex flex-col gap-3">
+            <div className="card flex flex-col gap-4">
+              <p className="t-headline">{profile.routine.name}</p>
+              <ul className="flex flex-col gap-4">
                 {profile.routine.days.map((d) => (
-                  <li key={d.dayOfWeek}>
-                    <p className="text-sm font-semibold text-ink">
-                      {d.dayName} <span className="font-normal text-muted">· {d.title}</span>
+                  <li key={d.dayOfWeek} className="flex flex-col gap-1.5">
+                    <p className="flex items-baseline gap-1.5">
+                      <span className="t-eyebrow">{d.dayName}</span>
+                      <span className="t-meta truncate">· {d.title}</span>
                     </p>
-                    <ul className="mt-1 flex flex-col gap-0.5 text-sm text-ink-2">
+                    <ul className="flex flex-col divide-y divide-hairline rounded-control bg-tint">
                       {d.exercises.map((e, i) => (
-                        <li key={`${d.dayOfWeek}-${i}`} className="flex justify-between gap-2">
-                          <span className="truncate">
+                        <li key={`${d.dayOfWeek}-${i}`} className="flex items-center justify-between gap-2 px-3 py-2 text-meta">
+                          <span className="truncate text-ink">
                             {e.name}
-                            {e.custom && <span className="ml-1 text-xs text-faint">(personalizado)</span>}
+                            {e.custom && <span className="ml-1 text-muted">(personalizado)</span>}
                           </span>
-                          <span className="shrink-0 text-faint">
+                          <span className="num shrink-0 text-ink-2">
                             {e.sets} × {e.repMin === e.repMax ? e.repMin : `${e.repMin}-${e.repMax}`}
                           </span>
                         </li>
@@ -231,11 +239,11 @@ function Sections({ profile, self }: { profile: FriendProfileView; self: boolean
               {!self && <CopyRoutineButton username={person.username} routineName={profile.routine.name} />}
             </div>
           ) : (
-            <p className="card text-sm text-muted">No tiene una rutina activa.</p>
+            <p className="card-quiet t-meta">No tiene una rutina activa.</p>
           )}
         </section>
       ) : (
-        <PrivateCard title="Rutina" icon={<CalendarDays className="size-4 text-accent" />} />
+        <PrivateCard title="Rutina" />
       )}
 
       {profile.bodyWeight && <WeightTrend data={profile.bodyWeight} />}
@@ -255,30 +263,31 @@ function WeightTrend({ data }: { data: NonNullable<FriendProfileView["bodyWeight
     .join(" ");
   return (
     <section>
-      <h2 className="section-title">
-        <Scale className="size-4 text-accent" /> Tendencia de peso
-      </h2>
-      <div className="card flex flex-col gap-2">
+      <SectionHeader title="Tendencia de peso" />
+      <div className="card flex flex-col gap-3">
         {last ? (
           <>
-            <p className="text-sm text-ink-2">
-              Último: <span className="font-semibold">{last.weightKg} kg</span>
+            <div className="flex items-baseline justify-between gap-2">
+              <p className="flex items-baseline gap-1">
+                <span className="t-eyebrow mr-1">Último</span>
+                <span className="num-display text-[28px] leading-none text-ink">{kg(last.weightKg)}</span>
+                <span className="t-meta">kg</span>
+              </p>
               {changeKg !== null && (
-                <span className="text-muted">
-                  {" "}
-                  · {changeKg > 0 ? "+" : ""}
-                  {changeKg} kg en 90 días
+                <span className="chip num">
+                  {changeKg > 0 ? "+" : ""}
+                  {kg(changeKg)} kg · 90 días
                 </span>
               )}
-            </p>
+            </div>
             {points.length > 1 && (
               <svg viewBox="0 0 100 30" preserveAspectRatio="none" className="h-16 w-full" aria-hidden="true">
-                <polyline points={line} fill="none" className="stroke-brand-strong" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+                <polyline points={line} fill="none" className="stroke-brand-strong" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
               </svg>
             )}
           </>
         ) : (
-          <p className="text-sm text-muted">Sin pesajes en los últimos 90 días.</p>
+          <p className="t-meta">Sin pesajes en los últimos 90 días.</p>
         )}
       </div>
     </section>

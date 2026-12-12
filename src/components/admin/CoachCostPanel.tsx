@@ -1,4 +1,3 @@
-import { CircleDollarSign } from "lucide-react";
 import type { CoachCostReport } from "@/server/coach/usageEvents";
 
 /** Small amounts (per message) need more decimals than totals. */
@@ -14,10 +13,10 @@ function usd(amount: number): string {
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="rounded-xl bg-surface/60 p-3">
-      <p className="text-xs text-muted">{label}</p>
-      <p className="text-lg font-semibold">{value}</p>
-      {hint && <p className="text-xs text-faint">{hint}</p>}
+    <div className="rounded-control border border-hairline bg-tint p-3">
+      <p className="t-eyebrow">{label}</p>
+      <p className="num-display mt-1 text-xl text-ink">{value}</p>
+      {hint && <p className="t-meta">{hint}</p>}
     </div>
   );
 }
@@ -29,17 +28,15 @@ export function CoachCostPanel({ report, models }: { report: CoachCostReport; mo
   }`;
   return (
     <section>
-      <h2 className="section-title">
-        <CircleDollarSign className="size-4 text-success" /> Coste del coach
-      </h2>
+      <h3 className="t-label mb-3">Coste del coach</h3>
       <div className="card flex flex-col gap-4">
-        <p className="text-sm text-muted">
+        <p className="t-meta">
           Últimos {report.days} días. Importes estimados a partir de los tokens que devuelve la API y los precios de
           Anthropic del {report.pricesAsOf}; la factura real puede variar.
         </p>
 
         {report.turns === 0 ? (
-          <p className="text-sm text-faint">Todavía no hay mensajes con el coach en este periodo.</p>
+          <p className="t-meta">Todavía no hay mensajes con el coach en este periodo.</p>
         ) : (
           <>
             <div className="grid grid-cols-2 gap-2">
@@ -51,7 +48,7 @@ export function CoachCostPanel({ report, models }: { report: CoachCostReport; mo
 
             <div className="flex flex-col gap-1.5">
               <p className="text-sm font-medium">Modelo que respondió</p>
-              <div className="flex h-2 overflow-hidden rounded-full bg-raised" aria-hidden>
+              <div className="flex h-2 overflow-hidden rounded-full bg-track" aria-hidden>
                 <div className="bg-info" style={{ width: `${report.fastPct}%` }} />
                 <div className="bg-reward" style={{ width: `${report.smartPct}%` }} />
               </div>
@@ -78,7 +75,7 @@ export function CoachCostPanel({ report, models }: { report: CoachCostReport; mo
 
             <div className="flex flex-col gap-1">
               <p className="text-sm font-medium">Por persona</p>
-              <ul className="flex flex-col divide-y divide-line">
+              <ul className="flex flex-col divide-y divide-hairline">
                 {report.perUser.map((u) => (
                   <li key={u.userId} className="flex items-center justify-between gap-2 py-2">
                     <div className="min-w-0">

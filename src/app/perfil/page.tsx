@@ -1,27 +1,28 @@
-import { Award, ChevronRight, ClipboardList, Dumbbell, Scale, Smartphone, Swords } from "lucide-react";
-import Link from "next/link";
+import { Award, Bell, ChevronDown, ClipboardList, Dumbbell, Ruler, Shield, ShieldCheck, UserRound, UserRoundCog, Users, Weight } from "lucide-react";
 import { coachModelConfig } from "@/ai/models";
 import { CoachCostPanel } from "@/components/admin/CoachCostPanel";
 import { InvitesPanel } from "@/components/admin/InvitesPanel";
 import { TrainersPanel } from "@/components/admin/TrainersPanel";
 import { TntCard } from "@/components/tnt/TntCard";
 import { AchievementIcon } from "@/components/game/AchievementBadge";
-import { PlayerCard } from "@/components/game/PlayerCard";
+import { PlayerCard, type HeroStat } from "@/components/game/PlayerCard";
 import { GoogleHealthCard } from "@/components/health/GoogleHealthCard";
 import { ProgressBar } from "@/components/game/ProgressBar";
-import { AccountCard } from "@/components/profile/AccountCard";
+import { DetailsRow } from "@/components/profile/DetailsRow";
 import { ProfileForm } from "@/components/profile/ProfileForm";
+import { SignOutForm } from "@/components/profile/SignOutForm";
 import { InstallAppButton } from "@/components/pwa/InstallAppButton";
-import { FriendsCard } from "@/components/social/FriendsCard";
 import { NotificationBell } from "@/components/social/NotificationBell";
 import { IdentityForm, PrivacyForm } from "@/components/social/SocialSettings";
-import { formatAchievementDate } from "@/domain/achievementLog";
+import { IconTile } from "@/components/ui/IconTile";
+import { ListRow } from "@/components/ui/ListRow";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { SectionHeader } from "@/components/ui/SectionHeader";
 import { goalsOf } from "@/domain/goals";
 import type { EquipmentItem, FocusArea, Motivation } from "@/domain/types";
 import { coachDailyLimit, isAuthEnabled, isDevLoginEnabled } from "@/lib/auth";
 import { getProfile } from "@/server/athlete/service";
 import { getCoachCostReport } from "@/server/coach/usageEvents";
-import { appTimeZone } from "@/server/clock";
 import { getAchievementTotals, getPlayerLevel, getSkills, listAchievements } from "@/server/gamification/service";
 import { getHealthConnection } from "@/server/health/connection";
 import { getFriendCounts } from "@/server/social/friends";
@@ -77,187 +78,287 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
     user.isAdmin ? listUninvitedUsers(user) : Promise.resolve([]),
   ]);
   const tntState = getTntGateway().kind === "disabled" ? "disabled" : tntLink ? "linked" : "unlinked";
-  const timeZone = appTimeZone();
+  const canSignOut = isAuthEnabled() || isDevLoginEnabled();
+  const role = user.isAdmin ? "Administrador" : trainer ? "Entrenador" : "Socio";
+  // Presentation only: trained muscle groups first (stable order otherwise).
+  const sortedSkills = [...skills].sort((a, b) => Number(b.xp > 0) - Number(a.xp > 0));
+  const trainedSkills = skills.filter((s) => s.xp > 0).length;
+  const stats: HeroStat[] = [
+    { label: "Logros", value: achievementTotals.count },
+    { label: "Amigos", value: friendCounts.friends },
+    { label: "Músculos", value: trainedSkills, unit: `/${skills.length}` },
+  ];
+  const showGym = tntState !== "disabled" || (trainer && !user.isAdmin);
 
   return (
-    <main className="flex flex-col gap-5">
-      <header className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">Perfil</h1>
-        <NotificationBell unread={unread} />
-      </header>
+    <main className="flex flex-col gap-8">
+      <PageHeader title="Perfil" action={<NotificationBell unread={unread} />} />
 
-      <AccountCard
-        name={user.name || profile.name || null}
-        email={user.email}
-        image={user.image}
-        isAdmin={user.isAdmin}
-        canSignOut={isAuthEnabled() || isDevLoginEnabled()}
-      />
-
-      <PlayerCard name={profile.name || user.name || ""} progress={player} />
-
-      <TntCard state={tntState} memberCode={tntLink?.memberCode ?? null} />
-
-      {trainer && (
-        <Link href="/entrenador" className="card flex items-center gap-3 hover:border-line-strong">
-          <Dumbbell className="size-5 text-accent" />
-          <span className="flex-1">
-            <span className="block font-medium">Entrenador</span>
-            <span className="block text-sm text-muted">Socios, fichas y plantillas de rutinas</span>
-          </span>
-          <ChevronRight className="size-4 text-faint" />
-        </Link>
-      )}
-
-      <FriendsCard friends={friendCounts.friends} pendingReceived={friendCounts.pendingReceived} />
-
-      <Link href="/cuerpo" className="card flex items-center gap-3 hover:border-line-strong">
-        <Scale className="size-5 text-accent" />
-        <span className="flex-1">
-          <span className="block font-medium">Cuerpo</span>
-          <span className="block text-sm text-muted">
-            Peso{profile.bodyweightKg ? ` · ${profile.bodyweightKg} kg` : ""}, pasos, sueño y pulso en reposo
-          </span>
-        </span>
-        <ChevronRight className="size-4 text-faint" />
-      </Link>
-
-      <section className="card flex flex-col gap-2">
-        <h2 className="flex items-center gap-2 font-medium">
-          <Smartphone className="size-5 text-accent" /> App en tu teléfono
-        </h2>
-        <InstallAppButton />
-      </section>
-
-      <GoogleHealthCard
-        available={health.available}
-        state={health.state}
-        lastSyncAt={health.lastSyncAt}
-        summary={health.summary}
-        lastError={health.lastError}
-        missingScopes={health.missingScopes.length}
-        flash={healthFlash ?? null}
-      />
+      <div className="-mt-2">
+        <PlayerCard
+          name={profile.name || user.name || ""}
+          progress={player}
+          person={{ username: identity.username, image: user.image }}
+          role={
+            <>
+              {user.isAdmin && <ShieldCheck className="size-3.5" aria-hidden="true" />}
+              {role}
+            </>
+          }
+          stats={stats}
+        />
+      </div>
 
       <section>
-        <h2 className="section-title">
-          <Swords className="size-4 text-accent" /> Habilidades
-        </h2>
-        <ul className="card flex flex-col gap-3">
-          {skills.map((s) => (
-            <li key={s.muscleGroup}>
-              <div className="flex justify-between text-sm">
-                <span className="font-medium">{s.label}</span>
-                <span className="text-muted">
-                  Nv. {s.level} · {s.xp} XP
+        <SectionHeader title="Progreso" />
+        <div className="list-group">
+          <ListRow
+            href="/logros"
+            icon={Award}
+            iconTone="reward"
+            title="Logros"
+            subtitle={
+              achievementTotals.count > 0 ? (
+                <>
+                  <span className="num">{achievementTotals.count}</span> {achievementTotals.count === 1 ? "logro" : "logros"} ·{" "}
+                  <span className="num">+{achievementTotals.xp}</span> XP
+                </>
+              ) : (
+                "Todavía no hay logros. ¡A entrenar!"
+              )
+            }
+            trailing={
+              recentAchievements.length > 0 ? (
+                <span className="flex shrink-0 -space-x-2" aria-hidden="true">
+                  {recentAchievements.map((a) => (
+                    <span
+                      key={a.id}
+                      className="flex size-8 items-center justify-center rounded-full ring-2 ring-surface"
+                      style={{ backgroundImage: "var(--gradient-reward)" }}
+                    >
+                      <AchievementIcon code={a.code} className="size-4 text-reward" />
+                    </span>
+                  ))}
                 </span>
-              </div>
-              <ProgressBar ratio={s.ratio} className="mt-1 h-1.5" color={s.xp > 0 ? "bg-brand" : "bg-line-strong"} />
+              ) : undefined
+            }
+            chevron
+          />
+        </div>
+
+        <div className="mt-6 mb-3 flex items-baseline justify-between gap-3">
+          <h3 className="t-eyebrow">Habilidades</h3>
+          <p className="t-meta">Sube entrenando cada grupo</p>
+        </div>
+        <ul className="grid grid-cols-3 gap-2">
+          {sortedSkills.map((s) => (
+            <li key={s.muscleGroup} className={`card flex flex-col gap-1.5 p-3 ${s.xp > 0 ? "" : "opacity-55"}`}>
+              <span className="t-meta truncate text-ink-2">{s.label}</span>
+              <span className="flex items-baseline gap-1">
+                <span className="t-eyebrow">Nv.</span>
+                <span className="num-display text-2xl leading-none text-ink">{s.level}</span>
+              </span>
+              {s.xp > 0 ? (
+                <ProgressBar ratio={s.ratio} className="mt-1 h-1" />
+              ) : (
+                <span className="t-meta">Sin empezar</span>
+              )}
+              <span className="sr-only">
+                {s.xp} XP
+              </span>
             </li>
           ))}
         </ul>
       </section>
 
       <section>
-        <h2 className="section-title">
-          <Award className="size-4 text-reward" /> Logros
-        </h2>
-        <Link href="/logros" className="card flex flex-col gap-3 hover:border-line-strong">
-          <span className="flex items-center justify-between text-sm">
-            <span>
-              <span className="font-semibold">{achievementTotals.count}</span>{" "}
-              <span className="text-muted">
-                {achievementTotals.count === 1 ? "logro" : "logros"}
-                {achievementTotals.count > 0 && <> · +{achievementTotals.xp} XP</>}
-              </span>
-            </span>
-            <span className="flex items-center text-xs text-muted">
-              Ver todos <ChevronRight className="size-3" />
-            </span>
-          </span>
-          {recentAchievements.length ? (
-            <ul className="flex flex-col gap-2">
-              {recentAchievements.map((a) => (
-                <li key={a.id} className="flex items-center gap-2 text-sm">
-                  <AchievementIcon code={a.code} className="size-4 shrink-0 text-reward" />
-                  <span className="min-w-0 flex-1 truncate">{a.title}</span>
-                  <time dateTime={a.unlockedAt.toISOString()} className="shrink-0 text-xs text-faint">
-                    {formatAchievementDate(a.unlockedAt, timeZone)}
-                  </time>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <span className="text-sm text-muted">Todavía no hay logros. ¡A entrenar!</span>
-          )}
-        </Link>
+        <SectionHeader title="Social" />
+        <div className="list-group">
+          <ListRow
+            href={friendCounts.pendingReceived > 0 ? "/amigos?tab=solicitudes" : "/amigos"}
+            icon={UserRound}
+            title="Amigos"
+            subtitle={
+              friendCounts.friends === 0
+                ? "Busca a tus amigos o comparte tu enlace"
+                : `${friendCounts.friends} ${friendCounts.friends === 1 ? "amigo" : "amigos"}`
+            }
+            trailing={
+              friendCounts.pendingReceived > 0 ? (
+                <span className="chip-brand shrink-0" aria-label={`${friendCounts.pendingReceived} solicitudes pendientes`}>
+                  <span className="num">{friendCounts.pendingReceived}</span> {friendCounts.pendingReceived === 1 ? "solicitud" : "solicitudes"}
+                </span>
+              ) : undefined
+            }
+            chevron
+          />
+          <ListRow href="/juntos" icon={Users} title="Entrenar juntos" subtitle="Sesiones, ranking semanal y retos" chevron />
+          <ListRow
+            href="/notificaciones"
+            icon={Bell}
+            title="Notificaciones"
+            trailing={
+              unread > 0 ? (
+                <span className="chip-brand num shrink-0" aria-label={`${unread} sin leer`}>
+                  {unread > 9 ? "9+" : unread}
+                </span>
+              ) : undefined
+            }
+            chevron
+          />
+        </div>
       </section>
 
-      <IdentityForm username={identity.username} displayName={identity.displayName} usernameWaitDays={identity.usernameWaitDays} />
-
-      <PrivacyForm settings={privacy} username={identity.username} />
-
-      <ProfileForm
-        profile={{
-          name: profile.name,
-          goals: goalsOf(profile),
-          experience: profile.experience,
-          bodyweightKg: profile.bodyweightKg,
-          daysPerWeek: profile.daysPerWeek,
-          coachNotes: profile.coachNotes,
-          birthYear: profile.birthYear,
-          sex: profile.sex,
-          heightCm: profile.heightCm,
-          bodyFatPct: profile.bodyFatPct,
-          activityLevel: profile.activityLevel,
-          trainingDays: profile.trainingDays,
-          sessionMinutes: profile.sessionMinutes,
-          equipmentAccess: profile.equipmentAccess,
-          equipment: profile.equipment as EquipmentItem[] | null,
-          motivations: profile.motivations as Motivation[] | null,
-          focusAreas: profile.focusAreas as FocusArea[] | null,
-          targetWeightKg: profile.targetWeightKg,
-          injuries: profile.injuries,
-        }}
-      />
-
-      {user.isAdmin && (
-        <InvitesPanel
-          coachDailyLimit={coachDailyLimit()}
-          invites={invites.map((i) => ({
-            id: i.id,
-            email: i.email,
-            acceptedAt: i.acceptedAt?.toISOString() ?? null,
-            user: i.user && { id: i.user.id, name: i.user.name, coachDisabled: i.user.coachAccess !== "granted" },
-          }))}
-          uninvited={uninvited.map((u) => ({
-            id: u.id,
-            label: u.name || u.email || "Sin nombre",
-            email: u.email,
-            via: u.via,
-            coachDisabled: u.coachAccess !== "granted",
-          }))}
-        />
+      {showGym && (
+        <section>
+          <SectionHeader title="Gimnasio" />
+          <div className="list-group">
+            <TntCard state={tntState} memberCode={tntLink?.memberCode ?? null} />
+            {trainer && !user.isAdmin && (
+              <ListRow href="/entrenador" icon={Dumbbell} title="Entrenador" subtitle="Socios, fichas y plantillas de rutinas" chevron />
+            )}
+          </div>
+        </section>
       )}
 
+      <section>
+        <SectionHeader title="Cuerpo y salud" />
+        <div className="list-group">
+          <ListRow
+            href="/cuerpo"
+            icon={Weight}
+            title="Cuerpo"
+            subtitle={
+              <>
+                Peso
+                {profile.bodyweightKg ? (
+                  <>
+                    {" · "}
+                    <span className="num">{profile.bodyweightKg}</span> kg
+                  </>
+                ) : (
+                  ""
+                )}
+                , pasos, sueño y pulso en reposo
+              </>
+            }
+            chevron
+          />
+          <GoogleHealthCard
+            available={health.available}
+            state={health.state}
+            lastSyncAt={health.lastSyncAt}
+            summary={health.summary}
+            lastError={health.lastError}
+            missingScopes={health.missingScopes.length}
+            flash={healthFlash ?? null}
+            isAdmin={user.isAdmin}
+          />
+        </div>
+      </section>
+
+      <section>
+        <SectionHeader title="Ajustes" />
+        <div className="list-group">
+          <DetailsRow icon={UserRoundCog} title="Cuenta y usuario" subtitle={<span className="num">@{identity.username}</span>}>
+            {user.email && (
+              <p className="t-meta mb-4">
+                Cuenta: <span className="text-ink-2">{user.email}</span>
+              </p>
+            )}
+            <IdentityForm username={identity.username} displayName={identity.displayName} usernameWaitDays={identity.usernameWaitDays} />
+          </DetailsRow>
+          <DetailsRow
+            icon={Shield}
+            title="Privacidad"
+            subtitle={privacy.activityVisibility === "nobody" ? "Tu actividad: nadie" : "Tu actividad: tus amigos"}
+          >
+            <PrivacyForm settings={privacy} username={identity.username} />
+          </DetailsRow>
+          <DetailsRow icon={Ruler} title="Datos físicos" subtitle="Objetivos, medidas, material y días">
+            <ProfileForm
+              profile={{
+                name: profile.name,
+                goals: goalsOf(profile),
+                experience: profile.experience,
+                bodyweightKg: profile.bodyweightKg,
+                daysPerWeek: profile.daysPerWeek,
+                coachNotes: profile.coachNotes,
+                birthYear: profile.birthYear,
+                sex: profile.sex,
+                heightCm: profile.heightCm,
+                bodyFatPct: profile.bodyFatPct,
+                activityLevel: profile.activityLevel,
+                trainingDays: profile.trainingDays,
+                sessionMinutes: profile.sessionMinutes,
+                equipmentAccess: profile.equipmentAccess,
+                equipment: profile.equipment as EquipmentItem[] | null,
+                motivations: profile.motivations as Motivation[] | null,
+                focusAreas: profile.focusAreas as FocusArea[] | null,
+                targetWeightKg: profile.targetWeightKg,
+                injuries: profile.injuries,
+              }}
+            />
+          </DetailsRow>
+          <InstallAppButton />
+          <ListRow href="/onboarding" icon={ClipboardList} title="Repetir cuestionario" chevron />
+        </div>
+      </section>
+
       {user.isAdmin && (
-        <TrainersPanel
-          trainers={trainers.map((t) => ({
-            userId: t.userId,
-            label: t.name || t.email || "Entrenador",
-            source: t.source,
-            tntStaffId: t.tntStaffId,
-            gymIds: t.gymIds,
-            active: t.active,
-          }))}
-        />
+        <section>
+          <SectionHeader title="Administración" />
+          <details className="group">
+            <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-card border border-hairline bg-surface px-4 py-3 shadow-card transition duration-(--dur-fast) select-none hover:bg-raised/60 [&::-webkit-details-marker]:hidden">
+              <IconTile icon={ShieldCheck} />
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="t-headline text-[15px]">Panel de administración</span>
+                <span className="t-meta truncate">Invitaciones, entrenadores y coste del coach</span>
+              </span>
+              <ChevronDown
+                className="size-5 shrink-0 text-dim group-open:rotate-180 motion-safe:transition-transform motion-safe:duration-(--dur-base)"
+                aria-hidden="true"
+              />
+            </summary>
+            <div className="mt-6 flex flex-col gap-8">
+              {trainer && (
+                <div className="list-group">
+                  <ListRow href="/entrenador" icon={Dumbbell} title="Entrenador" subtitle="Socios, fichas y plantillas de rutinas" chevron />
+                </div>
+              )}
+              <InvitesPanel
+                coachDailyLimit={coachDailyLimit()}
+                invites={invites.map((i) => ({
+                  id: i.id,
+                  email: i.email,
+                  acceptedAt: i.acceptedAt?.toISOString() ?? null,
+                  user: i.user && { id: i.user.id, name: i.user.name, coachDisabled: i.user.coachAccess !== "granted" },
+                }))}
+                uninvited={uninvited.map((u) => ({
+                  id: u.id,
+                  label: u.name || u.email || "Sin nombre",
+                  email: u.email,
+                  via: u.via,
+                  coachDisabled: u.coachAccess !== "granted",
+                }))}
+              />
+              <TrainersPanel
+                trainers={trainers.map((t) => ({
+                  userId: t.userId,
+                  label: t.name || t.email || "Entrenador",
+                  source: t.source,
+                  tntStaffId: t.tntStaffId,
+                  gymIds: t.gymIds,
+                  active: t.active,
+                }))}
+              />
+              {coachCost && <CoachCostPanel report={coachCost} models={coachModelConfig().models} />}
+            </div>
+          </details>
+        </section>
       )}
 
-      {coachCost && <CoachCostPanel report={coachCost} models={coachModelConfig().models} />}
-
-      <Link href="/onboarding" className="btn-secondary">
-        <ClipboardList className="size-4" /> Repetir cuestionario
-      </Link>
+      {canSignOut && <SignOutForm className="-mt-2" buttonClassName="btn-danger-quiet h-12 w-full" />}
     </main>
   );
 }

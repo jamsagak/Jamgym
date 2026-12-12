@@ -1,7 +1,11 @@
-import { ArrowLeft, Award, Dumbbell, Watch } from "lucide-react";
+import { Award, Dumbbell } from "lucide-react";
 import Link from "next/link";
-import { AchievementIcon } from "@/components/game/AchievementBadge";
+import { AchievementLogList } from "@/components/game/AchievementLogList";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { StatTile } from "@/components/ui/StatTile";
 import { ACHIEVEMENT_PAGE_SIZE, isAchievementCategory, type AchievementCategory } from "@/domain/achievementLog";
+import { today } from "@/server/clock";
 import { getAchievementLog } from "@/server/gamification/service";
 import { requireUser } from "@/server/users/currentUser";
 
@@ -27,102 +31,42 @@ export default async function AchievementsPage({
   const requested = Number(ver);
   const limit = Number.isInteger(requested) && requested > ACHIEVEMENT_PAGE_SIZE ? requested : ACHIEVEMENT_PAGE_SIZE;
   const log = await getAchievementLog(user.id, { category, limit });
+  // Strength and cardio records together (counts already in the log).
+  const records = log.categories.filter((c) => c.id === "records" || c.id === "cardio").reduce((sum, c) => sum + c.count, 0);
 
   return (
-    <main className="flex flex-col gap-5">
-      <header className="flex items-center gap-2">
-        <Link href="/perfil" className="btn-secondary px-2 py-2" aria-label="Volver a Perfil">
-          <ArrowLeft className="size-4" />
-        </Link>
-        <div className="flex-1">
-          <h1 className="text-2xl font-bold">Logros</h1>
-          {log.total > 0 && (
-            <p className="text-sm text-muted">
-              {log.total} {log.total === 1 ? "logro" : "logros"} ·{" "}
-              <span className="text-reward-soft">+{log.totalXp} XP</span>
-            </p>
-          )}
-        </div>
-      </header>
+    <main className="flex flex-col gap-8">
+      <PageHeader title="Logros" back={{ fallback: "/perfil" }} />
 
       {log.total === 0 ? (
-        <section className="card flex flex-col items-center gap-3 py-8 text-center">
-          <Award className="size-10 text-reward/60" aria-hidden="true" />
-          <p className="text-sm text-muted">
-            Todavía no hay logros. Registra un entrenamiento para desbloquear el primero.
-          </p>
-          <Link href="/entrenar" className="btn-primary">
-            <Dumbbell className="size-4" /> Empezar a entrenar
-          </Link>
+        <section className="card">
+          <EmptyState
+            icon={Award}
+            title="Aún sin logros"
+            body="Registra un entrenamiento para desbloquear el primero."
+            action={
+              <Link href="/entrenar" className="btn-primary">
+                <Dumbbell className="size-5" strokeWidth={1.75} /> Empezar a entrenar
+              </Link>
+            }
+          />
         </section>
       ) : (
         <>
-          {log.categories.length > 1 && (
-            <nav aria-label="Filtrar por categoría" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-              <FilterChip href={hrefFor(null)} active={!category} label="Todos" count={log.total} />
-              {log.categories.map((c) => (
-                <FilterChip
-                  key={c.id}
-                  href={hrefFor(c.id)}
-                  active={category === c.id}
-                  label={c.label}
-                  count={c.count}
-                />
-              ))}
-            </nav>
-          )}
-
-          {log.months.length === 0 && <p className="card text-sm text-muted">No hay logros en esta categoría.</p>}
-
-          {log.months.map((month) => (
-            <section key={month.key}>
-              <h2 className="section-title">{month.label}</h2>
-              <ul className="card flex flex-col divide-y divide-line p-0">
-                {month.items.map((a) => (
-                  <li key={a.id} className="flex items-start gap-3 px-4 py-3">
-                    <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl border border-reward/30 bg-reward/12">
-                      <AchievementIcon code={a.code} className="size-5 text-reward" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="font-medium">{a.title}</p>
-                        <span className="shrink-0 text-xs font-semibold text-reward-soft">+{a.xp} XP</span>
-                      </div>
-                      {a.description && <p className="text-sm text-muted">{a.description}</p>}
-                      <p className="mt-1 flex items-center gap-2 text-xs text-faint">
-                        <time dateTime={a.unlockedAt.toISOString()}>{a.dateLabel}</time>
-                        {a.fromWatch && (
-                          <span className="chip px-2 py-0.5">
-                            <Watch className="size-3" aria-hidden="true" /> Reloj
-                          </span>
-                        )}
-                      </p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-
-          {log.hasMore && (
-            <Link href={hrefFor(category, limit + ACHIEVEMENT_PAGE_SIZE)} scroll={false} className="btn-secondary">
-              Ver más ({log.matching - limit} restantes)
-            </Link>
-          )}
+          <div className="-mt-2 grid grid-cols-3 gap-3">
+            <StatTile label="XP" value={log.totalXp} />
+            <StatTile label="Logros" value={log.total} />
+            <StatTile label="Récords" value={records} />
+          </div>
+          <AchievementLogList
+            log={log}
+            hrefFor={hrefFor}
+            limit={limit}
+            currentYear={today().slice(0, 4)}
+            emptyText="No hay logros en esta categoría."
+          />
         </>
       )}
     </main>
-  );
-}
-
-function FilterChip({ href, active, label, count }: { href: string; active: boolean; label: string; count: number }) {
-  return (
-    <Link
-      href={href}
-      aria-current={active ? "page" : undefined}
-      className={`chip shrink-0 whitespace-nowrap ${active ? "bg-brand text-on-brand" : "hover:bg-line-strong"}`}
-    >
-      {label} <span className={active ? "text-on-brand" : "text-faint"}>{count}</span>
-    </Link>
   );
 }

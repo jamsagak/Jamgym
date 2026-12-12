@@ -1,6 +1,6 @@
 "use client";
 
-import { Dumbbell, UserMinus } from "lucide-react";
+import { UserMinus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { grantTrainerAction, revokeTrainerAction } from "@/app/perfil/actions";
@@ -35,11 +35,9 @@ export function TrainersPanel({ trainers }: { trainers: TrainerItem[] }) {
 
   return (
     <section>
-      <h2 className="section-title">
-        <Dumbbell className="size-4 text-accent" /> Entrenadores
-      </h2>
+      <h3 className="t-label mb-3">Entrenadores</h3>
       <div className="card flex flex-col gap-3">
-        <p className="text-sm text-muted">
+        <p className="t-meta">
           Los entrenadores activos en TNT reciben el rol al entrar. Aquí puedes darlo o quitarlo a mano para pruebas (la persona debe haber entrado
           antes).
         </p>
@@ -64,12 +62,12 @@ export function TrainersPanel({ trainers }: { trainers: TrainerItem[] }) {
           </button>
         </form>
         {trainers.length > 0 && (
-          <ul className="flex flex-col divide-y divide-line">
+          <ul className="flex flex-col divide-y divide-hairline">
             {trainers.map((t) => (
-              <li key={t.userId} className="flex items-center gap-2 py-2 text-sm">
+              <li key={t.userId} className="flex min-h-14 items-center gap-2 py-2">
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{t.label}</span>
-                  <span className="block text-xs text-muted">
+                  <span className="block truncate text-[15px] font-medium text-ink">{t.label}</span>
+                  <span className="t-meta block">
                     {t.source === "tnt" ? "TNT" : "Manual"}
                     {t.gymIds.length > 0 && <> · sedes {t.gymIds.join(", ")}</>}
                     {/* Revoked rows with source "admin" were revoked by an admin: TNT does not re-grant them. */}
@@ -81,7 +79,7 @@ export function TrainersPanel({ trainers }: { trainers: TrainerItem[] }) {
                     type="button"
                     disabled={pending}
                     aria-label={`Quitar el rol a ${t.label}`}
-                    className="flex size-10 items-center justify-center rounded-xl text-danger hover:bg-raised"
+                    className="btn-icon text-danger hover:bg-danger/10"
                     onClick={() => act(() => revokeTrainerAction(t.userId), "Rol de entrenador retirado")}
                   >
                     <UserMinus className="size-4" />

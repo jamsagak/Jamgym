@@ -40,8 +40,8 @@ export function CopyRoutineButton({ username, routineName }: { username: string;
 
   return (
     <>
-      <button type="button" className="btn-primary w-full" onClick={() => setOpen(true)}>
-        <CopyPlus className="size-4" /> Copiar rutina
+      <button type="button" className="btn-secondary h-12 w-full" onClick={() => setOpen(true)}>
+        <CopyPlus className="size-5" strokeWidth={1.75} /> Copiar rutina
       </button>
       {open && (
         <BottomSheet

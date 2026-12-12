@@ -47,7 +47,7 @@ export function UserSearch() {
     <div className="flex flex-col gap-3">
       <label className="relative block">
         <span className="sr-only">Buscar por nombre de usuario</span>
-        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" aria-hidden="true" />
+        <Search className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-dim" strokeWidth={1.75} aria-hidden="true" />
         <input
           type="search"
           inputMode="text"
@@ -57,25 +57,23 @@ export function UserSearch() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="@usuario"
-          className="input pl-9"
+          className="input pl-11"
         />
       </label>
-      <p className="text-xs text-faint">
+      <p className="t-meta">
         Escribe el usuario completo, o al menos {SEARCH_PREFIX_MIN} letras del principio. También puedes compartir tu enlace personal.
       </p>
       {error && <FormError>{error}</FormError>}
-      {results && results.length === 0 && <p className="card text-sm text-muted">No hay nadie con ese usuario.</p>}
+      {results && results.length === 0 && <p className="card-quiet t-meta">No hay nadie con ese usuario.</p>}
       {results && results.length > 0 && (
-        <ul className="card flex flex-col divide-y divide-line p-0">
+        <ul className="list-group">
           {results.map((r) => (
             // Actions go under the name: on a 375px screen a side-by-side button leaves the name a few letters.
-            <li key={r.username} className="flex flex-col gap-2 px-4 py-3">
-              <Link href={`/amigos/${r.username}`} className="flex min-w-0 items-center gap-3">
+            <li key={r.username} className="flex flex-col gap-3 px-4 py-3">
+              <Link href={`/amigos/${r.username}`} className="flex min-h-11 min-w-0 items-center gap-3">
                 <Avatar name={r.name} username={r.username} image={r.image} />
-                <span className="flex min-w-0 flex-col">
-                  <PersonName name={r.name} username={r.username} />
-                  {RELATION_LABELS[r.relation] && <span className="text-xs text-accent">{RELATION_LABELS[r.relation]}</span>}
-                </span>
+                <PersonName name={r.name} username={r.username} className="flex-1" />
+                {RELATION_LABELS[r.relation] && <span className="chip shrink-0">{RELATION_LABELS[r.relation]}</span>}
               </Link>
               {r.relation === "none" && (
                 <FriendActions

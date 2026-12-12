@@ -25,7 +25,7 @@ function QrCode({ text }: { text: string }) {
     return { size: n + 4, path: d };
   }, [text]);
   return (
-    <svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Código QR de tu enlace" className="size-52 rounded-xl bg-qr-plate" shapeRendering="crispEdges">
+    <svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Código QR de tu enlace" className="size-52 rounded-control bg-qr-plate" shapeRendering="crispEdges">
       <path d={path} className="fill-canvas" />
     </svg>
   );
@@ -70,26 +70,26 @@ export function InviteLinkCard({ token, username }: { token: string; username: s
 
   return (
     <section className="card flex flex-col items-center gap-4 text-center">
-      <p className="text-sm text-ink-2">
+      <p className="t-body">
         Comparte este enlace o enseña el código QR. Quien lo abra con su cuenta de {brand.shortName} podrá enviarte una solicitud de amistad.
       </p>
-      {url ? <QrCode text={url} /> : <div className="size-52 rounded-xl bg-raised" />}
-      <p className="w-full truncate rounded-xl border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink-2 select-all">{url}</p>
+      <div className="rounded-card bg-qr-plate p-3 shadow-hero">{url ? <QrCode text={url} /> : <div className="size-52 rounded-control bg-raised" />}</div>
+      <p className="num w-full truncate rounded-control border border-hairline bg-canvas px-3.5 py-3 text-xs text-ink-2 select-all">{url}</p>
       <div className="flex w-full gap-2">
         <button type="button" className="btn-primary flex-1" onClick={copy} disabled={!url}>
-          <Copy className="size-4" /> Copiar
+          <Copy className="size-5" strokeWidth={1.75} /> Copiar
         </button>
         {canShare && (
-          <button type="button" className="btn-secondary flex-1" onClick={share} disabled={!url}>
-            <Share2 className="size-4" /> Compartir
+          <button type="button" className="btn-secondary h-12 flex-1" onClick={share} disabled={!url}>
+            <Share2 className="size-5" strokeWidth={1.75} /> Compartir
           </button>
         )}
       </div>
-      <p className="text-xs text-faint">
+      <p className="t-meta">
         {brand.shortName} sigue siendo solo con invitación: el enlace no da acceso a la app a quien no esté invitado.
       </p>
-      <button type="button" className="flex items-center gap-1 text-xs text-muted hover:text-ink" onClick={() => setConfirmRotate(true)}>
-        <RefreshCw className="size-3.5" /> Crear un enlace nuevo
+      <button type="button" className="btn-ghost btn-sm" onClick={() => setConfirmRotate(true)}>
+        <RefreshCw className="size-4" strokeWidth={1.75} /> Crear un enlace nuevo
       </button>
 
       {confirmRotate && (

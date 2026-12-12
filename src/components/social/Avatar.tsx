@@ -14,6 +14,13 @@ function toneFor(username: string): string {
   return TONES[sum % TONES.length]!;
 }
 
+const BOXES = {
+  sm: "size-8 text-sm",
+  md: "size-11 text-lg",
+  story: "size-14 text-xl",
+  lg: "size-20 text-3xl",
+} as const;
+
 const RINGS = {
   success: "ring-2 ring-success ring-offset-2 ring-offset-canvas",
   brand: "ring-2 ring-brand-strong ring-offset-2 ring-offset-canvas",
@@ -30,10 +37,11 @@ export function Avatar({
   name: string | null;
   username: string;
   image: string | null;
-  size?: "sm" | "md" | "lg";
+  /** sm 32px, md 44px, story 56px (avatar strips), lg 80px. */
+  size?: "sm" | "md" | "story" | "lg";
   ring?: keyof typeof RINGS;
 }) {
-  const box = size === "lg" ? "size-20 text-3xl" : size === "sm" ? "size-8 text-sm" : "size-11 text-lg";
+  const box = BOXES[size];
   const outline = ring ? RINGS[ring] : "ring-1 ring-hairline";
   const label = (name || username || "?").trim();
   if (image) {
@@ -55,8 +63,8 @@ export function Avatar({
 export function PersonName({ name, username, className = "" }: { name: string | null; username: string; className?: string }) {
   return (
     <span className={`flex min-w-0 flex-col ${className}`}>
-      <span className="truncate font-medium">{name || `@${username}`}</span>
-      {name && <span className="truncate text-xs text-muted">@{username}</span>}
+      <span className="truncate text-[15px] font-semibold text-ink">{name || `@${username}`}</span>
+      {name && <span className="num truncate text-meta text-muted">@{username}</span>}
     </span>
   );
 }

@@ -1,10 +1,14 @@
-import { CalendarDays, CheckCircle2, Flag, Handshake, Search, Trophy, Users } from "lucide-react";
+import { CalendarDays, Flag, UserPlus, Users } from "lucide-react";
 import Link from "next/link";
 import { Avatar } from "@/components/social/Avatar";
 import { ChallengeCard } from "@/components/together/ChallengeCard";
 import { InviteList, type InviteListKind } from "@/components/together/InviteList";
 import { MyWeekProgress } from "@/components/together/MyWeekProgress";
-import { WeeklyRanking } from "@/components/together/WeeklyRanking";
+import { WeeklyRanking, hasRanking } from "@/components/together/WeeklyRanking";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { SectionHeader } from "@/components/ui/SectionHeader";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { today } from "@/server/clock";
 import { getFriendsTrainingToday, type FriendTrainingToday } from "@/server/social/activity";
 import { getFriendCounts } from "@/server/social/friends";
@@ -17,11 +21,11 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Entrenar juntos" };
 
 const NAV = [
-  { href: "#sesiones", label: "Sesiones" },
-  { href: "#hoy", label: "Hoy" },
-  { href: "#ranking", label: "Ranking" },
-  { href: "#retos", label: "Retos" },
-] as const;
+  { key: "sesiones", href: "#sesiones", label: "Sesiones" },
+  { key: "hoy", href: "#hoy", label: "Hoy" },
+  { key: "ranking", href: "#ranking", label: "Ranking" },
+  { key: "retos", href: "#retos", label: "Retos" },
+];
 
 const INVITE_GROUPS: { kind: InviteListKind; title: string }[] = [
   { kind: "received", title: "Te invitaron" },
@@ -29,6 +33,8 @@ const INVITE_GROUPS: { kind: InviteListKind; title: string }[] = [
   { kind: "sent", title: "Enviadas" },
   { kind: "recent", title: "Recientes" },
 ];
+
+const STEPS = ["Invita", "Entrenen", "Suban en el ranking"];
 
 export default async function TrainTogetherPage() {
   const user = await requireUser();
@@ -42,53 +48,74 @@ export default async function TrainTogetherPage() {
     listChallenges(user.id),
   ]);
 
-  return (
-    <main className="flex flex-col gap-5">
-      <header>
-        <h1 className="text-2xl font-bold">Entrenar juntos</h1>
-      </header>
+  const hasSessions = INVITE_GROUPS.some((g) => invites[g.kind].length > 0);
+  const hasToday = friendsToday.length > 0;
+  const hasRankingEntries = hasRanking(ranking);
+  const hasChallenges = challenges.length > 0;
+  // Nothing going on yet: one invitation instead of three empty cards.
+  const consolidated = counts.friends === 0 || (!hasSessions && !hasRankingEntries && !hasChallenges);
+  const sectionsWithContent = [hasSessions, hasToday, hasRankingEntries, hasChallenges].filter(Boolean).length;
 
-      {counts.friends === 0 ? (
-        <section className="card flex flex-col items-center gap-3 py-8 text-center">
-          <Handshake className="size-10 text-accent/60" aria-hidden="true" />
-          <p className="text-sm text-muted">Invita a tus amigos a entrenar, compara tu semana con la suya y rétalos a cumplir su plan.</p>
-          <Link href="/amigos?tab=buscar" className="btn-primary w-full">
-            <Search className="size-4" /> Añade amigos para entrenar juntos
-          </Link>
-        </section>
+  return (
+    <main className="flex flex-col gap-8">
+      <PageHeader title="Entrenar juntos" />
+
+      {counts.friends > 0 && <MyWeekProgress progress={myWeek} />}
+
+      {consolidated ? (
+        <>
+          {counts.friends > 0 && hasToday && <TodaySection friends={friendsToday} />}
+          <section className="card flex flex-col">
+            <EmptyState
+              icon={Users}
+              title="Entrena con tus amigos"
+              body="Invita a alguien, compitan en el ranking semanal y creen retos."
+              action={
+                <Link href={counts.friends === 0 ? "/amigos?tab=buscar" : "/amigos"} className="btn-primary">
+                  <UserPlus className="size-5" strokeWidth={1.75} /> {counts.friends === 0 ? "Añadir amigos" : "Invitar a un amigo"}
+                </Link>
+              }
+            />
+            <ol className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-hairline pt-4">
+              {STEPS.map((step, i) => (
+                <li key={step} className="t-meta flex items-center gap-1.5 text-ink-2">
+                  <span className="num flex size-5 items-center justify-center rounded-full bg-tint text-xs text-ink">{i + 1}</span>
+                  {step}
+                </li>
+              ))}
+            </ol>
+          </section>
+        </>
       ) : (
         <>
-          <nav aria-label="Secciones de entrenar juntos" className="grid grid-cols-4 gap-1 rounded-2xl border border-line bg-surface/70 p-1">
-            {NAV.map((n) => (
-              <a key={n.href} href={n.href} className="rounded-xl px-1 py-2 text-center text-xs font-semibold text-muted hover:text-ink">
-                {n.label}
-              </a>
-            ))}
-          </nav>
+          {sectionsWithContent >= 2 && <SegmentedControl items={NAV} active="sesiones" label="Secciones de entrenar juntos" />}
 
           <SessionsSection invites={invites} today={date} />
           <TodaySection friends={friendsToday} />
 
-          <section id="ranking" className="flex scroll-mt-4 flex-col gap-2">
-            <h2 className="section-title mb-0">
-              <Trophy className="size-4 text-reward" /> Ranking semanal
-            </h2>
-            <p className="text-xs text-muted">Cuenta sesiones hechas frente a las planeadas en tu rutina. No importa cuánto peso levantes.</p>
-            <MyWeekProgress progress={myWeek} />
-            <p className="label mt-2">Semana pasada</p>
+          <section id="ranking" className="scroll-mt-4">
+            <SectionHeader title="Ranking semanal" />
+            <p className="t-meta -mt-1 mb-3">Cuenta sesiones hechas frente a las planeadas en tu rutina. No importa cuánto peso levantes.</p>
             <WeeklyRanking ranking={ranking} />
           </section>
 
-          <section id="retos" className="flex scroll-mt-4 flex-col gap-2">
-            <h2 className="section-title mb-0">
-              <Flag className="size-4 text-accent" /> Retos
-            </h2>
+          <section id="retos" className="scroll-mt-4">
+            <SectionHeader title="Retos" />
             {challenges.length === 0 ? (
-              <p className="card text-sm text-muted">
-                Reta a un amigo desde su perfil: cada uno cumple su propio plan durante 2 o 4 semanas seguidas.
-              </p>
+              <div className="card">
+                <EmptyState
+                  icon={Flag}
+                  title="Sin retos"
+                  body="Reta a un amigo desde su perfil: cada uno cumple su propio plan durante 2 o 4 semanas seguidas."
+                  compact
+                />
+              </div>
             ) : (
-              challenges.map((c) => <ChallengeCard key={c.id} challenge={c} />)
+              <div className="flex flex-col gap-3">
+                {challenges.map((c) => (
+                  <ChallengeCard key={c.id} challenge={c} />
+                ))}
+              </div>
             )}
           </section>
         </>
@@ -100,61 +127,79 @@ export default async function TrainTogetherPage() {
 function SessionsSection({ invites, today }: { invites: InviteLists; today: string }) {
   const empty = INVITE_GROUPS.every((g) => invites[g.kind].length === 0);
   return (
-    <section id="sesiones" className="flex scroll-mt-4 flex-col gap-2">
-      <h2 className="section-title mb-0">
-        <CalendarDays className="size-4 text-accent" /> Sesiones
-      </h2>
+    <section id="sesiones" className="scroll-mt-4">
+      <SectionHeader title="Sesiones" />
       {empty ? (
-        <p className="card text-sm text-muted">
-          No tienes sesiones acordadas. Entra al perfil de un amigo y toca «Invitar a entrenar».{" "}
-          <Link href="/amigos" className="text-accent hover:underline">
-            Ver amigos
-          </Link>
-        </p>
+        <div className="card">
+          <EmptyState
+            icon={CalendarDays}
+            title="Sin sesiones"
+            body="No tienes sesiones acordadas. Entra al perfil de un amigo y toca «Invitar a entrenar»."
+            action={
+              <Link href="/amigos" className="btn-secondary btn-sm">
+                Ver amigos
+              </Link>
+            }
+            compact
+          />
+        </div>
       ) : (
-        INVITE_GROUPS.filter((g) => invites[g.kind].length > 0).map((g) => (
-          <div key={g.kind} className="flex flex-col gap-2">
-            <p className="label">{g.title}</p>
-            <InviteList kind={g.kind} invites={invites[g.kind]} today={today} />
-          </div>
-        ))
+        <div className="flex flex-col gap-4">
+          {INVITE_GROUPS.filter((g) => invites[g.kind].length > 0).map((g) => (
+            <div key={g.kind} className="flex flex-col gap-2">
+              <p className="t-eyebrow">{g.title}</p>
+              <InviteList kind={g.kind} invites={invites[g.kind]} today={today} />
+            </div>
+          ))}
+        </div>
       )}
     </section>
   );
 }
 
+/** First name for the avatar strip, falling back to "@usuario". */
+function shortName(f: FriendTrainingToday): string {
+  return f.name?.trim().split(/\s+/)[0] || `@${f.username}`;
+}
+
+function statusText(f: FriendTrainingToday): string {
+  if (f.trained) return "ya entrenó hoy";
+  if (f.sessionTime) return `entrenan juntos a las ${f.sessionTime}`;
+  return f.dayTitle ? `toca ${f.dayTitle}` : "";
+}
+
 /** "Quién entrena hoy" (server-rendered: FriendTrainingToday keeps user ids and never reaches the client). */
 function TodaySection({ friends }: { friends: FriendTrainingToday[] }) {
+  const anyTrained = friends.some((f) => f.trained);
   return (
-    <section id="hoy" className="flex scroll-mt-4 flex-col gap-2">
-      <h2 className="section-title mb-0">
-        <Users className="size-4 text-accent" /> Quién entrena hoy
-      </h2>
+    <section id="hoy" className="scroll-mt-4">
+      <SectionHeader title="Quién entrena hoy" />
       {friends.length === 0 ? (
-        <p className="card text-sm text-muted">Por ahora, ninguno de tus amigos entrena hoy.</p>
+        <p className="card-quiet t-meta">Por ahora, ninguno de tus amigos entrena hoy.</p>
       ) : (
-        <ul className="card flex flex-col divide-y divide-line p-0">
-          {friends.map((f) => (
-            <li key={f.username}>
-              <Link href={`/amigos/${f.username}`} className="flex items-center gap-3 px-4 py-3 hover:bg-raised/40">
-                <Avatar name={f.name} username={f.username} image={f.image} size="sm" />
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate text-sm font-medium">{f.name || `@${f.username}`}</span>
-                  {f.sessionTime ? (
-                    <span className="truncate text-xs text-accent-soft">Entrenan juntos a las {f.sessionTime}</span>
-                  ) : (
-                    f.dayTitle && <span className="truncate text-xs text-muted">Toca: {f.dayTitle}</span>
-                  )}
-                </span>
-                {f.trained && (
-                  <span className="chip shrink-0 text-success">
-                    <CheckCircle2 className="size-3" /> Ya entrenó
-                  </span>
-                )}
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className="no-scrollbar fade-x -mx-4 flex gap-3 overflow-x-auto px-4 pt-1 pb-1">
+            {friends.map((f) => (
+              <li key={f.username} className="shrink-0">
+                <Link
+                  href={`/amigos/${f.username}`}
+                  title={statusText(f) || undefined}
+                  className="flex w-16 flex-col items-center gap-1.5 rounded-control py-1 text-center transition duration-(--dur-fast) active:scale-95 motion-reduce:active:scale-100"
+                >
+                  <Avatar name={f.name} username={f.username} image={f.image} size="story" ring={f.trained ? "success" : undefined} />
+                  <span className="t-meta w-16 truncate text-ink-2">{shortName(f)}</span>
+                  {f.sessionTime && <span className="chip num h-5 px-1.5">{f.sessionTime}</span>}
+                  {statusText(f) && <span className="sr-only">, {statusText(f)}</span>}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {anyTrained && (
+            <p className="t-meta mt-2 flex items-center gap-1.5">
+              <span className="size-2 rounded-full bg-success" aria-hidden="true" /> Con anillo verde: ya entrenó hoy
+            </p>
+          )}
+        </>
       )}
     </section>
   );

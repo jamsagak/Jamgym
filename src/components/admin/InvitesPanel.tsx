@@ -1,6 +1,7 @@
 "use client";
 
-import { Bot, BotOff, Check, Clock, MailPlus, Trash2, Users } from "lucide-react";
+import { Bot, BotOff, Check, Clock, MailPlus, Trash2 } from "lucide-react";
+import { formatDayLabel } from "@/domain/dates";
 import { useState, useTransition } from "react";
 import { addInviteAction, removeInviteAction, setCoachDisabledAction } from "@/app/perfil/actions";
 import { useToast } from "@/components/ui/Toast";
@@ -60,7 +61,7 @@ export function InvitesPanel({
       type="button"
       disabled={pending}
       onClick={() => act(() => setCoachDisabledAction(userId, !coachDisabled), coachDisabled ? "Coach activado" : "Coach desactivado")}
-      className={`chip ${coachDisabled ? "text-faint" : "bg-success/15 text-success"}`}
+      className={`hit-44 ${coachDisabled ? "chip text-muted" : "chip-success"}`}
       title={coachDisabled ? "Activar el coach" : "Desactivar el coach"}
     >
       {coachDisabled ? <BotOff className="size-3.5" /> : <Bot className="size-3.5" />}
@@ -70,11 +71,9 @@ export function InvitesPanel({
 
   return (
     <section>
-      <h2 className="section-title">
-        <Users className="size-4 text-accent" /> Invitaciones
-      </h2>
+      <h3 className="t-label mb-3">Invitaciones</h3>
       <div className="card flex flex-col gap-3">
-        <p className="text-sm text-muted">
+        <p className="t-meta">
           Invita a tus amigos con su email de Google. Cada persona tiene sus propios datos. El coach está
           apagado por defecto: toca el botón del coach de cada persona para activárselo ({coachDailyLimit} mensajes al
           día).
@@ -98,24 +97,24 @@ export function InvitesPanel({
             placeholder="amigo@example.com"
             className="input min-w-0 flex-1"
           />
-          <button type="submit" disabled={pending} className="btn-primary shrink-0 px-3" aria-label="Invitar">
+          <button type="submit" disabled={pending} className="btn-secondary h-12 shrink-0" aria-label="Invitar">
             <MailPlus className="size-4" /> Invitar
           </button>
         </form>
 
         {invites.length === 0 ? (
-          <p className="text-sm text-faint">Todavía no has invitado a nadie.</p>
+          <p className="t-meta">Todavía no has invitado a nadie.</p>
         ) : (
-          <ul className="flex flex-col divide-y divide-line">
+          <ul className="flex flex-col divide-y divide-hairline">
             {invites.map((invite) => (
               <li key={invite.id} className="flex items-center gap-2 py-2.5">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{invite.user?.name || invite.email}</p>
-                  {invite.user?.name && <p className="truncate text-xs text-faint">{invite.email}</p>}
-                  <p className="flex items-center gap-1 text-xs text-muted">
+                  <p className="truncate text-[15px] font-medium text-ink">{invite.user?.name || invite.email}</p>
+                  {invite.user?.name && <p className="t-meta truncate">{invite.email}</p>}
+                  <p className="t-meta flex items-center gap-1">
                     {invite.acceptedAt ? (
                       <>
-                        <Check className="size-3 text-success" /> Se unió el {invite.acceptedAt.slice(0, 10)}
+                        <Check className="size-3 text-success" /> Se unió el {formatDayLabel(invite.acceptedAt.slice(0, 10), "short")}
                       </>
                     ) : (
                       <>
@@ -133,7 +132,7 @@ export function InvitesPanel({
                       act(() => removeInviteAction(invite.id), "Invitación eliminada");
                     }
                   }}
-                  className="rounded-lg p-2 text-faint hover:bg-raised hover:text-danger"
+                  className="btn-icon hit-44 size-9 hover:text-danger"
                   aria-label={`Quitar la invitación de ${invite.email}`}
                 >
                   <Trash2 className="size-4" />
@@ -145,15 +144,15 @@ export function InvitesPanel({
 
         {uninvited.length > 0 && (
           <>
-            <h3 className="mt-2 text-sm font-semibold">Sin invitación</h3>
-            <p className="text-xs text-muted">Entraron por TNT o como entrenadores. También puedes limitar su coach.</p>
-            <ul className="flex flex-col divide-y divide-line">
+            <h4 className="t-eyebrow mt-2">Sin invitación</h4>
+            <p className="t-meta">Entraron por TNT o como entrenadores. También puedes limitar su coach.</p>
+            <ul className="flex flex-col divide-y divide-hairline">
               {uninvited.map((person) => (
                 <li key={person.id} className="flex items-center gap-2 py-2.5">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{person.label}</p>
-                    {person.email && person.email !== person.label && <p className="truncate text-xs text-faint">{person.email}</p>}
-                    <p className="text-xs text-muted">{VIA_LABEL[person.via]}</p>
+                    <p className="truncate text-[15px] font-medium text-ink">{person.label}</p>
+                    {person.email && person.email !== person.label && <p className="t-meta truncate">{person.email}</p>}
+                    <p className="t-meta">{VIA_LABEL[person.via]}</p>
                   </div>
                   {coachToggle(person.id, person.coachDisabled)}
                 </li>

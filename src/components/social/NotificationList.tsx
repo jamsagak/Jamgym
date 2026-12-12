@@ -1,10 +1,13 @@
 "use client";
 
-import { CalendarCheck, CalendarPlus, CalendarX, CheckCheck, ClipboardList, CopyPlus, Flag, UserCheck, UserPlus, Users } from "lucide-react";
+import { BellOff, CalendarCheck, CalendarPlus, CalendarX, CheckCheck, ClipboardList, CopyPlus, Flag, UserCheck, UserPlus, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { markAllNotificationsReadAction, markNotificationReadAction } from "@/app/amigos/actions";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { IconTile } from "@/components/ui/IconTile";
+import { SectionHeader } from "@/components/ui/SectionHeader";
 import { useToast } from "@/components/ui/Toast";
 import { Avatar } from "./Avatar";
 
@@ -24,7 +27,10 @@ export interface NotificationItem {
   read: boolean;
   text: string;
   href: string;
+  /** Relative time ("hace 2 h", "ayer", "12 dic"). */
   dateLabel: string;
+  /** Created today (app time zone): goes under "Hoy", otherwise under "Antes". */
+  isToday: boolean;
   actor: { username: string | null; name: string | null; image: string | null } | null;
 }
 
@@ -41,7 +47,60 @@ const ICONS = {
   challenge_accepted: Flag,
 } as const;
 
-/** /notificaciones: tap to open (marks it read), or "Marcar todas como leídas". */
+/** The actor's name in semibold inside the sentence (the text always starts from the same label). */
+function Sentence({ text, actor }: { text: string; actor: NotificationItem["actor"] }) {
+  const who = actor?.name ?? (actor?.username ? `@${actor.username}` : null);
+  const at = who ? text.indexOf(who) : -1;
+  if (!who || at < 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, at)}
+      <span className="font-semibold">{who}</span>
+      {text.slice(at + who.length)}
+    </>
+  );
+}
+
+function NotificationRow({ n, dotSlot }: { n: NotificationItem; dotSlot: boolean }) {
+  const Icon = ICONS[n.type];
+  return (
+    <li>
+      <Link
+        href={n.href}
+        onClick={() => {
+          if (!n.read) void markNotificationReadAction(n.id);
+        }}
+        className={`flex min-h-16 items-center gap-3 px-4 py-3 transition duration-(--dur-fast) hover:bg-raised/60 active:bg-raised ${n.read ? "" : "bg-tint"}`}
+      >
+        {n.read ? (
+          dotSlot && <span className="size-2 shrink-0" aria-hidden="true" />
+        ) : (
+          <span className="size-2 shrink-0 rounded-full bg-brand-strong">
+            <span className="sr-only">Sin leer</span>
+          </span>
+        )}
+        {n.actor?.username ? (
+          <span className="relative shrink-0">
+            <Avatar name={n.actor.name} username={n.actor.username} image={n.actor.image} />
+            <span className="absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-full bg-overlay text-ink-2 ring-2 ring-surface">
+              <Icon className="size-3" strokeWidth={2} aria-hidden="true" />
+            </span>
+          </span>
+        ) : (
+          <IconTile icon={Icon} size="lg" />
+        )}
+        <span className="min-w-0 flex-1">
+          <span className={`t-body block ${n.read ? "" : "text-ink"}`}>
+            <Sentence text={n.text} actor={n.actor} />
+          </span>
+          <span className="t-meta mt-0.5 block">{n.dateLabel}</span>
+        </span>
+      </Link>
+    </li>
+  );
+}
+
+/** /notificaciones: "Hoy" and "Antes"; tap to open (marks it read), or "Marcar todas como leídas". */
 export function NotificationList({ items }: { items: NotificationItem[] }) {
   const { show } = useToast();
   const router = useRouter();
@@ -56,44 +115,35 @@ export function NotificationList({ items }: { items: NotificationItem[] }) {
     });
 
   if (!items.length) {
-    return <p className="card text-sm text-muted">No tienes notificaciones. Aquí verás tus solicitudes de amistad y novedades de tus amigos.</p>;
+    return (
+      <section className="card">
+        <EmptyState icon={BellOff} title="Todo al día" body="Aquí verás solicitudes y actividad de tus amigos." />
+      </section>
+    );
   }
 
+  const groups = [
+    { key: "hoy", title: "Hoy", items: items.filter((n) => n.isToday) },
+    { key: "antes", title: "Antes", items: items.filter((n) => !n.isToday) },
+  ].filter((g) => g.items.length > 0);
+
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-8">
       {unread > 0 && (
-        <button type="button" onClick={markAll} disabled={pending} className="btn-secondary self-end px-3 py-2 text-sm">
-          <CheckCheck className="size-4" /> Marcar todas como leídas
+        <button type="button" onClick={markAll} disabled={pending} className="btn-ghost btn-sm -my-3 -mr-2 self-end">
+          <CheckCheck className="size-4" strokeWidth={1.75} /> Marcar todas como leídas
         </button>
       )}
-      <ul className="card flex flex-col divide-y divide-line p-0">
-        {items.map((n) => {
-          const Icon = ICONS[n.type];
-          return (
-            <li key={n.id}>
-              <Link
-                href={n.href}
-                onClick={() => {
-                  if (!n.read) void markNotificationReadAction(n.id);
-                }}
-                className={`flex items-start gap-3 px-4 py-3 transition hover:bg-raised/40 ${n.read ? "" : "bg-brand/5"}`}
-              >
-                <span className="relative">
-                  <Avatar name={n.actor?.name ?? null} username={n.actor?.username ?? "?"} image={n.actor?.image ?? null} />
-                  <span className="absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-full border border-surface bg-raised">
-                    <Icon className="size-3 text-accent" aria-hidden="true" />
-                  </span>
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className={`block text-sm ${n.read ? "text-ink-2" : "font-medium text-ink"}`}>{n.text}</span>
-                  <span className="block text-xs text-faint">{n.dateLabel}</span>
-                </span>
-                {!n.read && <span className="mt-1.5 size-2.5 shrink-0 rounded-full bg-brand" aria-label="Sin leer" />}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
+      {groups.map((g) => (
+        <section key={g.key}>
+          <SectionHeader title={g.title} />
+          <ul className="list-group">
+            {g.items.map((n) => (
+              <NotificationRow key={n.id} n={n} dotSlot={unread > 0} />
+            ))}
+          </ul>
+        </section>
+      ))}
     </div>
   );
 }

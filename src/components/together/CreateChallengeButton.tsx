@@ -65,8 +65,8 @@ export function CreateChallengeButton({
                     role="radio"
                     aria-checked={weeks === w}
                     onClick={() => setWeeks(w)}
-                    className={`rounded-xl border px-3 py-3 text-center transition ${
-                      weeks === w ? "border-brand-strong bg-brand/15 text-ink" : "border-line-strong bg-raised text-ink-2 hover:bg-line-strong"
+                    className={`rounded-control border px-3 py-3 text-center transition duration-(--dur-fast) ${
+                      weeks === w ? "border-brand-strong bg-brand/10 text-ink" : "border-hairline bg-raised text-ink-2 hover:bg-overlay"
                     }`}
                   >
                     <span className="block font-semibold">{w} semanas</span>
@@ -75,7 +75,7 @@ export function CreateChallengeButton({
                 ))}
               </div>
             </div>
-            <p className="text-xs text-muted">
+            <p className="t-meta">
               Empieza el lunes después de que acepte. Tu objetivo semanal son los días de tu rutina actual. {displayName} verá si cumples
               cada semana y tu objetivo solo si compartes tus entrenamientos y tu rutina.
             </p>

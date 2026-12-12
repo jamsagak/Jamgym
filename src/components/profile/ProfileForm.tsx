@@ -123,12 +123,11 @@ export function ProfileForm({ profile }: { profile: ProfileValues }) {
   }
 
   return (
-    <form action={submit} className="card flex flex-col gap-3">
-      <h2 className="section-title mb-0">Datos del atleta</h2>
+    <form action={submit} className="flex flex-col gap-4">
       <label className="flex flex-col gap-1">
         <span className="label">Nombre</span>
         <input name="name" defaultValue={profile.name} className="input" placeholder="Tu nombre" />
-        <span className="text-xs text-faint">Para ti y tu coach. Tus amigos ven el nombre de «Tu usuario».</span>
+        <span className="t-meta">Para ti y tu coach. Tus amigos ven el nombre de «Tu usuario».</span>
       </label>
       <div className="grid grid-cols-2 gap-3">
         <label className="col-span-2 flex flex-col gap-1">
@@ -229,7 +228,7 @@ export function ProfileForm({ profile }: { profile: ProfileValues }) {
       <div className="flex flex-col gap-1.5">
         <span className="label">Días de entrenamiento</span>
         <WeekdayPicker value={trainingDays} onChange={setTrainingDays} />
-        <span className="text-xs text-faint">
+        <span className="t-meta">
           {trainingDays.length
             ? `${trainingDays.length} ${trainingDays.length === 1 ? "día" : "días"} por semana`
             : `Sin días elegidos (ahora: ${profile.daysPerWeek} por semana)`}
@@ -279,7 +278,7 @@ function ChipGroup<T extends string>({
         {options.map(([value, text]) => (
           <label
             key={value}
-            className="cursor-pointer rounded-full border border-line-strong bg-canvas px-3 py-1.5 text-sm text-ink-2 transition has-[:checked]:border-brand-strong has-[:checked]:bg-brand/10 has-[:checked]:text-ink has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-strong/40"
+            className="t-meta flex min-h-9 cursor-pointer items-center rounded-full border border-hairline bg-canvas px-3.5 font-medium text-ink-2 transition duration-(--dur-fast) hover:bg-tint has-[:checked]:border-transparent has-[:checked]:bg-ink has-[:checked]:text-canvas has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent"
           >
             <input type="checkbox" className="sr-only" checked={selected.includes(value)} onChange={() => onToggle(value)} />
             {text}
@@ -287,7 +286,7 @@ function ChipGroup<T extends string>({
         ))}
       </div>
       {hint && (
-        <span className={`text-xs ${hintTone === "warning" ? "text-warning" : "text-faint"}`} aria-live="polite">
+        <span className={`t-meta ${hintTone === "warning" ? "text-warning" : ""}`} aria-live="polite">
           {hint}
         </span>
       )}

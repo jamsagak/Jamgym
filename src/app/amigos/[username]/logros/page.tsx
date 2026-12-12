@@ -1,8 +1,8 @@
-import { ArrowLeft } from "lucide-react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AchievementIcon } from "@/components/game/AchievementBadge";
+import { AchievementLogList } from "@/components/game/AchievementLogList";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { ACHIEVEMENT_PAGE_SIZE, isAchievementCategory, type AchievementCategory } from "@/domain/achievementLog";
+import { today } from "@/server/clock";
 import { getFriendAchievementLog } from "@/server/social/profile";
 import { requireUser } from "@/server/users/currentUser";
 
@@ -36,66 +36,17 @@ export default async function FriendAchievementsPage({
   };
 
   return (
-    <main className="flex flex-col gap-5">
-      <header className="flex items-center gap-2">
-        <Link href={`/amigos/${person.username}`} className="btn-secondary px-2 py-2" aria-label="Volver al perfil">
-          <ArrowLeft className="size-4" />
-        </Link>
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate text-2xl font-bold">Logros de {person.name || `@${person.username}`}</h1>
-          <p className="text-sm text-muted">
-            {log.total} {log.total === 1 ? "logro" : "logros"}
-          </p>
-        </div>
-      </header>
-
-      {log.categories.length > 1 && (
-        <nav aria-label="Filtrar por categoría" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-          <Link href={hrefFor(null)} aria-current={!category ? "page" : undefined} className={`chip shrink-0 ${!category ? "bg-brand text-on-brand" : ""}`}>
-            Todos {log.total}
-          </Link>
-          {log.categories.map((c) => (
-            <Link
-              key={c.id}
-              href={hrefFor(c.id)}
-              aria-current={category === c.id ? "page" : undefined}
-              className={`chip shrink-0 whitespace-nowrap ${category === c.id ? "bg-brand text-on-brand" : ""}`}
-            >
-              {c.label} {c.count}
-            </Link>
-          ))}
-        </nav>
-      )}
-
-      {log.months.length === 0 && <p className="card text-sm text-muted">No hay logros que mostrar.</p>}
-      {log.months.map((month) => (
-        <section key={month.key}>
-          <h2 className="section-title">{month.label}</h2>
-          <ul className="card flex flex-col divide-y divide-line p-0">
-            {month.items.map((a) => (
-              <li key={a.id} className="flex items-start gap-3 px-4 py-3">
-                <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl border border-reward/30 bg-reward/12">
-                  <AchievementIcon code={a.code} className="size-5 text-reward" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="font-medium">{a.title}</p>
-                    <span className="shrink-0 text-xs font-semibold text-reward-soft">+{a.xp} XP</span>
-                  </div>
-                  <p className="mt-1 text-xs text-faint">
-                    <time dateTime={a.unlockedAt.toISOString()}>{a.dateLabel}</time>
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
-      {log.hasMore && (
-        <Link href={hrefFor(category, limit + ACHIEVEMENT_PAGE_SIZE)} scroll={false} className="btn-secondary">
-          Ver más ({log.matching - limit} restantes)
-        </Link>
-      )}
+    <main className="flex flex-col gap-8">
+      <PageHeader
+        title={`Logros de ${person.name || `@${person.username}`}`}
+        back={{ fallback: `/amigos/${person.username}` }}
+        subtitle={
+          <>
+            <span className="num">{log.total}</span> {log.total === 1 ? "logro" : "logros"}
+          </>
+        }
+      />
+      <AchievementLogList log={log} hrefFor={hrefFor} limit={limit} currentYear={today().slice(0, 4)} emptyText="No hay logros que mostrar." details={false} />
     </main>
   );
 }

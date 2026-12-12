@@ -1,7 +1,7 @@
-import { BackButton } from "@/components/ui/BackButton";
 import { NotificationList } from "@/components/social/NotificationList";
-import { formatAchievementDate } from "@/domain/achievementLog";
-import { appTimeZone } from "@/server/clock";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { formatRelative } from "@/domain/dates";
+import { today } from "@/server/clock";
 import { listNotifications } from "@/server/social/notifications";
 import { requireUser } from "@/server/users/currentUser";
 
@@ -11,14 +11,12 @@ export const metadata = { title: "Notificaciones" };
 export default async function NotificationsPage() {
   const user = await requireUser();
   const items = await listNotifications(user.id);
-  const timeZone = appTimeZone();
+  const now = new Date();
+  const todayKey = today(now);
 
   return (
-    <main className="flex flex-col gap-5">
-      <header className="flex items-center gap-2">
-        <BackButton fallback="/perfil" />
-        <h1 className="text-2xl font-bold">Notificaciones</h1>
-      </header>
+    <main className="flex flex-col gap-8">
+      <PageHeader title="Notificaciones" back={{ fallback: "/" }} />
       <NotificationList
         items={items.map((n) => ({
           id: n.id,
@@ -26,7 +24,8 @@ export default async function NotificationsPage() {
           read: n.read,
           text: n.text,
           href: n.href,
-          dateLabel: formatAchievementDate(n.createdAt, timeZone),
+          dateLabel: formatRelative(n.createdAt, now),
+          isToday: today(n.createdAt) === todayKey,
           actor: n.actor,
         }))}
       />

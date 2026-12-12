@@ -4,6 +4,7 @@ import { AlertTriangle, CheckCircle2, Link2Off, RefreshCw, Watch } from "lucide-
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useTransition } from "react";
 import { disconnectHealthAction, syncHealthNowAction } from "@/app/perfil/actions";
+import { DetailsRow } from "@/components/profile/DetailsRow";
 import { useToast } from "@/components/ui/Toast";
 
 type TypeSummary = { ok: boolean; imported: number; skipped?: number; linked?: number; error?: string };
@@ -17,6 +18,8 @@ export interface GoogleHealthCardProps {
   missingScopes: number;
   /** Result of the OAuth round-trip (?health=…). */
   flash: string | null;
+  /** Only admins see the row while the server has no Google access configured. */
+  isAdmin: boolean;
 }
 
 const TYPE_LABELS = {
@@ -40,7 +43,16 @@ function formatWhen(iso: string): string {
   return new Intl.DateTimeFormat("es", { dateStyle: "short", timeStyle: "short" }).format(new Date(iso));
 }
 
-/** Perfil → "Google Health": connect the watch data (Samsung Health → Health Connect → Google Health). */
+const STATUS: Record<GoogleHealthCardProps["state"], string> = {
+  disconnected: "Sin conectar",
+  connected: "Conectado",
+  reconnect: "Hay que reconectar",
+};
+
+/**
+ * Perfil → "Google Health" row (inside a `.list-group`) that unfolds into the connection
+ * details: connect the watch data (Samsung Health → Health Connect → Google Health).
+ */
 export function GoogleHealthCard(props: GoogleHealthCardProps) {
   const { show, showAchievements } = useToast();
   const router = useRouter();
@@ -66,6 +78,14 @@ export function GoogleHealthCard(props: GoogleHealthCardProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.flash, props.state]);
 
+  // Links to /perfil#google-health (Cuerpo, OAuth callback) unfold the row.
+  useEffect(() => {
+    if (window.location.hash === "#google-health") {
+      const row = document.getElementById("google-health");
+      if (row instanceof HTMLDetailsElement) row.open = true;
+    }
+  }, []);
+
   const disconnect = () =>
     startTransition(async () => {
       if (!window.confirm("¿Desconectar Google Health? Los datos ya importados se conservan.")) return;
@@ -74,26 +94,34 @@ export function GoogleHealthCard(props: GoogleHealthCardProps) {
       router.refresh();
     });
 
+  if (!props.available && !props.isAdmin) return null;
+
   return (
-    <section id="google-health">
-      <h2 className="section-title">
-        <Watch className="size-4 text-info" /> Google Health
-      </h2>
-      <div className="card flex flex-col gap-3">
+    <DetailsRow
+      id="google-health"
+      icon={Watch}
+      title="Google Health"
+      subtitle={props.available ? STATUS[props.state] : "No configurado"}
+      trailing={
+        props.available && props.state === "reconnect" ? <AlertTriangle className="size-4 shrink-0 text-warning" aria-hidden="true" /> : undefined
+      }
+      defaultOpen={Boolean(flash)}
+    >
+      <div className="flex flex-col gap-3">
         {flash && (
-          <p className={`rounded-xl px-3 py-2 text-sm ${flash.error ? "bg-danger/10 text-danger" : "bg-success/10 text-success"}`}>
+          <p className={`t-meta rounded-control px-3 py-2 ${flash.error ? "bg-danger/10 text-danger" : "bg-success/10 text-success"}`}>
             {flash.text}
           </p>
         )}
 
         {!props.available ? (
-          <p className="text-sm text-muted">
-            La sincronización con el reloj no está disponible: el servidor no tiene configurado el acceso a Google
-            (AUTH_GOOGLE_ID). Pídeselo a quien administra la app.
+          // Admin-only markup: members never see this row while it is unavailable.
+          <p className="t-meta">
+            La sincronización con el reloj no está disponible: el servidor no tiene configurado el acceso a Google (AUTH_GOOGLE_ID).
           </p>
         ) : props.state === "disconnected" ? (
           <>
-            <p className="text-sm text-muted">
+            <p className="t-meta">
               Importa del reloj tus entrenos de cardio, pasos, sueño, pulso en reposo y peso. Funciona con Samsung Health
               a través de Health Connect y la app Google Health.
             </p>
@@ -103,7 +131,7 @@ export function GoogleHealthCard(props: GoogleHealthCardProps) {
           </>
         ) : props.state === "reconnect" ? (
           <>
-            <p className="flex items-start gap-2 text-sm text-warning">
+            <p className="t-meta flex items-start gap-2 text-warning">
               <AlertTriangle className="mt-0.5 size-4 shrink-0" />
               {props.lastError ?? "La conexión con Google Health caducó."} Tus datos importados siguen aquí.
             </p>
@@ -111,24 +139,24 @@ export function GoogleHealthCard(props: GoogleHealthCardProps) {
               <a href="/api/health/connect" className="btn-primary flex-1">
                 <RefreshCw className="size-4" /> Reconectar
               </a>
-              <button type="button" onClick={disconnect} disabled={pending} className="btn-secondary px-3">
+              <button type="button" onClick={disconnect} disabled={pending} className="btn-ghost h-12">
                 <Link2Off className="size-4" /> Desconectar
               </button>
             </div>
           </>
         ) : (
           <>
-            <p className="flex items-center gap-2 text-sm text-ink-2">
+            <p className="t-meta flex items-center gap-2 text-ink-2">
               <CheckCircle2 className="size-4 text-success" />
               {props.lastSyncAt ? `Última sincronización: ${formatWhen(props.lastSyncAt)}` : "Conectado: aún sin sincronizar."}
             </p>
             {props.missingScopes > 0 && (
-              <p className="text-xs text-warning">
+              <p className="t-meta text-warning">
                 No diste permiso para todos los datos. Reconecta y marca todas las casillas para importarlo todo.
               </p>
             )}
             {Object.keys(props.summary).length > 0 && (
-              <ul className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-muted">
+              <ul className="t-meta grid grid-cols-2 gap-x-3 gap-y-1">
                 {(Object.keys(TYPE_LABELS) as (keyof typeof TYPE_LABELS)[]).map((type) => {
                   const s = props.summary[type];
                   if (!s) return null;
@@ -141,18 +169,18 @@ export function GoogleHealthCard(props: GoogleHealthCardProps) {
                 })}
               </ul>
             )}
-            {props.lastError && <p className="text-xs text-warning">{props.lastError}</p>}
+            {props.lastError && <p className="t-meta text-warning">{props.lastError}</p>}
             <div className="flex gap-2">
               <button type="button" onClick={syncNow} disabled={pending} className="btn-primary flex-1">
-                <RefreshCw className={`size-4 ${pending ? "animate-spin" : ""}`} /> Sincronizar ahora
+                <RefreshCw className={`size-4 ${pending ? "motion-safe:animate-spin" : ""}`} /> Sincronizar ahora
               </button>
-              <button type="button" onClick={disconnect} disabled={pending} className="btn-secondary px-3">
+              <button type="button" onClick={disconnect} disabled={pending} className="btn-ghost h-12">
                 <Link2Off className="size-4" /> Desconectar
               </button>
             </div>
           </>
         )}
       </div>
-    </section>
+    </DetailsRow>
   );
 }

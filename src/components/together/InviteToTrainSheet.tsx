@@ -85,7 +85,7 @@ export function InviteToTrainSheet({
           >
             <div className="flex flex-col gap-2">
               <p className="label">Días en común</p>
-              <p className="text-sm text-muted">{commonDaysText}</p>
+              <p className="t-meta">{commonDaysText}</p>
               {common.suggestions.length > 0 && (
                 <div className="flex flex-wrap gap-2">
                   {common.suggestions.map((s) => (
@@ -94,7 +94,7 @@ export function InviteToTrainSheet({
                       type="button"
                       aria-pressed={date === s}
                       onClick={() => setDate(s)}
-                      className={`chip px-3 py-1.5 text-sm ${date === s ? "bg-brand text-on-brand" : "hover:bg-line-strong"}`}
+                      className={`chip hit-44 h-9 px-3.5 text-meta ${date === s ? "bg-ink text-canvas" : "border border-hairline hover:bg-raised"}`}
                     >
                       {dayLabel(s, today)}
                     </button>
@@ -123,7 +123,7 @@ export function InviteToTrainSheet({
                 className="input text-sm"
               />
             </label>
-            <p className="text-xs text-muted">Si acepta, cada uno verá si el otro entrenó ese día (solo sí/no).</p>
+            <p className="t-meta">Si acepta, cada uno verá si el otro entrenó ese día (solo sí/no).</p>
           </form>
         </BottomSheet>
       )}

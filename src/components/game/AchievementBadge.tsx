@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Award, Flag, Flame, Handshake, Medal, Target, Trophy, TrendingUp, Users } from "lucide-react";
 
 function iconFor(code: string) {
@@ -43,12 +44,18 @@ export function AchievementBadge({
   xp,
   compact = false,
   variant = "row",
+  meta,
+  value,
 }: {
   code: string;
   title: string;
   xp: number;
   compact?: boolean;
   variant?: "row" | "tile";
+  /** Row only: a line under the title (description, date, source chip). */
+  meta?: ReactNode;
+  /** Row only: a record value (e.g. "60 kg") shown big above the XP chip. */
+  value?: ReactNode;
 }) {
   if (variant === "tile") {
     return (
@@ -71,8 +78,18 @@ export function AchievementBadge({
   return (
     <div className="card flex items-center gap-3 p-3">
       <Medallion code={code} size="md" />
-      <span className="t-headline flex-1 text-[15px]">{title}</span>
-      <span className="chip-reward num shrink-0">+{xp} XP</span>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="t-headline text-[15px]">{title}</span>
+        {meta && <span className="t-meta">{meta}</span>}
+      </span>
+      {value ? (
+        <span className="flex shrink-0 flex-col items-end gap-1">
+          <span className="num-display text-xl leading-none text-ink">{value}</span>
+          <span className="chip-reward num">+{xp} XP</span>
+        </span>
+      ) : (
+        <span className="chip-reward num shrink-0">+{xp} XP</span>
+      )}
     </div>
   );
 }

@@ -2,6 +2,8 @@ import { Link2Off } from "lucide-react";
 import Link from "next/link";
 import { Avatar } from "@/components/social/Avatar";
 import { FriendActions } from "@/components/social/FriendActions";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { getFriendProfile } from "@/server/social/profile";
 import { findUserIdByInviteToken } from "@/server/social/usernames";
 import { getUserById } from "@/server/users/service";
@@ -23,14 +25,19 @@ export default async function AddFriendPage({ params }: { params: Promise<{ toke
 
   if (!profile) {
     return (
-      <main className="flex flex-col gap-5">
-        <h1 className="text-2xl font-bold">Agregar amigo</h1>
-        <section className="card flex flex-col items-center gap-3 py-8 text-center">
-          <Link2Off className="size-10 text-faint" aria-hidden="true" />
-          <p className="text-sm text-ink-2">Este enlace no es válido o ha caducado. Pide a tu amigo que te envíe su enlace actual.</p>
-          <Link href="/amigos?tab=buscar" className="btn-secondary">
-            Buscar por usuario
-          </Link>
+      <main className="flex flex-col gap-8">
+        <PageHeader title="Agregar amigo" />
+        <section className="card">
+          <EmptyState
+            icon={Link2Off}
+            title="Enlace no válido"
+            body="Este enlace no es válido o ha caducado. Pide a tu amigo que te envíe su enlace actual."
+            action={
+              <Link href="/amigos?tab=buscar" className="btn-secondary">
+                Buscar por usuario
+              </Link>
+            }
+          />
         </section>
       </main>
     );
@@ -39,22 +46,22 @@ export default async function AddFriendPage({ params }: { params: Promise<{ toke
   const { person, relation } = profile;
   const displayName = person.name || `@${person.username}`;
   return (
-    <main className="flex flex-col gap-5">
-      <h1 className="text-2xl font-bold">Agregar amigo</h1>
-      <section className="card flex flex-col items-center gap-3 text-center">
-        <Avatar name={person.name} username={person.username} image={person.image} size="lg" />
+    <main className="flex flex-col gap-8">
+      <PageHeader title="Agregar amigo" />
+      <section className="card-hero flex flex-col items-center gap-4 text-center">
+        <Avatar name={person.name} username={person.username} image={person.image} size="lg" ring="brand" />
         <div>
-          <p className="text-xl font-bold">{displayName}</p>
-          <p className="text-sm text-muted">@{person.username}</p>
+          <p className="t-title">{displayName}</p>
+          <p className="t-meta num">@{person.username}</p>
         </div>
         {relation === "self" ? (
-          <p className="text-sm text-muted">Este es tu enlace personal. Compártelo para que te envíen solicitudes.</p>
+          <p className="t-meta text-ink-2">Este es tu enlace personal. Compártelo para que te envíen solicitudes.</p>
         ) : relation === "friends" ? (
-          <p className="text-sm text-success">Ya son amigos.</p>
+          <p className="chip-success">Ya son amigos.</p>
         ) : (
           <FriendActions username={person.username} displayName={displayName} relation={relation} requestId={profile.requestId} />
         )}
-        <Link href={`/amigos/${person.username}`} className="text-xs text-muted hover:text-ink">
+        <Link href={`/amigos/${person.username}`} className="btn-ghost btn-sm">
           Ver perfil
         </Link>
       </section>
