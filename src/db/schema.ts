@@ -11,7 +11,9 @@ import {
   pgEnum,
   pgTable,
   primaryKey,
+  smallint,
   text,
+  time,
   timestamp,
   uniqueIndex,
   uuid,
@@ -616,6 +618,110 @@ export const notifications = pgTable(
 );
 
 // ---------------------------------------------------------------------------
+// Train together (session invites and consistency challenges). See src/server/together/.
+// ---------------------------------------------------------------------------
+
+/** SQL `'a', 'b'` list for check constraints built from the status constants. */
+const sqlList = (values: readonly string[]) => sql.raw(values.map((v) => `'${v}'`).join(", "));
+
+export const INVITE_STATUSES = ["pending", "accepted", "declined", "cancelled"] as const;
+export type InviteStatus = (typeof INVITE_STATUSES)[number];
+
+/**
+ * Invitation to train together on a local date and time (wall clock of APP_TIMEZONE,
+ * never a timestamptz). At most one live (pending/accepted) invite per pair and date.
+ * "Expired" and "past" are derived from `session_date`, never stored.
+ */
+export const trainingInvites = pgTable(
+  "training_invites",
+  {
+    id: id(),
+    inviterId: uuid("inviter_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    inviteeId: uuid("invitee_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    sessionDate: date("session_date", { mode: "string" }).notNull(),
+    /** Local `HH:MM` (seconds always 00); Postgres returns `HH:MM:SS`, so readers slice to 5. */
+    sessionTime: time("session_time").notNull(),
+    note: text("note").notNull().default(""),
+    status: text("status").$type<InviteStatus>().notNull().default("pending"),
+    cancelledById: uuid("cancelled_by_id").references(() => users.id, { onDelete: "set null" }),
+    /** Set once, when both people qualified for the duo bonus (even if the weekly cap gave no XP). */
+    duoAwardedAt: timestamp("duo_awarded_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    /** Accept/decline/cancel time; for accepted rows, the acceptance time used by the duo rule. */
+    respondedAt: timestamp("responded_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("training_invites_invitee_idx").on(t.inviteeId, t.status, t.sessionDate),
+    index("training_invites_inviter_idx").on(t.inviterId, t.status, t.sessionDate),
+    index("training_invites_inviter_created_idx").on(t.inviterId, t.createdAt),
+    uniqueIndex("training_invites_pair_date_idx")
+      .on(sql`least(${t.inviterId}, ${t.inviteeId})`, sql`greatest(${t.inviterId}, ${t.inviteeId})`, t.sessionDate)
+      .where(sql`${t.status} in ('pending', 'accepted')`),
+    check("training_invites_not_self", sql`${t.inviterId} <> ${t.inviteeId}`),
+    check("training_invites_note_len", sql`char_length(${t.note}) <= 140`),
+    check("training_invites_status", sql`${t.status} in (${sqlList(INVITE_STATUSES)})`),
+  ],
+);
+
+export const CHALLENGE_STATUSES = ["pending", "active", "finished", "declined", "cancelled", "expired"] as const;
+export type ChallengeStatus = (typeof CHALLENGE_STATUSES)[number];
+
+/**
+ * Two friends each commit to hit their own routine plan for 2 or 4 ISO weeks. Targets
+ * are snapshots (routine days at creation / acceptance). At most one live
+ * (pending/active) challenge per pair.
+ */
+export const consistencyChallenges = pgTable(
+  "consistency_challenges",
+  {
+    id: id(),
+    creatorId: uuid("creator_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    opponentId: uuid("opponent_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    weeks: smallint("weeks").notNull(),
+    /** Monday after acceptance; null while pending. */
+    startWeek: date("start_week", { mode: "string" }),
+    /** Monday of the last week (`start_week + 7 * (weeks - 1)`); set on accept. */
+    endWeek: date("end_week", { mode: "string" }),
+    creatorTarget: smallint("creator_target").notNull(),
+    opponentTarget: smallint("opponent_target"),
+    status: text("status").$type<ChallengeStatus>().notNull().default("pending"),
+    cancelledById: uuid("cancelled_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    respondedAt: timestamp("responded_at", { withTimezone: true }),
+    /** Set on cancel, finish or expiry. */
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("consistency_challenges_creator_idx").on(t.creatorId, t.status),
+    index("consistency_challenges_opponent_idx").on(t.opponentId, t.status),
+    index("consistency_challenges_creator_created_idx").on(t.creatorId, t.createdAt),
+    uniqueIndex("consistency_challenges_pair_live_idx")
+      .on(sql`least(${t.creatorId}, ${t.opponentId})`, sql`greatest(${t.creatorId}, ${t.opponentId})`)
+      .where(sql`${t.status} in ('pending', 'active')`),
+    check("consistency_challenges_not_self", sql`${t.creatorId} <> ${t.opponentId}`),
+    check("consistency_challenges_weeks", sql`${t.weeks} in (2, 4)`),
+    check("consistency_challenges_creator_target", sql`${t.creatorTarget} between 1 and 7`),
+    check(
+      "consistency_challenges_opponent_target",
+      sql`${t.opponentTarget} is null or ${t.opponentTarget} between 1 and 7`,
+    ),
+    check("consistency_challenges_status", sql`${t.status} in (${sqlList(CHALLENGE_STATUSES)})`),
+    check(
+      "consistency_challenges_start_monday",
+      sql`${t.startWeek} is null or extract(isodow from ${t.startWeek}) = 1`,
+    ),
+  ],
+);
+
+// ---------------------------------------------------------------------------
 // TNT integration (members, membership, access QR, trainers). See src/server/tnt/.
 // ---------------------------------------------------------------------------
 
@@ -835,3 +941,5 @@ export type NotificationRow = typeof notifications.$inferSelect;
 export type TntMemberLinkRow = typeof tntMemberLinks.$inferSelect;
 export type TrainerProfileRow = typeof trainerProfiles.$inferSelect;
 export type TrainerTemplateRow = typeof trainerTemplates.$inferSelect;
+export type TrainingInviteRow = typeof trainingInvites.$inferSelect;
+export type ConsistencyChallengeRow = typeof consistencyChallenges.$inferSelect;
