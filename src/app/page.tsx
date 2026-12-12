@@ -1,19 +1,18 @@
-import { ChevronRight, ClipboardList, Flame, MessageCircle, Trophy, Users, Weight } from "lucide-react";
+import { ChevronRight, ClipboardList, MessageCircle, Trophy, Users, Weight } from "lucide-react";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { RecoveryCard } from "@/components/body/RecoveryCard";
-import { BrandLogo } from "@/components/brand/BrandLogo";
 import { PhaseChip } from "@/components/cycle/PhaseChip";
 import { AchievementBadge } from "@/components/game/AchievementBadge";
 import { MissionList } from "@/components/game/MissionList";
 import { ExerciseThumb } from "@/components/exercises/ExerciseThumb";
 import { ExerciseRow } from "@/components/routine/ExerciseRow";
 import { PlayerCard } from "@/components/game/PlayerCard";
+import { TabTopBar } from "@/components/nav/TabTopBar";
 import { FriendsTrainingTodayCard } from "@/components/social/FriendsTrainingToday";
 import { MembershipCard } from "@/components/tnt/MembershipCard";
-import { NotificationBell } from "@/components/social/NotificationBell";
 import { StaleSessionBanner, StartTrainingButton } from "@/components/training/TrainingEntry";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ListRow } from "@/components/ui/ListRow";
@@ -96,32 +95,14 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
   return (
     <main>
+      <TabTopBar profileName={profile.name} unread={unread} />
       <header className="mb-8">
-        <div className="mb-4 flex items-center justify-between gap-3">
-          <BrandLogo variant="compact" width={72} />
-          <div className="flex items-center gap-2">
-            {routine &&
-              (streak > 0 ? (
-                <p className="chip-reward" title="Días de entrenamiento seguidos según tu rutina">
-                  <Flame className="size-3.5 text-reward" aria-hidden="true" />
-                  <span>
-                    <span className="num">{streak}</span> {streak === 1 ? "día" : "días"}
-                  </span>
-                </p>
-              ) : (
-                <p className="chip border border-hairline bg-transparent" title="Días de entrenamiento seguidos según tu rutina">
-                  <Flame className="size-3.5 text-accent" aria-hidden="true" /> Empieza tu racha
-                </p>
-              ))}
-            <NotificationBell unread={unread} />
-          </div>
-        </div>
         <p className="t-eyebrow mb-1">{capitalize(formatDayLabel(date, "header"))}</p>
         <h1 className="t-display">Hoy</h1>
       </header>
 
       <div className="flex flex-col gap-8">
-        <PlayerCard name={profile.name || user.name || ""} progress={player} variant="strip" />
+        <PlayerCard name={profile.name || user.name || ""} progress={player} variant="strip" streak={routine ? streak : undefined} />
 
         <StaleSessionBanner date={date} />
 

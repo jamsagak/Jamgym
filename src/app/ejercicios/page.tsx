@@ -1,5 +1,6 @@
 import { ExerciseBrowser } from "@/components/exercises/ExerciseBrowser";
 import { NewExerciseForm } from "@/components/exercises/NewExerciseForm";
+import { TabTopBar } from "@/components/nav/TabTopBar";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { listExercises } from "@/server/exercises/service";
 import { requireUser } from "@/server/users/currentUser";
@@ -12,6 +13,7 @@ export default async function ExercisesPage() {
   const exercises = await listExercises(user.id);
   return (
     <main>
+      <TabTopBar />
       <PageHeader
         title="Ejercicios"
         subtitle={

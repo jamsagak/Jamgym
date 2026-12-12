@@ -6,6 +6,7 @@ import { InviteList, type InviteListKind } from "@/components/together/InviteLis
 import { MyWeekProgress } from "@/components/together/MyWeekProgress";
 import { WeeklyRanking, hasRanking } from "@/components/together/WeeklyRanking";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { TabTopBar } from "@/components/nav/TabTopBar";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -58,6 +59,7 @@ export default async function TrainTogetherPage() {
 
   return (
     <main className="flex flex-col gap-8">
+      <TabTopBar />
       <PageHeader title="Entrenar juntos" />
 
       {counts.friends > 0 && <MyWeekProgress progress={myWeek} />}

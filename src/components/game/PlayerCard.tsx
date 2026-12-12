@@ -1,3 +1,4 @@
+import { Flame } from "lucide-react";
 import type { ReactNode } from "react";
 import { Avatar } from "@/components/social/Avatar";
 import { ProgressRing } from "@/components/ui/ProgressRing";
@@ -10,8 +11,28 @@ export interface HeroStat {
   unit?: string;
 }
 
+const STREAK_TITLE = "Días de entrenamiento seguidos según tu rutina";
+
+/** The training streak chip of the strip: "N días" in reward gold, or a quiet invitation at 0. */
+function StreakChip({ streak }: { streak: number }) {
+  return streak > 0 ? (
+    <p className="chip-reward shrink-0 whitespace-nowrap" title={STREAK_TITLE}>
+      <Flame className="size-3.5 text-reward" aria-hidden="true" />
+      <span>
+        <span className="num">{streak}</span> {streak === 1 ? "día" : "días"}
+      </span>
+    </p>
+  ) : (
+    <p className="chip shrink-0 border border-hairline bg-transparent whitespace-nowrap" title={STREAK_TITLE}>
+      <Flame className="size-3.5 text-accent" aria-hidden="true" /> Empieza tu racha
+    </p>
+  );
+}
+
 /**
- * Level and XP. `strip` (Hoy) is a slim row with the level ring and the XP bar; `hero`
+ * Level and XP. `strip` (Hoy) is a slim row with the level ring and the XP bar (plus the
+ * training streak when `streak` is given: the level line then carries the streak chip and
+ * the XP-to-next-level caption moves under the bar); `hero`
  * (Perfil, friend profiles) is the identity card: avatar inside the level ring, name,
  * @usuario, role, XP bar and a few compact stats.
  */
@@ -23,6 +44,7 @@ export function PlayerCard({
   role,
   meta,
   stats,
+  streak,
   children,
 }: {
   name: string;
@@ -36,6 +58,8 @@ export function PlayerCard({
   meta?: ReactNode;
   /** Hero: compact stats, only from data already on the page (none = no grid). */
   stats?: HeroStat[];
+  /** Strip: training streak in days (omit to hide the chip, e.g. without a routine). */
+  streak?: number;
   /** Hero: actions under the card content. */
   children?: ReactNode;
 }) {
@@ -53,13 +77,28 @@ export function PlayerCard({
           <span className="num-display text-lg leading-none text-accent">{progress.level}</span>
         </ProgressRing>
         <div className="min-w-0 flex-1">
-          <div className="flex items-baseline justify-between gap-2">
-            <p className="t-headline text-[15px]">Nivel {progress.level}</p>
-            <p className="t-meta">
-              <span className="num">{toNext}</span> XP para subir
-            </p>
-          </div>
-          <ProgressBar ratio={progress.ratio} className="mt-2 h-1.5" spark />
+          {streak === undefined ? (
+            <>
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="t-headline text-[15px]">Nivel {progress.level}</p>
+                <p className="t-meta">
+                  <span className="num">{toNext}</span> XP para subir
+                </p>
+              </div>
+              <ProgressBar ratio={progress.ratio} className="mt-2 h-1.5" spark />
+            </>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                <p className="t-headline text-[15px]">Nivel {progress.level}</p>
+                <StreakChip streak={streak} />
+              </div>
+              <ProgressBar ratio={progress.ratio} className="mt-2 h-1.5" spark />
+              <p className="t-meta mt-1.5">
+                <span className="num">{toNext}</span> XP para subir
+              </p>
+            </>
+          )}
         </div>
       </section>
     );

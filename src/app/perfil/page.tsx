@@ -12,8 +12,8 @@ import { DetailsRow } from "@/components/profile/DetailsRow";
 import { formatAchievementDate } from "@/domain/achievementLog";
 import { ProfileForm } from "@/components/profile/ProfileForm";
 import { SignOutForm } from "@/components/profile/SignOutForm";
+import { TabTopBar } from "@/components/nav/TabTopBar";
 import { InstallAppButton } from "@/components/pwa/InstallAppButton";
-import { NotificationBell } from "@/components/social/NotificationBell";
 import { IdentityForm, PrivacyForm } from "@/components/social/SocialSettings";
 import { IconTile } from "@/components/ui/IconTile";
 import { ListRow } from "@/components/ui/ListRow";
@@ -94,7 +94,8 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
 
   return (
     <main className="flex flex-col gap-8">
-      <PageHeader title="Perfil" action={<NotificationBell unread={unread} />} />
+      <TabTopBar current="perfil" profileName={profile.name} unread={unread} />
+      <PageHeader title="Perfil" />
 
       <PlayerCard
         name={profile.name || user.name || ""}
