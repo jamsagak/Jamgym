@@ -3,7 +3,9 @@
  * TEST_DATABASE_URL; the database is wiped): send / accept / decline / cancel with their
  * notifications, friend-only and block rules, schedule and anti-spam caps, cleanup when a
  * pair stops being friends, the invite views (no internal ids), "días en común", and that
- * the server actions authorize ids against the session user. No network calls.
+ * the server actions authorize ids against the session user. Duo bonus: both people log on
+ * the agreed day after accepting (once per date, weekly cap, milestones, undo, guided mode)
+ * and "quién entrena hoy" for session partners. No network calls.
  */
 import { and, eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
@@ -46,6 +48,11 @@ describe.skipIf(!TEST_URL)("train together: session invites (real database)", ()
   let invites: typeof import("@/server/together/invites");
   let commonDays: typeof import("@/server/together/commonDays");
   let actions: typeof import("@/app/juntos/actions");
+  let workouts: typeof import("@/server/workouts/service");
+  let activity: typeof import("@/server/social/activity");
+  let isoWeekKey: typeof import("@/domain/dates").isoWeekKey;
+  let isoWeekRange: typeof import("@/domain/dates").isoWeekRange;
+  let benchId = "";
   let addDays: typeof import("@/domain/dates").addDays;
   let formatShortDate: typeof import("@/domain/dates").formatShortDate;
 
@@ -78,6 +85,7 @@ describe.skipIf(!TEST_URL)("train together: session invites (real database)", ()
     sessionTime?: string;
     status?: "pending" | "accepted" | "declined" | "cancelled";
     createdAt?: Date;
+    respondedAt?: Date | null;
     duoAwardedAt?: Date | null;
   }): Promise<string> {
     const [row] = await db
@@ -121,7 +129,9 @@ describe.skipIf(!TEST_URL)("train together: session invites (real database)", ()
     invites = await import("@/server/together/invites");
     commonDays = await import("@/server/together/commonDays");
     actions = await import("@/app/juntos/actions");
-    ({ addDays, formatShortDate } = await import("@/domain/dates"));
+    workouts = await import("@/server/workouts/service");
+    activity = await import("@/server/social/activity");
+    ({ addDays, formatShortDate, isoWeekKey, isoWeekRange } = await import("@/domain/dates"));
     todayStr = (await import("@/server/clock")).today();
 
     u.a = await createTestUser("ana@example.com", "ana");
@@ -132,6 +142,7 @@ describe.skipIf(!TEST_URL)("train together: session invites (real database)", ()
     const exercises = await import("@/server/exercises/service");
     const routines = await import("@/server/routines/service");
     const [bench] = await exercises.findExercises(u.a, "press de banca");
+    benchId = bench!.id;
     const routine = (name: string, weekdays: number[]) => ({
       name,
       days: weekdays.map((dayOfWeek) => ({
@@ -451,6 +462,213 @@ describe.skipIf(!TEST_URL)("train together: session invites (real database)", ()
       expect(await commonDays.getCommonDays(u.a, "dani")).toMatchObject({ reason: "no_shared_routine" });
       await friends.blockUser(u.d, "ana");
       await expect(commonDays.getCommonDays(u.a, "dani")).rejects.toThrow(/No encontré a esa persona/);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  describe("duo bonus", () => {
+    beforeEach(async () => {
+      await db.execute(sql`truncate table workouts cascade`);
+    });
+
+    /** One strength log (today unless `performedOn` is given). */
+    function logBench(userId: string, performedOn?: string) {
+      return workouts.logWorkout(userId, { performedOn, strength: [{ exerciseId: benchId, sets: [{ weightKg: 20, reps: 8 }] }] });
+    }
+
+    async function codesOf(userId: string): Promise<string[]> {
+      const rows = await db.select({ code: schema.achievements.code }).from(schema.achievements).where(eq(schema.achievements.userId, userId));
+      return rows.map((r) => r.code).sort();
+    }
+
+    const togetherCodes = (codes: string[]) =>
+      codes.filter((c) => c.startsWith("duo:") || c.startsWith("duos:") || c.endsWith(":train_together")).sort();
+
+    async function duoNotes(userId: string) {
+      return (await notificationsOf(userId)).filter((n) => n.type === "duo_completed");
+    }
+
+    /** Achievement rows inserted directly (earlier duos). */
+    async function giveDuos(userId: string, dates: string[]) {
+      await db.insert(schema.achievements).values(dates.map((d) => ({ userId, code: `duo:${d}`, title: "Entreno en dúo", xp: 30 })));
+    }
+
+    it("both log on the agreed day: both get duo + first milestone + mission; the first logger is notified", async () => {
+      await befriend(u.a, "ana", u.b, "beto");
+      const id = await insertInvite({ inviterId: u.a, inviteeId: u.b, sessionDate: todayStr, status: "accepted" });
+      const mission = `mission:${isoWeekKey(todayStr)}:train_together`;
+
+      const first = await logBench(u.a);
+      expect(togetherCodes(first.unlocked.map((a) => a.code))).toEqual([]);
+      expect((await inviteRow(id)).duoAwardedAt).toBeNull();
+
+      const second = await logBench(u.b);
+      expect(togetherCodes(second.unlocked.map((a) => a.code))).toEqual([`duo:${todayStr}`, "duos:1", mission].sort());
+      expect(second.unlocked.find((a) => a.code === `duo:${todayStr}`)).toMatchObject({ title: "Entreno en dúo", xp: 30 });
+      expect(togetherCodes(await codesOf(u.a))).toEqual([`duo:${todayStr}`, "duos:1", mission].sort());
+
+      // Each person's achievements hang from their own workout.
+      const [aDuo] = await db
+        .select({ workoutId: schema.achievements.workoutId })
+        .from(schema.achievements)
+        .where(and(eq(schema.achievements.userId, u.a), eq(schema.achievements.code, `duo:${todayStr}`)));
+      expect(aDuo!.workoutId).toBe(first.workoutId);
+
+      expect((await inviteRow(id)).duoAwardedAt).not.toBeNull();
+      expect(await duoNotes(u.a)).toMatchObject([{ actorUserId: u.b, entityId: id }]);
+      expect(await duoNotes(u.b)).toEqual([]);
+      expect(await togetherNotes(u.a)).toEqual(
+        expect.arrayContaining([expect.objectContaining({ type: "duo_completed", text: `Tú y beto entrenaron juntos el ${formatShortDate(todayStr)}.` })]),
+      );
+      expect((await invites.listTrainingInvites(u.a)).recent).toMatchObject([{ id, bonus: "awarded" }]);
+      expect((await invites.listTrainingInvites(u.b)).recent).toMatchObject([{ id, bonus: "awarded" }]);
+
+      // Logging again the same day awards nothing new and notifies nobody.
+      const again = await logBench(u.b);
+      expect(togetherCodes(again.unlocked.map((a) => a.code))).toEqual([]);
+      expect(await duoNotes(u.a)).toHaveLength(1);
+    });
+
+    it("guided mode: later exercises of the session never add an early milestone", async () => {
+      await befriend(u.a, "ana", u.b, "beto");
+      await insertInvite({ inviterId: u.a, inviteeId: u.b, sessionDate: todayStr, status: "accepted" });
+      // Three earlier duos: today's is the 4th, so a buggy re-count would give duos:5.
+      await giveDuos(u.a, [day(-40), day(-50), day(-60)]);
+      await logBench(u.b);
+
+      const firstExercise = await workouts.logSessionExercise(u.a, { strength: { exerciseId: benchId, sets: [{ weightKg: 20, reps: 8 }] } });
+      expect(togetherCodes(firstExercise.unlocked.map((a) => a.code))).toEqual(
+        [`duo:${todayStr}`, `mission:${isoWeekKey(todayStr)}:train_together`].sort(),
+      );
+      const secondExercise = await workouts.logSessionExercise(u.a, {
+        workoutId: firstExercise.workoutId,
+        strength: { exerciseId: benchId, sets: [{ weightKg: 22.5, reps: 6 }] },
+      });
+      expect(togetherCodes(secondExercise.unlocked.map((a) => a.code))).toEqual([]);
+      expect((await codesOf(u.a)).filter((c) => c.startsWith("duos:"))).toEqual([]);
+    });
+
+    it("the fifth lifetime duo unlocks duos:5", async () => {
+      await befriend(u.a, "ana", u.b, "beto");
+      await insertInvite({ inviterId: u.a, inviteeId: u.b, sessionDate: todayStr, status: "accepted" });
+      await giveDuos(u.a, [day(-40), day(-50), day(-60), day(-70)]);
+      await logBench(u.b);
+      const result = await logBench(u.a);
+      expect(result.unlocked.map((a) => a.code)).toEqual(expect.arrayContaining([`duo:${todayStr}`, "duos:5"]));
+      expect(result.unlocked.find((a) => a.code === "duos:5")).toMatchObject({ title: "Dúo x5", xp: 40 });
+    });
+
+    it("logs made before accepting never count", async () => {
+      await befriend(u.a, "ana", u.b, "beto");
+      const id = await insertInvite({ inviterId: u.a, inviteeId: u.b, sessionDate: todayStr, status: "pending" });
+      await logBench(u.a);
+      await logBench(u.b);
+      // Accepted after both trained (now() is later than both logs).
+      await db.execute(sql`update training_invites set status = 'accepted', responded_at = now() where id = ${id}`);
+
+      const later = await logBench(u.a);
+      expect(togetherCodes(later.unlocked.map((a) => a.code))).toEqual([]);
+      expect(togetherCodes(await codesOf(u.a))).toEqual([]);
+      expect(togetherCodes(await codesOf(u.b))).toEqual([]);
+      expect((await inviteRow(id)).duoAwardedAt).toBeNull();
+      expect(await duoNotes(u.b)).toEqual([]);
+    });
+
+    it("undoing the workout revokes that person's bonus; the view shows bonus none", async () => {
+      await befriend(u.a, "ana", u.b, "beto");
+      const id = await insertInvite({ inviterId: u.a, inviteeId: u.b, sessionDate: todayStr, status: "accepted" });
+      await logBench(u.a);
+      await logBench(u.b);
+      expect(await workouts.deleteLastWorkout(u.b)).toMatchObject({ partial: false });
+
+      expect(togetherCodes(await codesOf(u.b))).toEqual([]);
+      expect(togetherCodes(await codesOf(u.a))).toContain(`duo:${todayStr}`);
+      expect((await invites.listTrainingInvites(u.b)).recent).toMatchObject([{ id, bonus: "none" }]);
+      expect((await invites.listTrainingInvites(u.a)).recent).toMatchObject([{ id, bonus: "awarded" }]);
+
+      // Logging again brings the same code back.
+      const relog = await logBench(u.b);
+      expect(relog.unlocked.map((a) => a.code)).toContain(`duo:${todayStr}`);
+    });
+
+    it("different days, a stale session with a non-friend, an unfriended or cancelled pair: nothing", async () => {
+      await befriend(u.a, "ana", u.b, "beto");
+      await befriend(u.a, "ana", u.c, "carla");
+      // Different days: A logs yesterday's session, B only logs today.
+      await insertInvite({ inviterId: u.a, inviteeId: u.b, sessionDate: day(-1), status: "accepted" });
+      await logBench(u.a, day(-1));
+      await logBench(u.b);
+      // A stale accepted row with someone who is not a friend.
+      await insertInvite({ inviterId: u.d, inviteeId: u.a, sessionDate: todayStr, status: "accepted" });
+      await logBench(u.d);
+      await logBench(u.a);
+      expect(togetherCodes(await codesOf(u.a))).toEqual([]);
+      expect(togetherCodes(await codesOf(u.b))).toEqual([]);
+      expect(togetherCodes(await codesOf(u.d))).toEqual([]);
+
+      // Cancelled before the second person logs.
+      const cancelled = await insertInvite({ inviterId: u.a, inviteeId: u.c, sessionDate: todayStr, status: "accepted" });
+      await invites.cancelTrainingInvite(u.c, cancelled);
+      await logBench(u.c);
+      expect(togetherCodes(await codesOf(u.c))).toEqual([]);
+
+      // Unfriended before the second person logs.
+      await db.execute(sql`truncate table training_invites`);
+      await insertInvite({ inviterId: u.b, inviteeId: u.a, sessionDate: todayStr, status: "accepted" });
+      await friends.removeFriend(u.a, "beto");
+      await logBench(u.b);
+      expect(togetherCodes(await codesOf(u.a))).toEqual([]);
+      expect(togetherCodes(await codesOf(u.b))).toEqual([]);
+    });
+
+    it("back-dated logs (more than a day late) are not evaluated", async () => {
+      await befriend(u.a, "ana", u.b, "beto");
+      const sessionDate = day(-3);
+      await insertInvite({ inviterId: u.a, inviteeId: u.b, sessionDate, status: "accepted", respondedAt: new Date(Date.now() - 5 * 86_400_000) });
+      await logBench(u.a, sessionDate);
+      await logBench(u.b, sessionDate);
+      expect(togetherCodes(await codesOf(u.a))).toEqual([]);
+      expect(togetherCodes(await codesOf(u.b))).toEqual([]);
+    });
+
+    it("the weekly cap stops the 4th bonus; the session still counts as done", async () => {
+      await befriend(u.a, "ana", u.b, "beto");
+      const week = isoWeekRange(todayStr);
+      const others = Array.from({ length: 7 }, (_, i) => addDays(week.start, i)).filter((d) => d !== todayStr).slice(0, 3);
+      await giveDuos(u.a, others);
+      const id = await insertInvite({ inviterId: u.a, inviteeId: u.b, sessionDate: todayStr, status: "accepted" });
+      await logBench(u.a);
+      const result = await logBench(u.b);
+
+      expect(result.unlocked.map((a) => a.code)).toContain(`duo:${todayStr}`);
+      expect((await codesOf(u.a)).filter((c) => c.startsWith("duo:") || c.startsWith("duos:"))).toEqual(others.map((d) => `duo:${d}`).sort());
+      expect((await inviteRow(id)).duoAwardedAt).not.toBeNull();
+      expect(await duoNotes(u.a)).toHaveLength(1);
+      expect((await invites.listTrainingInvites(u.a)).recent).toMatchObject([{ id, bonus: "none" }]);
+      expect((await invites.listTrainingInvites(u.b)).recent).toMatchObject([{ id, bonus: "awarded" }]);
+    });
+
+    it("quién entrena hoy: a session partner shows trained yes/no and HH:MM even without sharing workouts", async () => {
+      await befriend(u.a, "ana", u.b, "beto");
+      await befriend(u.a, "ana", u.c, "carla");
+      await privacy.updatePrivacySettings(u.b, { shareWorkouts: false });
+      await privacy.updatePrivacySettings(u.c, { shareWorkouts: false });
+      await insertInvite({ inviterId: u.b, inviteeId: u.a, sessionDate: todayStr, sessionTime: "18:05", status: "accepted" });
+      // Carla trains today without a session: her private workouts stay hidden.
+      await logBench(u.c);
+
+      expect(await activity.getFriendsTrainingToday(u.a)).toEqual([
+        expect.objectContaining({ userId: u.b, username: "beto", trained: false, sessionTime: "18:05" }),
+      ]);
+      await logBench(u.b);
+      expect(await activity.getFriendsTrainingToday(u.a)).toEqual([
+        expect.objectContaining({ username: "beto", trained: true, sessionTime: "18:05" }),
+      ]);
+      // Symmetric for the other side; other friends are unaffected.
+      expect(await activity.getFriendsTrainingToday(u.b)).toEqual([expect.objectContaining({ username: "ana", sessionTime: "18:05" })]);
+      expect(await activity.getFriendsTrainingToday(u.c)).toEqual(
+        expect.not.arrayContaining([expect.objectContaining({ sessionTime: expect.any(String) })]),
+      );
     });
   });
 

@@ -209,6 +209,21 @@ export async function countCardioBetween(db: DbExecutor, userId: string, start: 
   return row?.n ?? 0;
 }
 
+/**
+ * Whether the workout has a strength set or cardio log with `logged_at >= since` (app logs
+ * carry their transaction time, watch imports the session end time).
+ */
+export async function hasLogSince(db: DbExecutor, workoutId: string, since: Date): Promise<boolean> {
+  const ts = sql`${since.toISOString()}::timestamptz`;
+  const rows = await db.execute<{ found: boolean }>(sql`
+    select (
+      exists (select 1 from ${strengthSets} where ${strengthSets.workoutId} = ${workoutId} and ${strengthSets.loggedAt} >= ${ts})
+      or exists (select 1 from ${cardioLogs} where ${cardioLogs.workoutId} = ${workoutId} and ${cardioLogs.loggedAt} >= ${ts})
+    ) as found
+  `);
+  return Boolean(rows[0]?.found);
+}
+
 export async function getExerciseIdsLoggedOn(db: DbExecutor, userId: string, date: string): Promise<string[]> {
   const rows = await db.execute<{ exercise_id: string }>(sql`
     select s.exercise_id from ${strengthSets} s join ${workouts} w on w.id = s.workout_id

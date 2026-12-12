@@ -1,6 +1,6 @@
-import { and, between, count, desc, eq, like, or, sum } from "drizzle-orm";
+import { and, between, count, desc, eq, like, or, sql, sum } from "drizzle-orm";
 import { getDb, type DbExecutor } from "@/db/client";
-import { achievements, workouts, type AchievementRow } from "@/db/schema";
+import { achievements, trainingInvites, workouts, type AchievementRow } from "@/db/schema";
 import { buildAchievementLog, type AchievementCategory, type AchievementLog } from "@/domain/achievementLog";
 import type { AchievementCandidate } from "@/domain/achievements";
 import { addDays, isoWeekKey, isoWeekRange, isoDayOfWeek } from "@/domain/dates";
@@ -148,6 +148,34 @@ async function countPrsBetween(db: DbExecutor, userId: string, start: string, en
   return row?.n ?? 0;
 }
 
+/**
+ * Duo bonuses (`duo:<date>`) with a date in [start, end]. `like 'duo:%'` never matches the
+ * `duos:<n>` milestones (and `_` must not be used: it is a LIKE wildcard).
+ */
+export async function countDuosBetween(db: DbExecutor, userId: string, start: string, end: string): Promise<number> {
+  const [row] = await db
+    .select({ n: count() })
+    .from(achievements)
+    .where(and(eq(achievements.userId, userId), like(achievements.code, "duo:%"), between(achievements.code, `duo:${start}`, `duo:${end}`)));
+  return row?.n ?? 0;
+}
+
+/** Whether the user is a party to an accepted training invite dated in [start, end]. */
+async function hasAcceptedInviteBetween(db: DbExecutor, userId: string, start: string, end: string): Promise<boolean> {
+  const [row] = await db
+    .select({ found: sql<number>`1` })
+    .from(trainingInvites)
+    .where(
+      and(
+        or(eq(trainingInvites.inviterId, userId), eq(trainingInvites.inviteeId, userId)),
+        eq(trainingInvites.status, "accepted"),
+        between(trainingInvites.sessionDate, start, end),
+      ),
+    )
+    .limit(1);
+  return Boolean(row);
+}
+
 export interface WeeklyMissions {
   weekKey: string;
   missions: Mission[];
@@ -160,7 +188,7 @@ export async function getWeeklyMissions(
   db: DbExecutor = getDb(),
 ): Promise<WeeklyMissions> {
   const { start, end } = isoWeekRange(date);
-  const [profile, routine, trainedDates, prs, cardio, loggedToday, steps] = await Promise.all([
+  const [profile, routine, trainedDates, prs, cardio, loggedToday, steps, duos, hasSession] = await Promise.all([
     getProfileRow(db, userId),
     getActiveRoutineRow(db, userId),
     getTrainedDatesBetween(db, userId, start, end),
@@ -169,6 +197,9 @@ export async function getWeeklyMissions(
     getExerciseIdsLoggedOn(db, userId, date),
     // The steps mission appears only for athletes who synced steps in the last 2 weeks.
     getStepsForMissions(db, userId, start, end, addDays(date, -14)),
+    countDuosBetween(db, userId, start, end),
+    // The train-together mission appears only in weeks with an agreed session.
+    hasAcceptedInviteBetween(db, userId, start, end),
   ]);
   const todayDay = routine?.days.find((d) => d.dayOfWeek === isoDayOfWeek(date));
   return {
@@ -181,6 +212,8 @@ export async function getWeeklyMissions(
       todayRoutineExerciseIds: todayDay?.exercises.map((e) => e.exerciseId) ?? [],
       todayLoggedExerciseIds: loggedToday,
       stepsThisWeek: steps,
+      duoSessionsThisWeek: duos,
+      hasSessionThisWeek: hasSession,
     }),
   };
 }

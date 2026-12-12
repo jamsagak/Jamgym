@@ -27,6 +27,8 @@ export function FriendsTrainingTodayCard({ friends }: { friends: FriendTrainingT
                   <>
                     <CheckCircle2 className="size-3 shrink-0" /> Ya entrenó
                   </>
+                ) : f.sessionTime ? (
+                  <span className="truncate">Entrenan juntos a las {f.sessionTime}</span>
                 ) : (
                   <span className="truncate">Toca: {f.dayTitle}</span>
                 )}

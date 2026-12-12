@@ -7,6 +7,8 @@
  */
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { isoWeekKey } from "@/domain/dates";
+import { today } from "@/server/clock";
 import { createTestUser, truncateTables } from "./helpers";
 
 const TEST_URL = process.env.TEST_DATABASE_URL;
@@ -24,6 +26,8 @@ describe.skipIf(!TEST_URL)("training flow (service layer, real database)", () =>
     getAthleteSummary: typeof import("@/server/athlete/service").getAthleteSummary;
     createRoutine: typeof import("@/server/routines/service").createRoutine;
     listAchievements: typeof import("@/server/gamification/service").listAchievements;
+    getAchievementTotals: typeof import("@/server/gamification/service").getAchievementTotals;
+    getWeeklyMissions: typeof import("@/server/gamification/service").getWeeklyMissions;
   };
   let closeDb: () => Promise<void>;
 
@@ -48,6 +52,8 @@ describe.skipIf(!TEST_URL)("training flow (service layer, real database)", () =>
       getAthleteSummary: (await import("@/server/athlete/service")).getAthleteSummary,
       createRoutine: (await import("@/server/routines/service")).createRoutine,
       listAchievements: (await import("@/server/gamification/service")).listAchievements,
+      getAchievementTotals: (await import("@/server/gamification/service")).getAchievementTotals,
+      getWeeklyMissions: (await import("@/server/gamification/service")).getWeeklyMissions,
     };
   });
 
@@ -150,5 +156,27 @@ describe.skipIf(!TEST_URL)("training flow (service layer, real database)", () =>
     }
     const rec = await services.getRecommendation(uid, exercise.id);
     expect(rec.recommendation).toMatchObject({ reasonCode: "increase" });
+  });
+
+  it("regression: without training invites the game layer awards exactly what it did before", async () => {
+    const solo = await createTestUser("solo@example.com");
+    const [bench] = await services.findExercises(solo, "press banca");
+    const result = await services.logWorkout(solo, {
+      strength: [{ exerciseId: bench!.id, sets: [10, 10, 10].map((reps) => ({ weightKg: 15, reps })) }],
+    });
+    const weekKey = isoWeekKey(today());
+    expect(result.unlocked.map((a) => [a.code, a.xp]).sort()).toEqual(
+      [
+        ["workouts:1", 50],
+        [`pr_weight:${bench!.id}:15`, 25],
+        [`mission:${weekKey}:set_pr`, 30],
+      ].sort(),
+    );
+    expect(result.xpGained).toBe(45);
+    const totals = await services.getAchievementTotals(solo);
+    expect(totals.count).toBe(result.unlocked.length);
+    expect(totals.xp).toBe(result.unlocked.reduce((sum, a) => sum + a.xp, 0));
+    const { missions } = await services.getWeeklyMissions(solo);
+    expect(missions.map((m) => m.id)).not.toContain("train_together");
   });
 });

@@ -25,6 +25,7 @@ import {
   type LogWorkoutInput,
   type SessionExerciseInput,
 } from "../schemas";
+import { evaluateDuoSessions } from "../together/duo";
 import {
   countWorkouts,
   countWorkoutsBetween,
@@ -195,6 +196,8 @@ async function writeEntries(
     skillXpAfter,
   });
   const unlocked = await awardAchievements(tx, userId, candidates, workout.id);
+  // Train together: duo bonus for an accepted session on this workout's date (both people).
+  unlocked.push(...(await evaluateDuoSessions(tx, userId, workout, todayStr)));
 
   // Weekly missions of the current week (may now be complete).
   const { weekKey, missions } = await getWeeklyMissions(userId, todayStr, tx);
@@ -281,11 +284,13 @@ export async function logSessionExercise(userId: string, raw: SessionExerciseInp
     let workout: WorkoutRow | undefined;
     if (input.workoutId) {
       // Row lock: two appends to the same session never interleave their set numbers.
+      // NO KEY UPDATE (not UPDATE) so a friend's duo evaluation can still insert
+      // achievements referencing this workout (FK check = KEY SHARE) without deadlocking.
       [workout] = await tx
         .select()
         .from(workouts)
         .where(and(eq(workouts.id, input.workoutId), eq(workouts.userId, userId)))
-        .for("update");
+        .for("no key update");
       if (!workout) throw new UserFacingError("Ese entrenamiento ya no existe (¿lo deshiciste?). Empieza uno nuevo.");
       // A session may cross midnight, but never reopen old workouts.
       if (workout.performedOn < addDays(todayStr, -1)) {
