@@ -25,6 +25,7 @@ import {
   type LogWorkoutInput,
   type SessionExerciseInput,
 } from "../schemas";
+import { evaluateChallenges } from "../together/challenges";
 import { evaluateDuoSessions } from "../together/duo";
 import {
   countWorkouts,
@@ -198,6 +199,8 @@ async function writeEntries(
   const unlocked = await awardAchievements(tx, userId, candidates, workout.id);
   // Train together: duo bonus for an accepted session on this workout's date (both people).
   unlocked.push(...(await evaluateDuoSessions(tx, userId, workout, todayStr)));
+  // Consistency challenges the user just completed (own plan, every week hit).
+  unlocked.push(...(await evaluateChallenges(tx, userId, workout, todayStr)));
 
   // Weekly missions of the current week (may now be complete).
   const { weekKey, missions } = await getWeeklyMissions(userId, todayStr, tx);

@@ -16,7 +16,7 @@ import {
   SEXES,
 } from "@/domain/types";
 import { GUIDE_IMAGE_PATH_RE, GUIDE_REF_RE, imagesBelongToRef } from "@/domain/exerciseGuide";
-import { INVITE_NOTE_MAX } from "@/domain/together";
+import { CHALLENGE_WEEK_OPTIONS, INVITE_NOTE_MAX } from "@/domain/together";
 
 z.config(z.locales.es());
 
@@ -423,3 +423,14 @@ export type TrainingInviteInput = z.input<typeof trainingInviteSchema>;
 
 export const inviteAnswerSchema = z.enum(["accept", "decline"]);
 export type InviteAnswer = z.infer<typeof inviteAnswerSchema>;
+
+/** A consistency challenge ("Entrenar juntos"): how many ISO weeks both keep their plan. */
+export const challengeSchema = z
+  .object({
+    weeks: z
+      .number()
+      .int()
+      .refine((w) => (CHALLENGE_WEEK_OPTIONS as readonly number[]).includes(w), "Elige 2 o 4 semanas"),
+  })
+  .strict();
+export type ChallengeInput = z.input<typeof challengeSchema>;

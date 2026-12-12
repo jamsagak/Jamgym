@@ -2,11 +2,12 @@
 
 /**
  * "Entrenar juntos" actions. The acting user always comes from the session (requireUser);
- * usernames and invite ids received here are authorized against that user by the services.
+ * usernames and invite / challenge ids received here are authorized against that user by the services.
  */
 import { revalidatePath } from "next/cache";
 import { toUserMessage } from "@/server/errors";
 import { inviteAnswerSchema } from "@/server/schemas";
+import { cancelChallenge, createChallenge, respondChallenge } from "@/server/together/challenges";
 import { cancelTrainingInvite, respondTrainingInvite, sendTrainingInvite } from "@/server/together/invites";
 import { requireUser } from "@/server/users/currentUser";
 import type { ActionResult } from "../actions";
@@ -34,4 +35,16 @@ export async function respondTrainingInviteAction(inviteId: string, answer: stri
 
 export async function cancelTrainingInviteAction(inviteId: string): Promise<ActionResult> {
   return run(async (userId) => void (await cancelTrainingInvite(userId, String(inviteId ?? ""))));
+}
+
+export async function createChallengeAction(username: string, weeks: number | string): Promise<ActionResult<{ id: string }>> {
+  return run((userId) => createChallenge(userId, String(username ?? ""), Number(weeks)));
+}
+
+export async function respondChallengeAction(challengeId: string, answer: string): Promise<ActionResult> {
+  return run(async (userId) => void (await respondChallenge(userId, String(challengeId ?? ""), inviteAnswerSchema.parse(String(answer ?? "")))));
+}
+
+export async function cancelChallengeAction(challengeId: string): Promise<ActionResult> {
+  return run(async (userId) => void (await cancelChallenge(userId, String(challengeId ?? ""))));
 }
