@@ -80,7 +80,10 @@ export const brand = {
    * Color palette. Contrast (WCAG 2.x) was checked against canvas/surface/raised:
    * - `brand` is a fill color (buttons, bars, badges) with `onBrand` text (5.9:1).
    *   It is too dark for small text on the dark surfaces (3.1:1), so red text and icons
-   *   use `accent` (5.5:1 or better) and chip text uses `accentSoft`.
+   *   use `accent`: the logo's own red hue (#CC0107, 358 deg) at full brightness, never a
+   *   lighter salmon/coral (owner decision: red text must read as TNT red). It reaches
+   *   4.5:1 on canvas and 4:1 on cards, so it is kept for bold labels, numbers and icons,
+   *   never body copy. `accentSoft` is the near-white text on red plates and chips.
    * - `faint` (secondary small text) stays at 5:1 or better on every surface; `dim` is only
    *   for placeholders, disabled states and decorative strokes (3:1).
    * - `warningSoft` / `infoSoft` are pale tints for body text inside warning/info callouts.
@@ -98,8 +101,8 @@ export const brand = {
     brandStrong: "#e11209",
     brandDeep: "#8c0105",
     onBrand: "#ffffff",
-    accent: "#ff5a4f",
-    accentSoft: "#ff8f87",
+    accent: "#f5101c",
+    accentSoft: "#fdf0ef",
 
     canvas: "#08090a",
     surface: "#141414",

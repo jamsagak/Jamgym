@@ -43,7 +43,7 @@ export function PlayerCard({
     if (!progress) return null;
     const toNext = Math.max(0, progress.needed - progress.current);
     return (
-      <section className="card-quiet flex items-center gap-3 py-3" aria-label="Tu nivel">
+      <section className="card flex items-center gap-3 py-3" aria-label="Tu nivel">
         <ProgressRing
           ratio={progress.ratio}
           size={44}

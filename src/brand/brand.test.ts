@@ -112,7 +112,7 @@ describe("brand", () => {
 
   it("keeps text colors at WCAG AA (4.5:1) on every dark surface", () => {
     const { canvas, surface, raised } = brand.colors;
-    for (const fg of ["ink", "ink2", "muted", "faint", "accent", "accentSoft", "success", "warning", "warningSoft", "danger", "info", "infoSoft", "phaseBase", "phaseLoad", "phasePeak", "phaseDeload", "reward", "rewardSoft", "heart"] as const) {
+    for (const fg of ["ink", "ink2", "muted", "faint", "accentSoft", "success", "warning", "warningSoft", "danger", "info", "infoSoft", "phaseBase", "phaseLoad", "phasePeak", "phaseDeload", "reward", "rewardSoft", "heart"] as const) {
       for (const bg of [canvas, surface, raised]) {
         expect(contrast(brand.colors[fg], bg), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
       }
@@ -122,6 +122,22 @@ describe("brand", () => {
     // Danger and success fills carry dark text.
     expect(contrast(brand.colors.canvas, brand.colors.danger)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(brand.colors.canvas, brand.colors.success)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("keeps accent as the TNT logo red: same hue, saturated, readable for bold labels and icons", () => {
+    // Owner decision: red text must read as TNT red (#CC0107), not a lighter salmon. No red of
+    // that hue reaches 4.5:1 on every surface, so accent is AA on the canvas and at least 4:1
+    // on cards; it is reserved for bold labels, numbers and icons, never body copy.
+    const logoHue = hue("#cc0107");
+    const distance = Math.abs(hue(brand.colors.accent) - logoHue);
+    expect(Math.min(distance, 360 - distance)).toBeLessThanOrEqual(4);
+    const channel = (shift: number) => (Number.parseInt(brand.colors.accent.slice(1), 16) >> shift) & 255;
+    expect(channel(8)).toBeLessThanOrEqual(40); // no green lift, which is what turns red into salmon
+    const { canvas, surface, raised, overlay } = brand.colors;
+    expect(contrast(brand.colors.accent, canvas)).toBeGreaterThanOrEqual(4.5);
+    for (const bg of [surface, raised, overlay]) {
+      expect(contrast(brand.colors.accent, bg), `accent on ${bg}`).toBeGreaterThanOrEqual(3.8);
+    }
   });
 
   it("keeps red text and labels at AA on the derived brand-red plates and active pills", () => {
@@ -137,20 +153,23 @@ describe("brand", () => {
     for (const token of ["brand-tint", "brand-tint-strong"]) {
       for (const base of [canvas, surface, raised, overlay]) {
         const plate = over(red, mix(token), base);
-        for (const fg of ["ink", "accent", "accentSoft"] as const) {
+        for (const fg of ["ink", "accentSoft"] as const) {
           expect(contrast(brand.colors[fg], plate), `${fg} on ${token} over ${base}`).toBeGreaterThanOrEqual(4.5);
         }
+        // Red icons and bold labels on red plates: UI-component contrast (WCAG 1.4.11).
+        expect(contrast(brand.colors.accent, plate), `accent on ${token} over ${base}`).toBeGreaterThanOrEqual(3);
       }
     }
-    // The active tab label is accent text on the translucent nav bar.
-    expect(contrast(brand.colors.accent, overlay)).toBeGreaterThanOrEqual(4.5);
+    // The active tab label is bold accent text on the translucent nav bar.
+    expect(contrast(brand.colors.accent, overlay)).toBeGreaterThanOrEqual(3.8);
     // Hero eyebrows and stats sit on the hero's red corner glow: check its strongest point.
     const heroGlow = css.match(/--gradient-hero:\s*radial-gradient\([^,]+, color-mix\(in oklab, var\(--brand-brand\) (\d+)%/);
     expect(heroGlow).not.toBeNull();
     const heroPeak = over(red, Number(heroGlow![1]) / 100, raised);
-    for (const fg of ["ink", "ink2", "muted", "accent", "accentSoft"] as const) {
+    for (const fg of ["ink", "ink2", "muted", "accentSoft"] as const) {
       expect(contrast(brand.colors[fg], heroPeak), `${fg} on the hero glow`).toBeGreaterThanOrEqual(4.5);
     }
+    expect(contrast(brand.colors.accent, heroPeak), "accent on the hero glow").toBeGreaterThanOrEqual(3);
   });
 
   it("keeps red progress fills at 3:1 against the red-tinted track (WCAG 1.4.11)", () => {

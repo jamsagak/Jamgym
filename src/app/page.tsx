@@ -121,6 +121,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       </header>
 
       <div className="flex flex-col gap-8">
+        <PlayerCard name={profile.name || user.name || ""} progress={player} variant="strip" />
+
         <StaleSessionBanner date={date} />
 
         {proposals.length > 0 && (
@@ -245,7 +247,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             </section>
           )}
 
-          <PlayerCard name={profile.name || user.name || ""} progress={player} variant="strip" />
         </div>
 
         <MembershipCard view={membership} today={date} />

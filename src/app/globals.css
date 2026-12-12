@@ -73,7 +73,7 @@
   --color-brand-tint: color-mix(in oklab, var(--brand-brand) 16%, transparent); /* icon plates, quiet red fills */
   --color-brand-tint-strong: color-mix(in oklab, var(--brand-brand) 28%, transparent); /* active pills and chips */
   --color-brand-line: color-mix(in oklab, var(--brand-brand) 45%, transparent); /* red borders and rings */
-  --color-brand-edge: color-mix(in oklab, var(--brand-accent) 22%, transparent); /* card top light */
+  --color-brand-edge: color-mix(in oklab, var(--brand-brand-strong) 30%, transparent); /* card top light */
   /* Progress tracks: a dark red as dark as the neutral track, so red fills keep 3:1 against it. */
   --color-track-brand: color-mix(in oklab, var(--brand-brand-deep) 40%, var(--brand-surface));
 
@@ -85,10 +85,10 @@
   /* Shadows (built from brand vars so they never depend on emitted theme vars). */
   /* Cards catch a faint red top light; heroes a red top edge and a warm red glow. */
   --shadow-card:
-    inset 0 1px 0 color-mix(in oklab, var(--brand-accent) 22%, transparent), 0 1px 2px rgb(0 0 0 / 0.5),
+    inset 0 1px 0 color-mix(in oklab, var(--brand-brand-strong) 30%, transparent), 0 1px 2px rgb(0 0 0 / 0.5),
     0 16px 32px -20px rgb(0 0 0 / 0.9);
   --shadow-hero:
-    inset 0 1px 0 color-mix(in oklab, var(--brand-accent) 70%, transparent),
+    inset 0 1px 0 color-mix(in oklab, var(--brand-brand-strong) 80%, transparent),
     inset 0 0 0 1px color-mix(in oklab, var(--brand-brand) 30%, transparent),
     0 28px 56px -24px color-mix(in oklab, var(--brand-brand) 70%, transparent);
   --shadow-glow: 0 10px 28px -10px color-mix(in oklab, var(--brand-brand) 75%, transparent);
