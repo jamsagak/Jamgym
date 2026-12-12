@@ -75,8 +75,9 @@ export function InvitesPanel({
       </h2>
       <div className="card flex flex-col gap-3">
         <p className="text-sm text-muted">
-          Invita a tus amigos con su email de Google. Cada persona tiene sus propios datos. El coach permite{" "}
-          {coachDailyLimit} mensajes al día por persona.
+          Invita a tus amigos con su email de Google. Cada persona tiene sus propios datos. El coach está
+          apagado por defecto: toca el botón del coach de cada persona para activárselo ({coachDailyLimit} mensajes al
+          día).
         </p>
         <form
           className="flex gap-2"

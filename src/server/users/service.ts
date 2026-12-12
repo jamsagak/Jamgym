@@ -261,6 +261,6 @@ export async function setCoachAccess(actor: AppUser, userId: string, access: Coa
   const value = parseCoachAccess(access);
   await getDb()
     .update(users)
-    .set({ coachAccess: value, coachDisabled: value === "disabled" })
+    .set({ coachAccess: value, coachDisabled: value !== "granted" })
     .where(eq(users.id, target.id));
 }

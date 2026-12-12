@@ -228,14 +228,14 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
             id: i.id,
             email: i.email,
             acceptedAt: i.acceptedAt?.toISOString() ?? null,
-            user: i.user && { id: i.user.id, name: i.user.name, coachDisabled: i.user.coachAccess === "disabled" },
+            user: i.user && { id: i.user.id, name: i.user.name, coachDisabled: i.user.coachAccess !== "granted" },
           }))}
           uninvited={uninvited.map((u) => ({
             id: u.id,
             label: u.name || u.email || "Sin nombre",
             email: u.email,
             via: u.via,
-            coachDisabled: u.coachAccess === "disabled",
+            coachDisabled: u.coachAccess !== "granted",
           }))}
         />
       )}

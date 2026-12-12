@@ -30,7 +30,7 @@ export async function removeInviteAction(inviteId: string): Promise<ActionResult
 }
 
 export async function setCoachDisabledAction(userId: string, disabled: boolean): Promise<ActionResult> {
-  return run((actor) => setCoachAccess(actor, String(userId), disabled ? "disabled" : "enabled"));
+  return run((actor) => setCoachAccess(actor, String(userId), disabled ? "disabled" : "granted"));
 }
 
 // ---------------------------------------------------------------------------

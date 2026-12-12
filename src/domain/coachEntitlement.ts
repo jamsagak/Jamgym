@@ -1,24 +1,26 @@
 /**
- * Coach entitlement: whether a person may use the AI coach. Today everyone is
- * "enabled" unless an admin switched it off; "plan" is reserved for a future paid
- * add-on (the coach follows a subscription instead of this flag). Pure, no DB.
+ * Coach entitlement: whether a person may use the AI coach. The coach is off by
+ * default: only admins and people an admin explicitly granted it ("granted") may use
+ * it. "enabled" is the legacy column default every existing row carries, so it no
+ * longer grants anything. "plan" is reserved for a future paid add-on (the coach will
+ * follow a subscription) and grants nothing until billing exists. Pure, no DB.
  *
  * Trainer features never depend on this: trainers work with routines, templates and
  * member data, never with the coach.
  */
 
-export const COACH_ACCESS = ["enabled", "disabled", "plan"] as const;
+export const COACH_ACCESS = ["enabled", "disabled", "plan", "granted"] as const;
 export type CoachAccess = (typeof COACH_ACCESS)[number];
 
 export function parseCoachAccess(value: string | null | undefined): CoachAccess {
   return (COACH_ACCESS as readonly string[]).includes(value ?? "") ? (value as CoachAccess) : "enabled";
 }
 
-/**
- * Whether the coach is available to this person. Admins always have it. "plan" has no
- * billing yet, so it behaves as enabled until a subscription check replaces this line.
- */
+/** Whether an admin explicitly granted the coach to this (non-admin) person. */
+export const isCoachGranted = (access: CoachAccess): boolean => access === "granted";
+
+/** Whether the coach is available to this person: admins always, others only when granted. */
 export function hasCoachEntitlement(person: { coachAccess: CoachAccess; isAdmin: boolean }): boolean {
   if (person.isAdmin) return true;
-  return person.coachAccess !== "disabled";
+  return isCoachGranted(person.coachAccess);
 }

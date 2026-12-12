@@ -284,14 +284,17 @@ describe.skipIf(!TEST_URL)("multi-user isolation (services + coach tools, real d
     expect(listed).toMatchObject({ email: "athlete.b@example.com", user: { id: b, coachAccess: "enabled" } });
     expect(listed!.acceptedAt).toBeInstanceOf(Date);
 
-    // Admins can switch the coach off for a friend, never for an admin.
+    // The coach is off by default for non-admins; admins grant it per person.
+    expect(users.coachEntitled(users.toAppUser((await users.getUserById(b))!))).toBe(false);
+    await users.setCoachAccess(admin, b, "granted");
+    expect(users.coachEntitled(users.toAppUser((await users.getUserById(b))!))).toBe(true);
     await users.setCoachAccess(admin, b, "disabled");
     const disabled = (await users.getUserById(b))!;
     expect(disabled.coachAccess).toBe("disabled");
     // The legacy column follows the entitlement (rollback safety).
     expect(disabled.coachDisabled).toBe(true);
     expect(users.coachEntitled(users.toAppUser(disabled))).toBe(false);
-    await users.setCoachAccess(admin, b, "enabled");
+    await users.setCoachAccess(admin, b, "granted");
     expect(users.coachEntitled(users.toAppUser((await users.getUserById(b))!))).toBe(true);
     await expect(users.setCoachAccess(admin, admin.id, "disabled")).rejects.toThrow();
     await expect(users.setCoachAccess(friend, a, "disabled")).rejects.toThrow();
@@ -305,7 +308,10 @@ describe.skipIf(!TEST_URL)("multi-user isolation (services + coach tools, real d
   it("coach daily limit for non-admins (admins unlimited) and the disabled switch", async () => {
     vi.stubEnv("COACH_DAILY_LIMIT", "2");
     vi.stubEnv("ADMIN_EMAILS", "owner@example.com");
-    const c = users.toAppUser((await users.getUserById(await createTestUser("athlete.c@example.com")))!);
+    const fresh = users.toAppUser((await users.getUserById(await createTestUser("athlete.c@example.com")))!);
+    // Off by default for non-admins.
+    expect(await usage.checkCoachAccess(fresh)).toMatchObject({ allowed: false, reason: "disabled" });
+    const c = { ...fresh, coachAccess: "granted" as const };
     expect(await usage.checkCoachAccess(c)).toEqual({ allowed: true, remaining: 2 });
     await chat.saveChatMessage(c.id, "user", "uno");
     await chat.saveChatMessage(c.id, "assistant", "respuesta");
@@ -319,8 +325,8 @@ describe.skipIf(!TEST_URL)("multi-user isolation (services + coach tools, real d
     expect(await usage.checkCoachAccess({ ...c, id: a })).toMatchObject({ allowed: true });
     expect(await usage.checkCoachAccess({ ...c, isAdmin: true })).toEqual({ allowed: true, remaining: null });
     expect(await usage.checkCoachAccess({ ...c, coachAccess: "disabled" })).toMatchObject({ allowed: false, reason: "disabled" });
-    // "plan" (future paid add-on) keeps today's behaviour: enabled.
-    expect(await usage.checkCoachAccess({ ...c, id: a, coachAccess: "plan" })).toMatchObject({ allowed: true });
+    // "plan" (future paid add-on) grants nothing until billing exists.
+    expect(await usage.checkCoachAccess({ ...c, id: a, coachAccess: "plan" })).toMatchObject({ allowed: false, reason: "disabled" });
   });
 
   it("OAuth tokens for extra scopes are encrypted at rest and per user", async () => {

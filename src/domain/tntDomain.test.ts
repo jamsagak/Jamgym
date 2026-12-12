@@ -79,8 +79,11 @@ describe("linking form rules", () => {
 
 describe("coach entitlement", () => {
   it("enabled for everyone today; disabled only by an admin; admins always", () => {
-    expect(hasCoachEntitlement({ coachAccess: "enabled", isAdmin: false })).toBe(true);
-    expect(hasCoachEntitlement({ coachAccess: "plan", isAdmin: false })).toBe(true);
+    // Off by default: the legacy "enabled" default and the unbilled "plan" grant nothing.
+    expect(hasCoachEntitlement({ coachAccess: "enabled", isAdmin: false })).toBe(false);
+    expect(hasCoachEntitlement({ coachAccess: "plan", isAdmin: false })).toBe(false);
+    expect(hasCoachEntitlement({ coachAccess: "granted", isAdmin: false })).toBe(true);
+    expect(hasCoachEntitlement({ coachAccess: "enabled", isAdmin: true })).toBe(true);
     expect(hasCoachEntitlement({ coachAccess: "disabled", isAdmin: false })).toBe(false);
     expect(hasCoachEntitlement({ coachAccess: "disabled", isAdmin: true })).toBe(true);
     expect(parseCoachAccess("weird")).toBe("enabled");

@@ -72,7 +72,7 @@ describe.skipIf(!TEST_URL)("coach usage events (real database)", () => {
     // Older than the 30-day window: ignored.
     await usage.recordCoachUsage(event(b, { createdAt: new Date(NOW.getTime() - 40 * 24 * 3600 * 1000), estimatedCostUsd: 5 }));
 
-    const member = { id: b, name: null, email: "member.b@example.com", image: null, username: "memberb", isOwner: false, isAdmin: false, coachAccess: "enabled" as const };
+    const member = { id: b, name: null, email: "member.b@example.com", image: null, username: "memberb", isOwner: false, isAdmin: false, coachAccess: "granted" as const };
     await expect(usage.getCoachCostReport(member, NOW)).rejects.toThrow(/administrador/);
 
     const report = await usage.getCoachCostReport({ ...member, isAdmin: true }, NOW);

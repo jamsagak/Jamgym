@@ -34,7 +34,7 @@ const USER: AppUser = {
   username: "ana",
   isOwner: false,
   isAdmin: false,
-  coachAccess: "enabled" as const,
+  coachAccess: "granted" as const,
 };
 const post = (body: string) => POST(new Request("http://localhost/api/chat", { method: "POST", body }));
 
