@@ -315,7 +315,7 @@ export function DayEditorCore({
             >
               <Trash2 className="size-4" aria-hidden="true" /> Quitar del día
             </button>
-            <button type="button" className="btn-secondary h-12 w-full" onClick={() => setRemoving(null)}>
+            <button type="button" className="btn-neutral h-12 w-full" onClick={() => setRemoving(null)}>
               Mantener
             </button>
           </div>

@@ -1,11 +1,12 @@
-/** Letter-avatar tones, picked deterministically from the username. */
+/**
+ * Letter-avatar tones, picked deterministically from the username: red-family steps only, so
+ * fallbacks read as brand and never compete with the semantic green "trained today" ring.
+ */
 const TONES = [
   "bg-brand/25 text-accent-soft",
-  "bg-reward/15 text-reward-soft",
-  "bg-success/15 text-success",
-  "bg-phase-deload/20 text-phase-deload",
-  "bg-phase-peak/15 text-phase-peak",
   "bg-brand-deep/70 text-ink",
+  "bg-brand-tint-strong text-accent",
+  "bg-brand/45 text-ink",
 ] as const;
 
 function toneFor(username: string): string {

@@ -58,7 +58,7 @@ export function TemplateRowActions({ id, name, mine }: { id: string; name: strin
             <button type="button" className="btn-danger" disabled={pending} onClick={remove}>
               <Trash2 className="size-4" aria-hidden="true" /> Eliminar plantilla
             </button>
-            <button type="button" className="btn-secondary h-12 w-full" onClick={() => setConfirming(false)}>
+            <button type="button" className="btn-neutral h-12 w-full" onClick={() => setConfirming(false)}>
               Mantener
             </button>
           </div>

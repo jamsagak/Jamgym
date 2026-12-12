@@ -124,7 +124,7 @@ export function ChallengeCard({ challenge }: { challenge: ChallengeView }) {
           onClose={() => setConfirmCancel(false)}
           footer={
             <div className="flex gap-2">
-              <button type="button" className="btn-secondary flex-1" onClick={() => setConfirmCancel(false)}>
+              <button type="button" className="btn-neutral flex-1" onClick={() => setConfirmCancel(false)}>
                 Volver
               </button>
               <button

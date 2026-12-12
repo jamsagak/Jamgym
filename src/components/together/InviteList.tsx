@@ -95,7 +95,7 @@ export function InviteList({ kind, invites, today }: { kind: InviteListKind; inv
           onClose={() => setConfirm(null)}
           footer={
             <div className="flex gap-2">
-              <button type="button" className="btn-secondary flex-1" onClick={() => setConfirm(null)}>
+              <button type="button" className="btn-neutral flex-1" onClick={() => setConfirm(null)}>
                 Volver
               </button>
               <button

@@ -719,7 +719,7 @@ export function FinishScreen({
 
         {!nothing && (
           <label className="flex flex-col gap-1.5">
-            <span className="t-label">¿Cómo te sentiste? (opcional)</span>
+            <span className="label">¿Cómo te sentiste? (opcional)</span>
             <textarea
               value={notes}
               onChange={(e) => setNotes(e.target.value)}

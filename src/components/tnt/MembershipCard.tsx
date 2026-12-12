@@ -28,7 +28,7 @@ export function MemberCard({
   return (
     <div
       data-state={preview ? "preview" : undefined}
-      className="card-hero member-card flex aspect-[1.586] w-full flex-col justify-between data-[state=preview]:opacity-70 data-[state=preview]:grayscale"
+      className="card-hero member-card flex aspect-[1.586] w-full flex-col justify-between data-[state=preview]:opacity-70"
     >
       <div className="flex items-start justify-between gap-3">
         <BrandLogo variant="compact" width={88} />

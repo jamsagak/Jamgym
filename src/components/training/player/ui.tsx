@@ -34,7 +34,7 @@ export function Stepper({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="t-label">
+      <label htmlFor={id} className="label">
         {label}
       </label>
       <div className="flex items-center gap-2 rounded-card border border-hairline bg-surface p-1.5 shadow-card">
@@ -83,7 +83,7 @@ export function Stepper({
 export function EffortChips({ value, onChange }: { value: number | null; onChange: (rpe: number | null) => void }) {
   return (
     <div role="radiogroup" aria-label="¿Cómo fue?" className="flex flex-col gap-1.5">
-      <span className="t-label">¿Cómo fue? (opcional)</span>
+      <span className="label">¿Cómo fue? (opcional)</span>
       <div className="grid grid-cols-4 gap-2">
         {EFFORT_CHIPS.map((chip) => {
           const checked = value === chip.rpe;

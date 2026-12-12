@@ -107,7 +107,7 @@ export function RoutineProposals({ proposals }: { proposals: ProposalItem[] }) {
             <button type="button" className="btn-danger" disabled={pending} onClick={() => answer(confirming.proposal, false)}>
               <X className="size-4" /> Rechazar
             </button>
-            <button type="button" className="btn-secondary h-12 w-full" onClick={() => setConfirming(null)}>
+            <button type="button" className="btn-neutral h-12 w-full" onClick={() => setConfirming(null)}>
               Cancelar
             </button>
           </div>

@@ -1,6 +1,9 @@
 import Link from "next/link";
 
-/** Horizontally scrolling filter links; the active one is a red-tinted chip with a red outline. */
+/**
+ * Horizontally scrolling filter links. The active one is a red-tinted chip with a solid accent
+ * outline (well above 3:1 on the canvas) and heavier text, so its state never rests on hue alone.
+ */
 export function FilterChips({
   items,
   active,
@@ -19,8 +22,8 @@ export function FilterChips({
             key={item.key}
             href={item.href}
             aria-current={on ? "page" : undefined}
-            className={`t-meta hit-44 inline-flex h-9 shrink-0 items-center rounded-full border px-3.5 font-medium whitespace-nowrap transition duration-(--dur-fast) ${
-              on ? "border-brand-line bg-brand-tint-strong text-ink" : "border-hairline text-ink-2 hover:bg-tint"
+            className={`t-meta hit-44 inline-flex h-9 shrink-0 items-center rounded-full border px-3.5 whitespace-nowrap transition duration-(--dur-fast) ${
+              on ? "border-accent bg-brand-tint-strong font-semibold text-ink" : "border-hairline font-medium text-ink-2 hover:bg-tint"
             }`}
           >
             {item.label}

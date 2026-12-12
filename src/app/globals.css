@@ -74,7 +74,8 @@
   --color-brand-tint-strong: color-mix(in oklab, var(--brand-brand) 28%, transparent); /* active pills and chips */
   --color-brand-line: color-mix(in oklab, var(--brand-brand) 45%, transparent); /* red borders and rings */
   --color-brand-edge: color-mix(in oklab, var(--brand-accent) 22%, transparent); /* card top light */
-  --color-track-brand: color-mix(in oklab, var(--brand-brand) 22%, var(--brand-track)); /* progress tracks */
+  /* Progress tracks: a dark red as dark as the neutral track, so red fills keep 3:1 against it. */
+  --color-track-brand: color-mix(in oklab, var(--brand-brand-deep) 40%, var(--brand-surface));
 
   /* Radii. */
   --radius-control: 0.875rem; /* 14px: inputs, secondary buttons, icon tiles, segments */
@@ -288,6 +289,11 @@ h1 {
   /* Secondary: red outline on a quiet red tint, light text (the solid primary stays strongest). */
   .btn-secondary {
     @apply btn h-11 rounded-control border border-brand-line bg-brand-tint px-4 text-ink shadow-[inset_0_1px_0_var(--color-brand-edge)] hover:bg-brand-tint-strong disabled:border-hairline disabled:bg-raised disabled:text-dim;
+  }
+  /* Neutral: the safe cancel/keep choice in destructive confirmations, so brand red never
+     sits beside danger and the harmless option never wears the alarm colour. */
+  .btn-neutral {
+    @apply btn h-11 rounded-control border border-hairline bg-raised px-4 text-ink shadow-[inset_0_1px_0_var(--color-highlight)] hover:bg-overlay disabled:text-dim;
   }
   .btn-ghost {
     @apply btn h-11 rounded-control px-3 text-ink-2 hover:bg-tint disabled:text-dim;
