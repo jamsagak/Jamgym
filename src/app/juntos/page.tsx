@@ -5,7 +5,6 @@ import { ChallengeCard } from "@/components/together/ChallengeCard";
 import { InviteList, type InviteListKind } from "@/components/together/InviteList";
 import { MyWeekProgress } from "@/components/together/MyWeekProgress";
 import { WeeklyRanking } from "@/components/together/WeeklyRanking";
-import { BackButton } from "@/components/ui/BackButton";
 import { today } from "@/server/clock";
 import { getFriendsTrainingToday, type FriendTrainingToday } from "@/server/social/activity";
 import { getFriendCounts } from "@/server/social/friends";
@@ -45,8 +44,7 @@ export default async function TrainTogetherPage() {
 
   return (
     <main className="flex flex-col gap-5">
-      <header className="flex items-center gap-2">
-        <BackButton fallback="/perfil" />
+      <header>
         <h1 className="text-2xl font-bold">Entrenar juntos</h1>
       </header>
 

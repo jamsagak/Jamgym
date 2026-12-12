@@ -13,6 +13,8 @@ import { today } from "@/server/clock";
 import { getActiveRoutineTrainer, getWeekPlan, listSavedRoutines, type WeekPlanDay } from "@/server/routines/service";
 import { listRoutineProposals } from "@/server/trainer/assignments";
 import { requireUser } from "@/server/users/currentUser";
+import { coachEntitled } from "@/server/users/service";
+import { isCoachEnabled } from "@/ai/coach";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Mi rutina" };
@@ -45,6 +47,7 @@ function parseOffset(raw: string | undefined): number | null {
 
 export default async function RoutinePage({ searchParams }: { searchParams: Promise<{ semana?: string }> }) {
   const user = await requireUser();
+  const coachOn = isCoachEnabled() && coachEntitled(user);
   const date = today();
   const requested = parseOffset((await searchParams).semana);
   let offset = requested ?? 0;
@@ -68,13 +71,17 @@ export default async function RoutinePage({ searchParams }: { searchParams: Prom
         <RoutineProposals proposals={proposals} />
         <div className="card flex flex-col gap-3">
           <p className="text-sm text-ink-2">
-            Aún no tienes una rutina activa. Responde el cuestionario o pídele al coach que te arme una.
+            {coachOn
+              ? "Aún no tienes una rutina activa. Responde el cuestionario o pídele al coach que te arme una."
+              : "Aún no tienes una rutina activa. Responde el cuestionario y te armamos una."}
           </p>
           <div className="flex gap-2">
-            <Link href="/coach" className="btn-primary flex-1">
-              <MessageCircle className="size-4" /> Pedir rutina
-            </Link>
-            <Link href="/onboarding" className="btn-secondary flex-1">
+            {coachOn && (
+              <Link href="/coach" className="btn-primary flex-1">
+                <MessageCircle className="size-4" /> Pedir rutina
+              </Link>
+            )}
+            <Link href="/onboarding" className={`${coachOn ? "btn-secondary" : "btn-primary"} flex-1`}>
               Cuestionario
             </Link>
           </div>
@@ -158,9 +165,11 @@ export default async function RoutinePage({ searchParams }: { searchParams: Prom
       <p className="text-center text-xs text-faint">
         Toca «Editar» en un día para cambiar, quitar, añadir u ordenar sus ejercicios.
       </p>
-      <Link href="/coach" className="btn-secondary">
-        <MessageCircle className="size-4" /> Pedir cambios al coach
-      </Link>
+      {coachOn && (
+        <Link href="/coach" className="btn-secondary">
+          <MessageCircle className="size-4" /> Pedir cambios al coach
+        </Link>
+      )}
       <SavedRoutines routines={saved} />
     </main>
   );

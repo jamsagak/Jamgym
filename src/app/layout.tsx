@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
+import { Suspense } from "react";
 import { brand, brandCssVariables } from "@/brand";
 import { HealthAutoSync } from "@/components/health/HealthAutoSync";
 import { BottomNav } from "@/components/nav/BottomNav";
+import { CoachFab } from "@/components/nav/CoachFab";
 import { InstallPrompt } from "@/components/pwa/InstallPrompt";
 import { ServiceWorkerRegister } from "@/components/pwa/ServiceWorkerRegister";
 import { ToastProvider } from "@/components/ui/Toast";
@@ -32,6 +34,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ToastProvider>
           <div className="mx-auto min-h-dvh max-w-xl px-4 pt-4 pb-28">{children}</div>
           <BottomNav />
+          {/* The coach button resolves the user; streaming keeps it from delaying the page. */}
+          <Suspense fallback={null}>
+            <CoachFab />
+          </Suspense>
         </ToastProvider>
         <ServiceWorkerRegister />
         <InstallPrompt />

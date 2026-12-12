@@ -29,11 +29,14 @@ import { listRoutineProposals } from "@/server/trainer/assignments";
 import { getUpcomingTogether } from "@/server/together/invites";
 import { getTrainerContext } from "@/server/trainer/profiles";
 import { requireUser } from "@/server/users/currentUser";
+import { coachEntitled } from "@/server/users/service";
+import { isCoachEnabled } from "@/ai/coach";
 
 export const dynamic = "force-dynamic";
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ rutina?: string }> }) {
   const user = await requireUser();
+  const coachOn = isCoachEnabled() && coachEntitled(user);
   // Right after sign-in: if the email matched a TNT member, ask "¿Eres tú?" first (once per device).
   const dismissed = (await cookies()).get(LINK_PROMPT_COOKIE)?.value === "dismissed";
   if (await shouldPromptLink(user, dismissed)) redirect("/vincular");
@@ -214,19 +217,29 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               </span>
               . Si te apetece, una caminata suave suma para tu cardio.
             </p>
-            <Link href="/coach" className="btn-secondary">
-              <MessageCircle className="size-4" /> Hablar con el coach
-            </Link>
+            {coachOn && (
+              <Link href="/coach" className="btn-secondary">
+                <MessageCircle className="size-4" /> Hablar con el coach
+              </Link>
+            )}
           </div>
         ) : (
           <div className="card flex flex-col gap-3">
             <p className="text-sm text-ink-2">
-              No tienes rutina para hoy. Pídele al coach que te arme una o registra un ejercicio suelto.
+              {coachOn
+                ? "No tienes rutina para hoy. Pídele al coach que te arme una o registra un ejercicio suelto."
+                : "No tienes rutina para hoy. Responde el cuestionario para armarla o registra un ejercicio suelto."}
             </p>
             <div className="flex gap-2">
-              <Link href="/coach" className="btn-primary flex-1">
-                <MessageCircle className="size-4" /> Hablar con el coach
-              </Link>
+              {coachOn ? (
+                <Link href="/coach" className="btn-primary flex-1">
+                  <MessageCircle className="size-4" /> Hablar con el coach
+                </Link>
+              ) : (
+                <Link href="/onboarding" className="btn-primary flex-1">
+                  <ClipboardList className="size-4" /> Cuestionario
+                </Link>
+              )}
               <Link href="/ejercicios" className="btn-secondary flex-1">
                 Ejercicios
               </Link>
