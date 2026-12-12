@@ -9,6 +9,7 @@ import { PlayerCard, type HeroStat } from "@/components/game/PlayerCard";
 import { GoogleHealthCard } from "@/components/health/GoogleHealthCard";
 import { ProgressBar } from "@/components/game/ProgressBar";
 import { DetailsRow } from "@/components/profile/DetailsRow";
+import { formatAchievementDate } from "@/domain/achievementLog";
 import { ProfileForm } from "@/components/profile/ProfileForm";
 import { SignOutForm } from "@/components/profile/SignOutForm";
 import { InstallAppButton } from "@/components/pwa/InstallAppButton";
@@ -22,6 +23,7 @@ import { goalsOf } from "@/domain/goals";
 import type { EquipmentItem, FocusArea, Motivation } from "@/domain/types";
 import { coachDailyLimit, isAuthEnabled, isDevLoginEnabled } from "@/lib/auth";
 import { getProfile } from "@/server/athlete/service";
+import { appTimeZone } from "@/server/clock";
 import { getCoachCostReport } from "@/server/coach/usageEvents";
 import { getAchievementTotals, getPlayerLevel, getSkills, listAchievements } from "@/server/gamification/service";
 import { getHealthConnection } from "@/server/health/connection";
@@ -78,6 +80,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
     user.isAdmin ? listUninvitedUsers(user) : Promise.resolve([]),
   ]);
   const tntState = getTntGateway().kind === "disabled" ? "disabled" : tntLink ? "linked" : "unlinked";
+  const timeZone = appTimeZone();
   const canSignOut = isAuthEnabled() || isDevLoginEnabled();
   const role = user.isAdmin ? "Administrador" : trainer ? "Entrenador" : "Socio";
   // Presentation only: trained muscle groups first (stable order otherwise).
@@ -86,28 +89,25 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
   const stats: HeroStat[] = [
     { label: "Logros", value: achievementTotals.count },
     { label: "Amigos", value: friendCounts.friends },
-    { label: "Músculos", value: trainedSkills, unit: `/${skills.length}` },
+    { label: "Grupos", value: trainedSkills, unit: `/${skills.length}` },
   ];
-  const showGym = tntState !== "disabled" || (trainer && !user.isAdmin);
 
   return (
     <main className="flex flex-col gap-8">
       <PageHeader title="Perfil" action={<NotificationBell unread={unread} />} />
 
-      <div className="-mt-2">
-        <PlayerCard
-          name={profile.name || user.name || ""}
-          progress={player}
-          person={{ username: identity.username, image: user.image }}
-          role={
-            <>
-              {user.isAdmin && <ShieldCheck className="size-3.5" aria-hidden="true" />}
-              {role}
-            </>
-          }
-          stats={stats}
-        />
-      </div>
+      <PlayerCard
+        name={profile.name || user.name || ""}
+        progress={player}
+        person={{ username: identity.username, image: user.image }}
+        role={
+          <>
+            {user.isAdmin && <ShieldCheck className="size-3.5" aria-hidden="true" />}
+            {role}
+          </>
+        }
+        stats={stats}
+      />
 
       <section>
         <SectionHeader title="Progreso" />
@@ -122,6 +122,12 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
                 <>
                   <span className="num">{achievementTotals.count}</span> {achievementTotals.count === 1 ? "logro" : "logros"} ·{" "}
                   <span className="num">+{achievementTotals.xp}</span> XP
+                  {recentAchievements.length > 0 && (
+                    <span className="sr-only">
+                      . Recientes:{" "}
+                      {recentAchievements.map((a) => `${a.title} (${formatAchievementDate(a.unlockedAt, timeZone)})`).join(", ")}
+                    </span>
+                  )}
                 </>
               ) : (
                 "Todavía no hay logros. ¡A entrenar!"
@@ -133,6 +139,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
                   {recentAchievements.map((a) => (
                     <span
                       key={a.id}
+                      title={a.title}
                       className="flex size-8 items-center justify-center rounded-full ring-2 ring-surface"
                       style={{ backgroundImage: "var(--gradient-reward)" }}
                     >
@@ -152,20 +159,22 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
         </div>
         <ul className="grid grid-cols-3 gap-2">
           {sortedSkills.map((s) => (
-            <li key={s.muscleGroup} className={`card flex flex-col gap-1.5 p-3 ${s.xp > 0 ? "" : "opacity-55"}`}>
-              <span className="t-meta truncate text-ink-2">{s.label}</span>
+            <li key={s.muscleGroup} className={`flex flex-col gap-1.5 p-3 ${s.xp > 0 ? "card" : "card-quiet"}`}>
+              <span className={`t-meta truncate ${s.xp > 0 ? "text-ink-2" : "text-muted"}`}>{s.label}</span>
               <span className="flex items-baseline gap-1">
                 <span className="t-eyebrow">Nv.</span>
-                <span className="num-display text-2xl leading-none text-ink">{s.level}</span>
+                <span className={`num-display text-2xl leading-none ${s.xp > 0 ? "text-ink" : "text-muted"}`}>{s.level}</span>
               </span>
               {s.xp > 0 ? (
-                <ProgressBar ratio={s.ratio} className="mt-1 h-1" />
+                <>
+                  <ProgressBar ratio={s.ratio} className="mt-1 h-1" />
+                  <span className="t-meta">
+                    <span className="num">{s.xp}</span> XP
+                  </span>
+                </>
               ) : (
-                <span className="t-meta">Sin empezar</span>
+                <span className="t-meta text-faint">Sin empezar</span>
               )}
-              <span className="sr-only">
-                {s.xp} XP
-              </span>
             </li>
           ))}
         </ul>
@@ -209,17 +218,15 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
         </div>
       </section>
 
-      {showGym && (
-        <section>
-          <SectionHeader title="Gimnasio" />
-          <div className="list-group">
-            <TntCard state={tntState} memberCode={tntLink?.memberCode ?? null} />
-            {trainer && !user.isAdmin && (
-              <ListRow href="/entrenador" icon={Dumbbell} title="Entrenador" subtitle="Socios, fichas y plantillas de rutinas" chevron />
-            )}
-          </div>
-        </section>
-      )}
+      <section>
+        <SectionHeader title="Gimnasio" />
+        <div className="list-group">
+          <TntCard state={tntState} memberCode={tntLink?.memberCode ?? null} />
+          {trainer && !user.isAdmin && (
+            <ListRow href="/entrenador" icon={Dumbbell} title="Entrenador" subtitle="Socios, fichas y plantillas de rutinas" chevron />
+          )}
+        </div>
+      </section>
 
       <section>
         <SectionHeader title="Cuerpo y salud" />

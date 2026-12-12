@@ -6,6 +6,7 @@
 import { epley1RM, round1 } from "./oneRepMax";
 import { MUSCLE_GROUP_LABELS, type MuscleGroup } from "./types";
 import { levelForXp, type SkillXp } from "./xp";
+import { formatDecimal } from "@/lib/formatNumber";
 
 export interface AchievementCandidate {
   code: string;
@@ -62,7 +63,9 @@ export function isPersonalRecordCode(code: string): boolean {
   return PR_PREFIXES.some((p) => code.startsWith(p));
 }
 
+/** Machine format for codes ("17.5"); `say` is the Spanish one for titles ("17,5"). */
 const fmt = (n: number) => String(Number(n.toFixed(2)));
+const say = (n: number) => formatDecimal(n);
 
 function milestoneAchievement(n: number): AchievementCandidate {
   if (n === 1) {
@@ -117,7 +120,7 @@ export function detectAchievements(input: AchievementInput): AchievementCandidat
     if (top > 0 && (prev.maxWeightKg === null || top > prev.maxWeightKg)) {
       result.push({
         code: `pr_weight:${exercise.id}:${fmt(top)}`,
-        title: `Nuevo récord: ${fmt(top)} kg en ${exercise.name}`,
+        title: `Nuevo récord: ${say(top)} kg en ${exercise.name}`,
         description: `Tu peso más alto en ${exercise.name}.`,
         xp: 25,
         exerciseId: exercise.id,
@@ -129,7 +132,7 @@ export function detectAchievements(input: AchievementInput): AchievementCandidat
       result.push({
         code: `pr_e1rm:${exercise.id}:${fmt(e1rm)}`,
         title: `Fuerza estimada récord en ${exercise.name}`,
-        description: `Tu 1RM estimado sube a ${fmt(e1rm)} kg.`,
+        description: `Tu 1RM estimado sube a ${say(e1rm)} kg.`,
         xp: 20,
         exerciseId: exercise.id,
       });
@@ -142,7 +145,7 @@ export function detectAchievements(input: AchievementInput): AchievementCandidat
     if (entry.durationMin > 0 && (prev.maxDurationMin === null || entry.durationMin > prev.maxDurationMin)) {
       result.push({
         code: `pr_cardio_duration:${entry.exercise.id}:${fmt(entry.durationMin)}`,
-        title: `Récord de duración: ${fmt(entry.durationMin)} min en ${entry.exercise.name}`,
+        title: `Récord de duración: ${say(entry.durationMin)} min en ${entry.exercise.name}`,
         description: `Tu sesión más larga de ${entry.exercise.name}.`,
         xp: 15,
         exerciseId: entry.exercise.id,
@@ -151,7 +154,7 @@ export function detectAchievements(input: AchievementInput): AchievementCandidat
     if (entry.speedKmh > 0 && prev.maxSpeedKmh !== null && entry.speedKmh > prev.maxSpeedKmh) {
       result.push({
         code: `pr_cardio_speed:${entry.exercise.id}:${fmt(entry.speedKmh)}`,
-        title: `Récord de velocidad: ${fmt(entry.speedKmh)} km/h en ${entry.exercise.name}`,
+        title: `Récord de velocidad: ${say(entry.speedKmh)} km/h en ${entry.exercise.name}`,
         description: `Tu velocidad más alta en ${entry.exercise.name}.`,
         xp: 15,
         exerciseId: entry.exercise.id,

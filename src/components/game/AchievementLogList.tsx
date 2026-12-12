@@ -3,24 +3,11 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { FilterChips } from "@/components/ui/FilterChips";
 import { ACHIEVEMENT_PAGE_SIZE, type AchievementCategory, type AchievementLog, type AchievementLogItem } from "@/domain/achievementLog";
+import { localizeDecimals } from "@/lib/formatNumber";
 import { AchievementBadge } from "./AchievementBadge";
+import { recordValue } from "./recordValue";
 
-/** Record codes carry the value as their last segment (`pr_weight:<exercise>:<kg>`). */
-const RECORD_UNITS: [prefix: string, unit: string][] = [
-  ["pr_weight:", "kg"],
-  ["pr_e1rm:", "kg"],
-  ["pr_cardio_duration:", "min"],
-  ["pr_cardio_speed:", "km/h"],
-];
-
-/** The record value of a record achievement ("60 kg"), or null for any other achievement. */
-export function recordValue(code: string): { value: string; unit: string } | null {
-  const match = RECORD_UNITS.find(([prefix]) => code.startsWith(prefix));
-  if (!match) return null;
-  const raw = code.slice(code.lastIndexOf(":") + 1);
-  if (!raw || Number.isNaN(Number(raw))) return null;
-  return { value: raw.replace(".", ","), unit: match[1] };
-}
+export { recordValue };
 
 /** Consecutive items grouped by day ("12 dic"; the year only when it is not the current one). */
 function groupByDay(log: AchievementLog, currentYear: string): { label: string; items: AchievementLogItem[] }[] {
@@ -79,7 +66,7 @@ export function AchievementLogList({
               const meta: ReactNode =
                 details && (a.description || a.fromWatch) ? (
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    {a.description && <span>{a.description}</span>}
+                    {a.description && <span>{localizeDecimals(a.description)}</span>}
                     {a.fromWatch && (
                       <span className="chip">
                         <Watch className="size-3" aria-hidden="true" /> Reloj

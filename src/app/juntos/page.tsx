@@ -188,7 +188,13 @@ function TodaySection({ friends }: { friends: FriendTrainingToday[] }) {
                 >
                   <Avatar name={f.name} username={f.username} image={f.image} size="story" ring={f.trained ? "success" : undefined} />
                   <span className="t-meta w-16 truncate text-ink-2">{shortName(f)}</span>
-                  {f.sessionTime && <span className="chip num h-5 px-1.5">{f.sessionTime}</span>}
+                  {f.sessionTime ? (
+                    <span className="chip num h-5 px-1.5">{f.sessionTime}</span>
+                  ) : !f.trained && f.dayTitle ? (
+                    <span className="t-meta w-16 truncate" aria-hidden="true">
+                      {f.dayTitle}
+                    </span>
+                  ) : null}
                   {statusText(f) && <span className="sr-only">, {statusText(f)}</span>}
                 </Link>
               </li>

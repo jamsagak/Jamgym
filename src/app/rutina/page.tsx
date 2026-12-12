@@ -35,11 +35,14 @@ const STATUS: Record<WeekDayStatus, { label: string; chip: string | null }> = {
   inactive: { label: "Antes de empezar", chip: "chip text-faint" },
 };
 
-/** Week-strip pill per status: fill/border, text color and the marker under the date. */
+/**
+ * Week-strip pill per status: fill/border, text color and the marker under the date. Rest days
+ * read quieter through no fill, no marker and a regular weight, never through low contrast.
+ */
 function pillStyle(status: WeekDayStatus): { box: string; marker: "dot" | "check" | "warn" | null } {
   switch (status) {
     case "rest":
-      return { box: "border-transparent text-dim", marker: null };
+      return { box: "border-transparent text-faint", marker: null };
     case "done":
       return { box: "border-success/30 bg-success/15 text-success", marker: "check" };
     case "partial":
@@ -178,13 +181,13 @@ export default async function RoutinePage({ searchParams }: { searchParams: Prom
                   <li key={d.dayOfWeek}>
                     <a
                       href={`#dia-${d.dayOfWeek}`}
-                      aria-label={`${d.dayName}: ${STATUS[d.status].label}`}
+                      aria-label={`${d.dayName} ${Number(d.date.slice(8))}: ${STATUS[d.status].label}`}
                       aria-current={d.isToday ? "date" : undefined}
-                      className={`flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-control border transition duration-(--dur-fast) active:scale-95 motion-reduce:active:scale-100 ${pill.box} ${
+                      className={`hit-44 flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-control border transition duration-(--dur-fast) active:scale-95 motion-reduce:active:scale-100 ${pill.box} ${
                         d.isToday ? "shadow-glow ring-2 ring-brand-strong" : ""
                       }`}
                     >
-                      <span className="text-eyebrow font-semibold uppercase opacity-80">{SHORT_DAYS[d.dayOfWeek]}</span>
+                      <span className={`text-eyebrow uppercase ${d.status === "rest" ? "font-normal" : "font-semibold"}`}>{SHORT_DAYS[d.dayOfWeek]}</span>
                       <span className="num text-sm leading-none">{Number(d.date.slice(8))}</span>
                       <span className="flex h-3 items-center" aria-hidden="true">
                         {pill.marker === "check" ? (
@@ -247,7 +250,7 @@ function DayCard({ day, today, focus }: { day: WeekPlanDay; today: string; focus
     <details
       id={`dia-${day.dayOfWeek}`}
       open={focus}
-      className={`card group scroll-mt-48 p-0 ${day.isToday ? "border-brand-strong/40" : ""} ${day.status === "inactive" ? "opacity-60" : ""}`}
+      className={`${day.status === "inactive" ? "card-quiet" : "card"} group scroll-mt-48 p-0 ${day.isToday ? "border-brand-strong/40" : ""}`}
     >
       <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 rounded-card px-4 py-3 [&::-webkit-details-marker]:hidden">
         <span className="flex min-w-0 flex-1 flex-col">
@@ -262,7 +265,10 @@ function DayCard({ day, today, focus }: { day: WeekPlanDay; today: string; focus
             <span className="num">{day.items.length}</span> {day.items.length === 1 ? "ejercicio" : "ejercicios"}
           </span>
         </span>
-        <span className="flex shrink-0 -space-x-3 group-open:hidden max-[380px]:hidden" aria-hidden="true">
+        <span
+          className={`flex shrink-0 -space-x-3 group-open:hidden max-[380px]:hidden ${day.status === "inactive" ? "opacity-60" : ""}`}
+          aria-hidden="true"
+        >
           {day.items.slice(0, THUMBS).map((item) => (
             <span key={item.exerciseId} className="block rounded-control ring-2 ring-canvas">
               <ExerciseThumb image={item.thumbnail} cardio={item.recommendation.type === "cardio"} />

@@ -3,7 +3,6 @@
 import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { createPortal } from "react-dom";
 import { logBodyWeightAction } from "@/app/cuerpo/actions";
 import { BottomSheet } from "@/components/routine/BottomSheet";
 import { useToast } from "@/components/ui/Toast";
@@ -93,14 +92,11 @@ export function WeightSheetButton({
         <Plus className={variant === "primary" ? "size-5" : "size-4"} aria-hidden="true" />
         {variant === "primary" ? "Registrar mi peso" : "Registrar"}
       </button>
-      {/* Portal: the primary button sits inside the hero card, whose isolated stacking context would trap the sheet. */}
-      {open &&
-        createPortal(
-          <BottomSheet title="Registrar peso" onClose={() => setOpen(false)}>
-            <WeightForm today={today} lastKg={lastKg} onSaved={() => setOpen(false)} />
-          </BottomSheet>,
-          document.body,
-        )}
+      {open && (
+        <BottomSheet title="Registrar peso" onClose={() => setOpen(false)}>
+          <WeightForm today={today} lastKg={lastKg} onSaved={() => setOpen(false)} />
+        </BottomSheet>
+      )}
     </>
   );
 }

@@ -4,7 +4,12 @@ import { BackButton } from "./BackButton";
 /**
  * Page title block: an optional row with the back button and the action, then the eyebrow,
  * the title (h1) and a subtitle. Without a back button the action sits beside the title.
+ *
+ * Spacing below the title is always 32px from one source: its own margin in a plain flow,
+ * or the parent's `gap-8` when it is a direct child of a flex column (the margin then drops
+ * so the two never stack).
  */
+const SPACING = "mb-8 [.flex-col>&]:mb-0";
 export function PageHeader({
   title,
   eyebrow,
@@ -28,14 +33,14 @@ export function PageHeader({
   // Without a back button the action sits beside the title instead of on its own row.
   if (!back) {
     return (
-      <header className="mb-6 flex items-end justify-between gap-3">
+      <header className={`${SPACING} flex items-end justify-between gap-3`}>
         {heading}
         {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}
       </header>
     );
   }
   return (
-    <header className="mb-6">
+    <header className={SPACING}>
       <div className="mb-4 flex items-center justify-between gap-3">
         <BackButton fallback={back.fallback} label={back.label} />
         {action && <div className="flex items-center gap-2">{action}</div>}

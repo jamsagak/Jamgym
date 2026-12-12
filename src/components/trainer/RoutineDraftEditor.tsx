@@ -277,7 +277,7 @@ export function RoutineDraftEditor({
                   disabled={used.has(dow)}
                   aria-label={`Añadir ${DAY_NAMES_ES[dow]}`}
                   onClick={() => addDay(dow)}
-                  className="btn h-11 rounded-control border border-hairline bg-raised text-sm text-ink hover:bg-overlay disabled:opacity-30"
+                  className="btn hit-44 h-11 rounded-control border border-hairline bg-raised text-sm text-ink hover:bg-overlay disabled:opacity-30"
                 >
                   {SHORT_DAYS[dow]}
                 </button>

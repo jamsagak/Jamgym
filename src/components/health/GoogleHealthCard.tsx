@@ -18,7 +18,7 @@ export interface GoogleHealthCardProps {
   missingScopes: number;
   /** Result of the OAuth round-trip (?health=…). */
   flash: string | null;
-  /** Only admins see the row while the server has no Google access configured. */
+  /** Admins get the technical reason when the server has no Google access configured. */
   isAdmin: boolean;
 }
 
@@ -94,14 +94,12 @@ export function GoogleHealthCard(props: GoogleHealthCardProps) {
       router.refresh();
     });
 
-  if (!props.available && !props.isAdmin) return null;
-
   return (
     <DetailsRow
       id="google-health"
       icon={Watch}
       title="Google Health"
-      subtitle={props.available ? STATUS[props.state] : "No configurado"}
+      subtitle={props.available ? STATUS[props.state] : props.isAdmin ? "No configurado" : "No disponible"}
       trailing={
         props.available && props.state === "reconnect" ? <AlertTriangle className="size-4 shrink-0 text-warning" aria-hidden="true" /> : undefined
       }
@@ -115,10 +113,13 @@ export function GoogleHealthCard(props: GoogleHealthCardProps) {
         )}
 
         {!props.available ? (
-          // Admin-only markup: members never see this row while it is unavailable.
-          <p className="t-meta">
-            La sincronización con el reloj no está disponible: el servidor no tiene configurado el acceso a Google (AUTH_GOOGLE_ID).
-          </p>
+          props.isAdmin ? (
+            <p className="t-meta">
+              La sincronización con el reloj no está disponible: el servidor no tiene configurado el acceso a Google (AUTH_GOOGLE_ID).
+            </p>
+          ) : (
+            <p className="t-meta">La sincronización con el reloj todavía no está disponible. Pídeselo a quien administra la app.</p>
+          )
         ) : props.state === "disconnected" ? (
           <>
             <p className="t-meta">

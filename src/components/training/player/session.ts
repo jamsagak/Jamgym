@@ -4,6 +4,7 @@
  * finished exercise is also persisted on the server right away.
  */
 import type { TrainingItem, TrainingPlan } from "@/server/training/service";
+import { formatDecimal } from "@/lib/formatNumber";
 
 export type Phase = "warmup" | "exercise" | "rest" | "finish";
 
@@ -197,4 +198,4 @@ export function formatClock(totalSeconds: number): string {
   return `${h ? `${h}:` : ""}${mm}:${String(sec).padStart(2, "0")}`;
 }
 
-export const fmtKg = (n: number) => `${Number(n.toFixed(2))} kg`;
+export const fmtKg = (n: number) => `${formatDecimal(n)} kg`;

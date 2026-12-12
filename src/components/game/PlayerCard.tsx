@@ -121,8 +121,8 @@ export function PlayerCard({
       {shownStats.length > 0 && (
         <dl className={`grid gap-2 ${shownStats.length === 1 ? "grid-cols-1" : shownStats.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
           {shownStats.map((s) => (
-            <div key={s.label} className="rounded-control border border-hairline bg-tint px-3 py-2.5">
-              <dt className="t-eyebrow">{s.label}</dt>
+            <div key={s.label} className="min-w-0 rounded-control border border-hairline bg-tint px-3 py-2.5">
+              <dt className="t-eyebrow truncate tracking-[0.06em]">{s.label}</dt>
               <dd className="mt-1 flex items-baseline gap-1">
                 <span className="num-display text-2xl leading-none text-ink">{s.value}</span>
                 {s.unit && <span className="t-meta">{s.unit}</span>}

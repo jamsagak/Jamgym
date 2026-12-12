@@ -2,9 +2,10 @@ import { CheckCircle2, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ExerciseThumb } from "@/components/exercises/ExerciseThumb";
+import { formatDecimal, localizeDecimals } from "@/lib/formatNumber";
 import type { TodayPlanItem } from "@/server/routines/service";
 
-const kg = (n: number) => n.toLocaleString("es-ES", { maximumFractionDigits: 2 });
+const kg = formatDecimal;
 
 /** "3 × 12" + a neutral weight chip ("Elige peso" / "17,5 kg"), or "10 min · 4 km/h · 2 %" for cardio. */
 export function PrescriptionLine({ item }: { item: Pick<TodayPlanItem, "recommendation"> }) {
@@ -31,9 +32,20 @@ export function PrescriptionLine({ item }: { item: Pick<TodayPlanItem, "recommen
 /**
  * One exercise of a routine day (Hoy, Mi rutina), for use inside a `.list-group` or a divided
  * list. Without `trailing` the whole row links to the exercise; with it, the thumbnail and
- * text link and the trailing action stays separate.
+ * text link and the trailing action stays separate. `reason` adds the progression note (why
+ * the weight or reps changed) under the prescription.
  */
-export function ExerciseRow({ item, href, trailing }: { item: TodayPlanItem; href: string; trailing?: ReactNode }) {
+export function ExerciseRow({
+  item,
+  href,
+  trailing,
+  reason = false,
+}: {
+  item: TodayPlanItem;
+  href: string;
+  trailing?: ReactNode;
+  reason?: boolean;
+}) {
   const body = (
     <>
       <ExerciseThumb image={item.thumbnail} cardio={item.recommendation.type === "cardio"} size="md" />
@@ -45,6 +57,7 @@ export function ExerciseRow({ item, href, trailing }: { item: TodayPlanItem; hre
         <span className="t-meta">
           <PrescriptionLine item={item} />
         </span>
+        {reason && <span className="t-meta text-faint">{localizeDecimals(item.recommendation.recommendation.reason)}</span>}
       </span>
     </>
   );

@@ -73,7 +73,7 @@ export default async function FriendProfilePage({ params }: { params: Promise<{ 
         }
       />
 
-      <div className="-mt-2 flex flex-col gap-3">
+      <div className="flex flex-col gap-3">
         {relation === "self" && (
           <p className="t-meta flex items-start gap-2 rounded-card border border-info/30 bg-info/10 p-3 text-info-soft">
             <Eye className="mt-px size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" /> Así te ven tus amigos. Cambia lo que compartes en Perfil →

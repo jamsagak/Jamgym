@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import { Award, Flag, Flame, Handshake, Medal, Target, Trophy, TrendingUp, Users } from "lucide-react";
+import { localizeDecimals } from "@/lib/formatNumber";
+import { recordLabel, recordValue } from "./recordValue";
 
 function iconFor(code: string) {
   if (code.startsWith("pr_")) return Trophy;
@@ -40,7 +42,7 @@ function Medallion({ code, size }: { code: string; size: "sm" | "md" | "lg" }) {
  */
 export function AchievementBadge({
   code,
-  title,
+  title: rawTitle,
   xp,
   compact = false,
   variant = "row",
@@ -57,11 +59,29 @@ export function AchievementBadge({
   /** Row only: a record value (e.g. "60 kg") shown big above the XP chip. */
   value?: ReactNode;
 }) {
+  const title = localizeDecimals(rawTitle);
   if (variant === "tile") {
+    // Records: the value as the stat and the exercise name as the label, so the useful part
+    // never gets clamped away. The full title stays for screen readers.
+    const record = recordValue(code);
+    const label = recordLabel(code, title);
     return (
       <div className="card flex w-28 shrink-0 flex-col items-center gap-2 p-3 text-center">
         <Medallion code={code} size="lg" />
-        <span className="t-meta line-clamp-2 text-ink-2">{title}</span>
+        {record && label ? (
+          <>
+            <span className="sr-only">{title}</span>
+            <span aria-hidden="true" className="num-display text-lg leading-none text-ink">
+              {record.value}
+              <span className="t-meta ml-0.5 font-sans font-normal">{record.unit}</span>
+            </span>
+            <span aria-hidden="true" className="t-meta line-clamp-2 text-ink-2">
+              {label}
+            </span>
+          </>
+        ) : (
+          <span className="t-meta line-clamp-3 text-ink-2">{title}</span>
+        )}
         <span className="chip-reward num">+{xp} XP</span>
       </div>
     );

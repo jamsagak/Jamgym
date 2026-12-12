@@ -59,6 +59,7 @@ export function NewExerciseForm() {
             </label>
             <SegmentedControl
               label="Tipo de ejercicio"
+              mode="toggle"
               active={type}
               onChange={(key) => setType(key as ExerciseType)}
               items={[

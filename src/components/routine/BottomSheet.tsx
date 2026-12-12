@@ -2,10 +2,13 @@
 
 import { X } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
+import { createPortal } from "react-dom";
 
 /**
  * Modal sheet anchored to the bottom (phone-first). Closes on the backdrop, the X
- * button or Escape, and returns focus to the element that opened it.
+ * button or Escape, and returns focus to the element that opened it. Rendered in a
+ * portal on <body> so an isolated ancestor (hero cards) can never trap it under the
+ * tab bar or the coach button.
  */
 export function BottomSheet({
   title,
@@ -46,7 +49,8 @@ export function BottomSheet({
     };
   }, []);
 
-  return (
+  if (typeof document === "undefined") return null;
+  return createPortal(
     <div className="fixed inset-0 z-[70] flex items-end bg-scrim backdrop-blur-sm" onClick={onClose}>
       <div
         ref={panelRef}
@@ -76,7 +80,8 @@ export function BottomSheet({
         </div>
         {footer && <div className="border-t border-hairline px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

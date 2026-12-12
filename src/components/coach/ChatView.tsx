@@ -191,7 +191,7 @@ export function ChatView({
             e.preventDefault();
             void send(input);
           }}
-          className="mx-auto flex max-w-xl items-end gap-2 rounded-[1.5rem] border border-hairline bg-overlay p-1.5 shadow-card"
+          className="mx-auto flex max-w-xl items-end gap-2 rounded-[1.5rem] border border-hairline bg-overlay p-1.5 shadow-card transition duration-(--dur-fast) focus-within:border-line-strong focus-within:ring-2 focus-within:ring-brand/30"
         >
           <textarea
             value={input}

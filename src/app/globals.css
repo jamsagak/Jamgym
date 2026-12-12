@@ -248,6 +248,10 @@ h1 {
   .list-group {
     @apply divide-y divide-hairline overflow-hidden rounded-card border border-hairline bg-surface shadow-card;
   }
+  /* Full-bleed rows: draw the focus ring inside the row so the group's clip never hides it. */
+  .list-group :focus-visible {
+    outline-offset: -2px;
+  }
 
   /* Buttons. Primary = pill, everything else = rounded-control. */
   .btn-primary {

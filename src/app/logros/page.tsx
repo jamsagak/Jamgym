@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { StatTile } from "@/components/ui/StatTile";
 import { ACHIEVEMENT_PAGE_SIZE, isAchievementCategory, type AchievementCategory } from "@/domain/achievementLog";
 import { today } from "@/server/clock";
-import { getAchievementLog } from "@/server/gamification/service";
+import { getAchievementLog, getPlayerLevel } from "@/server/gamification/service";
 import { requireUser } from "@/server/users/currentUser";
 
 export const dynamic = "force-dynamic";
@@ -30,7 +30,7 @@ export default async function AchievementsPage({
   const category = isAchievementCategory(categoria) ? categoria : null;
   const requested = Number(ver);
   const limit = Number.isInteger(requested) && requested > ACHIEVEMENT_PAGE_SIZE ? requested : ACHIEVEMENT_PAGE_SIZE;
-  const log = await getAchievementLog(user.id, { category, limit });
+  const [log, player] = await Promise.all([getAchievementLog(user.id, { category, limit }), getPlayerLevel(user.id)]);
   // Strength and cardio records together (counts already in the log).
   const records = log.categories.filter((c) => c.id === "records" || c.id === "cardio").reduce((sum, c) => sum + c.count, 0);
 
@@ -53,8 +53,9 @@ export default async function AchievementsPage({
         </section>
       ) : (
         <>
-          <div className="-mt-2 grid grid-cols-3 gap-3">
-            <StatTile label="XP" value={log.totalXp} />
+          <div className="grid grid-cols-3 gap-3">
+            {/* Total XP, the same figure as Perfil and Hoy (achievement XP alone read as a contradiction). */}
+            <StatTile label="XP total" value={player.xp} />
             <StatTile label="Logros" value={log.total} />
             <StatTile label="Récords" value={records} />
           </div>

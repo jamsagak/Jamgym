@@ -1,6 +1,6 @@
 "use client";
 
-import { QrCode, Sun, WifiOff } from "lucide-react";
+import { QrCode, Sun, WifiOff, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -99,18 +99,27 @@ export function AccessQr({ pass, userId }: { pass: AccessPass; userId: string })
 
   return (
     <div className="onb-shell fixed inset-0 z-50 overflow-y-auto px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
-      <div className="mx-auto flex w-full max-w-xl flex-col">
-        <PageHeader title="Acceso" back={{ fallback: "/", label: "Cerrar" }} />
+      <div className="mx-auto flex w-full max-w-xl flex-col gap-6">
+        {/* Always back to Hoy (never history back, which could leave the app from a shortcut). */}
+        <PageHeader
+          title="Acceso"
+          action={
+            <Link href="/" aria-label="Cerrar" className="btn-icon">
+              <X className="size-6" aria-hidden="true" />
+            </Link>
+          }
+        />
 
         {!ready ? (
           <div role="status" className="flex flex-col items-center gap-4">
-            <div className="skeleton aspect-square w-full max-w-[280px] rounded-hero" />
+            <div className="skeleton aspect-square w-full max-w-[23rem] rounded-hero" />
             <span className="sr-only">Generando QR…</span>
           </div>
         ) : view ? (
           <div className="flex flex-col items-center gap-5">
             <p className="t-title text-center text-[26px]">{view.memberName}</p>
-            <div className="w-full max-w-[280px] rounded-hero bg-qr-plate p-5 shadow-hero">
+            {/* Same QR size as the original white screen: up to 352px (23rem plate minus p-2). */}
+            <div className="w-full max-w-[23rem] rounded-hero bg-qr-plate p-2 shadow-hero">
               {/* Data URL image: the SVG never runs as markup in the page. Vector shapes, so no pixelated rendering. */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img

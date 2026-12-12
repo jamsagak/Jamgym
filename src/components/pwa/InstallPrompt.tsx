@@ -8,6 +8,10 @@ import { brand } from "@/brand";
 
 const DISMISS_KEY = "jamgym:install-dismissed-at";
 const DISMISS_DAYS = 7;
+/** Screens where a banner would get in the way (full-screen flows). */
+const HIDDEN_ON = ["/entrenar", "/onboarding"];
+/** Screens without the tab bar: the bar sits at the bottom edge and lifts nothing. */
+const NO_TAB_BAR = ["/login", "/sin-invitacion"];
 
 function recentlyDismissed(): boolean {
   try {
@@ -19,10 +23,11 @@ function recentlyDismissed(): boolean {
 }
 
 /**
- * Install bar shown on Hoy during the first visits: on Android/desktop Chrome it opens the
- * native install dialog; on iPhone Safari it explains Share → "Agregar a inicio".
- * Dismissing hides it for 7 days; it never shows inside the installed app.
- * While visible it sets `--install-h`, which lifts the coach button and pads the page.
+ * Install bar shown on every screen except full-screen flows during the first visits: on
+ * Android/desktop Chrome it opens the native install dialog; on iPhone Safari it explains
+ * Share → "Agregar a inicio". Dismissing hides it for 7 days; it never shows inside the
+ * installed app. Above the tab bar it sets `--install-h`, which lifts the coach button and
+ * pads the page.
  */
 export function InstallPrompt() {
   const pathname = usePathname();
@@ -36,16 +41,17 @@ export function InstallPrompt() {
     return subscribe(update);
   }, []);
 
-  const visible = platform !== "none" && !dismissed && pathname === "/";
+  const visible = platform !== "none" && !dismissed && !HIDDEN_ON.some((p) => pathname.startsWith(p));
+  const onLogin = NO_TAB_BAR.includes(pathname);
 
   useEffect(() => {
-    if (!visible) return;
+    if (!visible || onLogin) return;
     const root = document.documentElement;
     root.style.setProperty("--install-h", "4rem");
     return () => {
       root.style.removeProperty("--install-h");
     };
-  }, [visible]);
+  }, [visible, onLogin]);
 
   if (!visible) return null;
 
@@ -62,7 +68,9 @@ export function InstallPrompt() {
     <div
       role="dialog"
       aria-label={`Instalar ${brand.shortName}`}
-      className="fixed inset-x-3 bottom-[calc(var(--nav-h)+env(safe-area-inset-bottom)+0.5rem)] z-30 mx-auto flex h-14 max-w-xl items-center gap-3 rounded-card border border-hairline bg-overlay/95 px-3 shadow-card backdrop-blur-xl"
+      className={`fixed inset-x-3 ${
+        onLogin ? "bottom-[max(0.75rem,env(safe-area-inset-bottom))]" : "bottom-[calc(var(--nav-h)+env(safe-area-inset-bottom)+0.5rem)]"
+      } z-30 mx-auto flex h-14 max-w-xl items-center gap-3 rounded-card border border-hairline bg-overlay/95 px-3 shadow-card backdrop-blur-xl`}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/icons/icon-192.png" alt="" width={32} height={32} className="size-8 shrink-0 rounded-[10px]" />

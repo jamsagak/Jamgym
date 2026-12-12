@@ -96,7 +96,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
   return (
     <main>
-      <header className="mb-6">
+      <header className="mb-8">
         <div className="mb-4 flex items-center justify-between gap-3">
           <BrandLogo variant="compact" width={72} />
           <div className="flex items-center gap-2">
@@ -165,7 +165,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                 {plan.title}
               </h2>
               <p className="t-meta mt-1 text-ink-2">
-                <span className="num">{plan.items.length}</span> {plan.items.length === 1 ? "ejercicio" : "ejercicios"}
+                {plan.routineName} · <span className="num">{plan.items.length}</span> {plan.items.length === 1 ? "ejercicio" : "ejercicios"}
               </p>
               {plan.phase.phase === "deload" && <p className="t-meta mt-1 text-phase-deload">{plan.phase.explanation}</p>}
               {plan.items.length > 0 && (
@@ -261,6 +261,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                   key={item.exerciseId}
                   item={item}
                   href={`/ejercicios/${item.exerciseId}`}
+                  reason
                   trailing={
                     <Link
                       href={`/ejercicios/${item.exerciseId}#registrar`}

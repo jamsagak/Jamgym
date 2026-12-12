@@ -11,7 +11,8 @@ import { clearAccessPass } from "./accessStore";
 
 /**
  * Perfil → "Gimnasio" rows (inside a `.list-group`): membership, access QR and "Desvincular"
- * when linked; the way to link otherwise. Nothing while the gym connection is disabled.
+ * when linked; the way to link otherwise. While the gym connection is disabled, a static
+ * "Próximamente" row so members know the membership integration is coming.
  */
 export function TntCard({ state, memberCode }: { state: "disabled" | "unlinked" | "linked"; memberCode: string | null }) {
   const router = useRouter();
@@ -19,7 +20,16 @@ export function TntCard({ state, memberCode }: { state: "disabled" | "unlinked" 
   const [confirming, setConfirming] = useState(false);
   const [pending, startTransition] = useTransition();
 
-  if (state === "disabled") return null;
+  if (state === "disabled") {
+    return (
+      <ListRow
+        icon={IdCard}
+        title="Membresía TNT"
+        subtitle="La conexión con el gimnasio todavía no está activa"
+        trailing={<span className="chip shrink-0">Próximamente</span>}
+      />
+    );
+  }
 
   if (state === "unlinked") {
     return <ListRow href="/vincular" icon={IdCard} title="Vincular membresía TNT" subtitle="Tu plan, tu sede y tu QR de acceso en la app" chevron />;
