@@ -24,28 +24,36 @@ export function MemberSearch() {
   };
 
   return (
-    <form onSubmit={submit} className="card flex flex-col gap-2">
+    <form onSubmit={submit} className="sticky top-0 z-10 -mx-4 -mt-2 flex flex-col gap-2 bg-canvas/85 px-4 pt-2 pb-3 backdrop-blur-xl">
       <label htmlFor="member-code" className="label">
         Código de socio
       </label>
       <div className="flex gap-2">
-        <input
-          id="member-code"
-          className="input h-12 uppercase"
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-          placeholder="Ej.: TNT1001"
-          autoComplete="off"
-          autoCapitalize="characters"
-          spellCheck={false}
-          maxLength={24}
-        />
-        <button type="submit" className="btn-primary h-12 px-4" disabled={pending || code.trim().length < 3} aria-label="Buscar socio">
-          <Search className="size-5" />
+        <div className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-dim" aria-hidden="true" />
+          <input
+            id="member-code"
+            className="input num pl-11 uppercase placeholder:font-sans placeholder:normal-case"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            placeholder="Ej.: TNT1001"
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            maxLength={24}
+          />
+        </div>
+        <button
+          type="submit"
+          className="btn-primary w-12 shrink-0 px-0"
+          disabled={pending || code.trim().length < 3}
+          aria-label="Buscar socio"
+        >
+          <Search className="size-5" aria-hidden="true" />
         </button>
       </div>
       {error && <FormError>{error}</FormError>}
-      <p className="text-xs text-faint">Solo verás socios de tus sedes. Cada consulta queda registrada.</p>
+      <p className="t-meta text-xs">Solo verás socios de tus sedes. Cada consulta queda registrada.</p>
     </form>
   );
 }

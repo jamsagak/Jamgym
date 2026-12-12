@@ -3,7 +3,7 @@ import { Watch } from "lucide-react";
 /** Marks data imported from the watch (Google Health). */
 export function WatchBadge() {
   return (
-    <span className="chip gap-1 bg-info/15 px-2 py-0.5 text-xs text-info-soft" title="Importado del reloj (Google Health)">
+    <span className="chip h-5 gap-1 bg-info/12 px-2 text-[11px] text-info-soft" title="Importado del reloj (Google Health)">
       <Watch className="size-3" aria-hidden="true" /> Reloj
     </span>
   );

@@ -303,11 +303,6 @@ h1 {
     @apply t-label;
   }
 
-  /* Legacy section header (screens not yet on <SectionHeader>). Removed once unused. */
-  .section-title {
-    @apply t-label mb-3 flex items-center gap-2;
-  }
-
   /* Media. */
   .media-plate {
     @apply relative overflow-hidden bg-raised ring-1 ring-hairline ring-inset;
@@ -329,6 +324,23 @@ h1 {
   background-image: var(--grain);
   opacity: 0.035;
   mix-blend-mode: overlay;
+}
+/* Member card (Membresía): credit-card gradient with a static light sweep. */
+.member-card {
+  background: linear-gradient(135deg, var(--brand-raised) 0%, var(--brand-brand-deep) 120%);
+}
+.member-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 40%,
+    color-mix(in oklab, var(--brand-ink) 7%, transparent) 50%,
+    transparent 60%
+  );
 }
 .media-duotone > img {
   filter: var(--media-filter);

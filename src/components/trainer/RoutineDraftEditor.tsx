@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, Pencil, Plus, Send, Trash2 } from "lucide-react";
+import { ArrowLeft, Pencil, Plus, Send, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { saveTemplateAction, sendRoutineAction, updateProposalAction } from "@/app/entrenador/actions";
@@ -152,28 +152,35 @@ export function RoutineDraftEditor({
       : target.proposalId
         ? "Editar propuesta"
         : `Rutina para ${target.memberName}`;
-  const submitLabel = target.kind === "template" ? "Guardar plantilla" : target.proposalId ? "Guardar cambios" : `Enviar a ${target.memberName}`;
+  const submitLabel =
+    target.kind === "template" ? "Guardar plantilla" : target.proposalId ? "Guardar cambios" : `Enviar a ${target.memberName}`;
 
   return (
-    <main className="flex flex-col gap-5 pb-28">
-      <header className="flex items-center gap-2">
-        <button type="button" onClick={goBack} className="-ml-2 flex h-11 items-center gap-1 rounded-full px-2 text-sm font-medium text-muted hover:text-ink">
-          <ChevronLeft className="size-5" /> Volver
+    <main className="flex flex-col gap-8 pb-28">
+      <header>
+        <button type="button" onClick={goBack} className="btn-icon mb-4" aria-label="Volver">
+          <ArrowLeft className="size-5" strokeWidth={1.75} aria-hidden="true" />
         </button>
+        <h1 className="t-display">{title}</h1>
       </header>
-      <h1 className="text-2xl font-bold">{title}</h1>
 
       <section className="card flex flex-col gap-3">
         <label className="flex flex-col gap-1.5">
           <span className="label">Nombre</span>
-          <input className="input" value={draft.name} maxLength={80} onChange={(e) => set("name", e.target.value)} placeholder="Ej.: Fuerza 3 días" />
+          <input
+            className="input"
+            value={draft.name}
+            maxLength={80}
+            onChange={(e) => set("name", e.target.value)}
+            placeholder="Ej.: Fuerza 3 días"
+          />
         </label>
         {target.kind === "template" && (
           <>
             <label className="flex flex-col gap-1.5">
               <span className="label">Descripción</span>
               <textarea
-                className="input min-h-20"
+                className="input min-h-24"
                 value={draft.description}
                 maxLength={500}
                 onChange={(e) => set("description", e.target.value)}
@@ -202,18 +209,20 @@ export function RoutineDraftEditor({
                 </select>
               </label>
             </div>
-            <label className={`flex items-center gap-3 text-sm ${target.canShare ? "" : "opacity-50"}`}>
+            <label className={`flex min-h-11 items-center gap-3 text-body text-ink ${target.canShare ? "" : "opacity-50"}`}>
               <input
                 type="checkbox"
-                className="size-5 accent-brand"
+                className="size-5 shrink-0 accent-brand-strong"
                 checked={draft.shared}
                 disabled={!target.canShare}
                 onChange={(e) => set("shared", e.target.checked)}
               />
               <span>
                 Compartir con mi sede
-                <span className="block text-xs text-muted">
-                  {target.canShare ? "Otros entrenadores de tu sede podrán verla, duplicarla y asignarla." : "Tu perfil no tiene sedes asignadas."}
+                <span className="t-meta block">
+                  {target.canShare
+                    ? "Otros entrenadores de tu sede podrán verla, duplicarla y asignarla."
+                    : "Tu perfil no tiene sedes asignadas."}
                 </span>
               </span>
             </label>
@@ -221,34 +230,34 @@ export function RoutineDraftEditor({
         )}
       </section>
 
-      <section className="flex flex-col gap-2">
-        <h2 className="section-title mb-0">Días</h2>
-        {days.length === 0 && <p className="card text-sm text-muted">Añade el primer día de entrenamiento.</p>}
+      <section className="flex flex-col gap-3">
+        <h2 className="t-label font-sans">Días</h2>
+        {days.length === 0 && <p className="card t-meta">Añade el primer día de entrenamiento.</p>}
         {days.map((d) => (
-          <article key={d.dayOfWeek} className="card flex flex-col gap-2 p-3">
-            <div className="flex items-center gap-2">
+          <article key={d.dayOfWeek} className="card p-0">
+            <div className="flex items-center gap-2 py-3 pr-2 pl-4">
               <p className="min-w-0 flex-1">
-                <span className="block text-xs text-muted uppercase">{DAY_NAMES_ES[d.dayOfWeek]}</span>
-                <span className="block truncate font-semibold">{d.title}</span>
+                <span className="t-eyebrow block">{DAY_NAMES_ES[d.dayOfWeek]}</span>
+                <span className="t-headline block truncate">{d.title}</span>
               </p>
-              <button type="button" className="btn-secondary px-3 py-2 text-sm" onClick={() => setEditing({ dayOfWeek: d.dayOfWeek, isNew: false })}>
-                <Pencil className="size-4" /> Editar
+              <button type="button" className="btn-ghost btn-sm" onClick={() => setEditing({ dayOfWeek: d.dayOfWeek, isNew: false })}>
+                <Pencil className="size-4" aria-hidden="true" /> Editar
               </button>
               <button
                 type="button"
                 aria-label={`Quitar ${DAY_NAMES_ES[d.dayOfWeek]}`}
-                className="flex size-10 items-center justify-center rounded-xl text-danger hover:bg-raised"
+                className="btn-danger-quiet hit-44 size-9 px-0"
                 onClick={() => setRemoving(d.dayOfWeek)}
               >
-                <Trash2 className="size-4" />
+                <Trash2 className="size-4" aria-hidden="true" />
               </button>
             </div>
-            <ul className="flex flex-col gap-0.5 text-sm text-ink-2">
+            <ul className="divide-y divide-hairline border-t border-hairline">
               {d.exercises.map((e) => (
-                <li key={e.exerciseId} className="flex justify-between gap-2">
-                  <span className="truncate">{nameOf(e.exerciseId)}</span>
-                  <span className="shrink-0 text-xs text-muted num">
-                    {e.sets}×{e.repMin}–{e.repMax}
+                <li key={e.exerciseId} className="flex min-h-11 items-center justify-between gap-3 px-4 py-2">
+                  <span className="truncate text-body text-ink">{nameOf(e.exerciseId)}</span>
+                  <span className="num shrink-0 font-semibold text-ink">
+                    {e.sets} × {e.repMin}–{e.repMax}
                   </span>
                 </li>
               ))}
@@ -256,9 +265,9 @@ export function RoutineDraftEditor({
           </article>
         ))}
         {used.size < 7 && (
-          <div className="card flex flex-col gap-2 p-3">
-            <p className="flex items-center gap-1.5 text-sm font-medium text-accent">
-              <Plus className="size-4" /> Añadir día
+          <div className="card-quiet flex flex-col gap-3 border border-dashed border-line-strong">
+            <p className="t-headline flex items-center gap-1.5 text-[15px]">
+              <Plus className="size-4 text-muted" aria-hidden="true" /> Añadir día
             </p>
             <div className="grid grid-cols-7 gap-1.5">
               {[1, 2, 3, 4, 5, 6, 7].map((dow) => (
@@ -268,7 +277,7 @@ export function RoutineDraftEditor({
                   disabled={used.has(dow)}
                   aria-label={`Añadir ${DAY_NAMES_ES[dow]}`}
                   onClick={() => addDay(dow)}
-                  className="h-11 rounded-xl bg-raised text-sm font-semibold text-ink transition hover:bg-line-strong disabled:opacity-30"
+                  className="btn h-11 rounded-control border border-hairline bg-raised text-sm text-ink hover:bg-overlay disabled:opacity-30"
                 >
                   {SHORT_DAYS[dow]}
                 </button>
@@ -278,13 +287,23 @@ export function RoutineDraftEditor({
         )}
       </section>
 
-      <p className="text-xs text-faint">Las plantillas y rutinas guardan series y rangos de repeticiones. Los pesos los calcula la app con el historial de cada socio.</p>
+      <p className="t-meta text-xs">
+        Las plantillas y rutinas guardan series y rangos de repeticiones. Los pesos los calcula la app con el historial de cada socio.
+      </p>
 
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-canvas/95 backdrop-blur">
-        <div className="mx-auto flex max-w-xl flex-col gap-1.5 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-40 pt-10"
+        style={{ background: "linear-gradient(to top, var(--brand-canvas) 70%, transparent)" }}
+      >
+        <div className="pointer-events-auto mx-auto flex max-w-xl flex-col gap-1.5 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           {error && <FormError className="justify-center">{error}</FormError>}
-          <button type="button" className="btn-primary h-12" disabled={pending || !days.length || draft.name.trim().length < 2} onClick={submit}>
-            {target.kind === "member" && !target.proposalId && <Send className="size-4" />}
+          <button
+            type="button"
+            className="btn-primary btn-lg w-full"
+            disabled={pending || !days.length || draft.name.trim().length < 2}
+            onClick={submit}
+          >
+            {target.kind === "member" && !target.proposalId && <Send className="size-5" aria-hidden="true" />}
             {pending ? "Guardando…" : submitLabel}
           </button>
         </div>
@@ -302,9 +321,9 @@ export function RoutineDraftEditor({
                 setDraft((d) => ({ ...d, days: d.days.filter((x) => x.dayOfWeek !== dow) }));
               }}
             >
-              <Trash2 className="size-4" /> Quitar día
+              <Trash2 className="size-4" aria-hidden="true" /> Quitar día
             </button>
-            <button type="button" className="btn-secondary h-12" onClick={() => setRemoving(null)}>
+            <button type="button" className="btn-secondary h-12 w-full" onClick={() => setRemoving(null)}>
               Mantener
             </button>
           </div>
@@ -312,14 +331,18 @@ export function RoutineDraftEditor({
       )}
 
       {discarding && (
-        <BottomSheet title="¿Descartar los cambios?" subtitle="Lo que has preparado aquí no se guardará." onClose={() => setDiscarding(false)}>
+        <BottomSheet
+          title="¿Descartar los cambios?"
+          subtitle="Lo que has preparado aquí no se guardará."
+          onClose={() => setDiscarding(false)}
+        >
           <div className="flex flex-col gap-2 pt-1">
-            <button type="button" className="btn-primary h-12" onClick={() => setDiscarding(false)}>
+            <button type="button" className="btn-primary w-full" onClick={() => setDiscarding(false)}>
               Seguir editando
             </button>
             <button
               type="button"
-              className="btn-secondary h-12"
+              className="btn-secondary h-12 w-full"
               onClick={() => {
                 setDiscarding(false);
                 router.push(backHref);

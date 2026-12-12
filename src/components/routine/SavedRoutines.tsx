@@ -6,7 +6,7 @@ import { useState, useTransition } from "react";
 import { activateSavedRoutineAction } from "@/app/actions";
 import { BottomSheet } from "@/components/routine/BottomSheet";
 import { useToast } from "@/components/ui/Toast";
-import { formatShortDate } from "@/domain/dates";
+import { formatDayLabel } from "@/domain/dates";
 import type { SavedRoutine } from "@/server/routines/service";
 
 /** "Rutinas guardadas": inactive routines (e.g. copies of a friend's routine) with "Usar" (after a confirmation). */
@@ -29,16 +29,17 @@ export function SavedRoutines({ routines }: { routines: SavedRoutine[] }) {
 
   return (
     <section>
-      <h2 className="section-title">
-        <Archive className="size-4 text-muted" /> Rutinas guardadas
-      </h2>
-      <ul className="card flex flex-col divide-y divide-line p-0">
+      <h2 className="t-label mb-3 font-sans">Rutinas guardadas</h2>
+      <ul className="list-group">
         {routines.map((r) => (
-          <li key={r.id} className="flex items-center gap-3 px-4 py-3">
+          <li key={r.id} className="flex min-h-16 items-center gap-3 px-4 py-3">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-control bg-tint text-ink-2" aria-hidden="true">
+              <Archive className="size-5" strokeWidth={1.75} />
+            </span>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{r.name}</p>
-              <p className="text-xs text-faint">
-                {r.days} {r.days === 1 ? "día" : "días"} · {formatShortDate(r.createdOn)}
+              <p className="t-headline truncate text-[15px]">{r.name}</p>
+              <p className="t-meta">
+                <span className="num">{r.days}</span> {r.days === 1 ? "día" : "días"} · {formatDayLabel(r.createdOn, "short")}
                 {r.copiedFrom && <> · copiada de @{r.copiedFrom}</>}
                 {r.fromTrainer && <> · de tu entrenador{r.trainerName ? ` ${r.trainerName}` : ""}</>}
               </p>
@@ -47,10 +48,10 @@ export function SavedRoutines({ routines }: { routines: SavedRoutine[] }) {
               type="button"
               disabled={pending}
               aria-label={`Usar ${r.name}`}
-              className="btn-secondary px-3 py-2 text-sm"
+              className="btn-secondary btn-sm shrink-0"
               onClick={() => setConfirming(r)}
             >
-              <Play className="size-4" /> Usar
+              <Play className="size-4" aria-hidden="true" /> Usar
             </button>
           </li>
         ))}

@@ -1,4 +1,4 @@
-import { BatteryLow, BatteryFull, ChevronRight } from "lucide-react";
+import { BatteryFull, BatteryLow, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import type { RecoveryHint } from "@/domain/recovery";
 
@@ -8,23 +8,30 @@ export function RecoveryCard({ hint, link = false }: { hint: RecoveryHint; link?
   const Icon = lighter ? BatteryLow : BatteryFull;
   const body = (
     <>
-      <Icon className={`mt-0.5 size-5 shrink-0 ${lighter ? "text-warning" : "text-success"}`} aria-hidden="true" />
+      <span
+        aria-hidden="true"
+        className={`flex size-11 shrink-0 items-center justify-center rounded-control ${
+          lighter ? "bg-warning/12 text-warning" : "bg-success/12 text-success"
+        }`}
+      >
+        <Icon className="size-5" strokeWidth={1.75} />
+      </span>
       <div className="min-w-0 flex-1">
-        <p className="text-xs tracking-wide text-faint uppercase">Recuperación</p>
-        <p className="font-medium">{hint.title}</p>
+        <p className="t-eyebrow">Recuperación</p>
+        <p className="t-headline mt-0.5 text-[15px]">{hint.title}</p>
         {hint.reasons.map((r) => (
-          <p key={r} className="text-sm text-ink-2">
+          <p key={r} className="t-meta mt-0.5 text-ink-2">
             {r}
           </p>
         ))}
-        <p className="text-sm text-muted">{hint.message}</p>
+        <p className="t-meta mt-1">{hint.message}</p>
       </div>
-      {link && <ChevronRight className="mt-1 size-4 shrink-0 text-faint" aria-hidden="true" />}
+      {link && <ChevronRight className="mt-3 size-5 shrink-0 text-dim" aria-hidden="true" />}
     </>
   );
-  const className = `card flex items-start gap-3 ${lighter ? "border-warning/40" : ""}`;
+  const className = `card flex items-start gap-3 ${lighter ? "border-warning/30" : ""}`;
   return link ? (
-    <Link href="/cuerpo" className={`${className} hover:border-line-strong`}>
+    <Link href="/cuerpo" className={`${className} card-interactive`}>
       {body}
     </Link>
   ) : (

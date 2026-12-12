@@ -14,18 +14,19 @@ export function MembershipRefresh() {
   return (
     <button
       type="button"
-      className="btn-secondary px-3 py-2 text-sm"
+      className="btn-secondary btn-sm"
       disabled={pending}
       onClick={() =>
         startTransition(async () => {
           const result = await refreshMembershipAction();
           if (!result.ok) show({ variant: "error", title: result.error });
-          else if (!result.data.updated) show({ variant: "error", title: "TNT no responde", description: "Seguimos mostrando los últimos datos guardados." });
+          else if (!result.data.updated)
+            show({ variant: "error", title: "TNT no responde", description: "Seguimos mostrando los últimos datos guardados." });
           router.refresh();
         })
       }
     >
-      <RefreshCw className={`size-4 ${pending ? "animate-spin" : ""}`} /> Actualizar
+      <RefreshCw className={`size-4 ${pending ? "animate-spin motion-reduce:animate-none" : ""}`} aria-hidden="true" /> Actualizar
     </button>
   );
 }

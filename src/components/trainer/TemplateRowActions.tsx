@@ -33,9 +33,9 @@ export function TemplateRowActions({ id, name, mine }: { id: string; name: strin
     });
 
   return (
-    <div className="flex shrink-0 gap-1">
-      <button type="button" disabled={pending} onClick={duplicate} aria-label={`Duplicar ${name}`} className="flex size-10 items-center justify-center rounded-xl text-ink-2 hover:bg-raised">
-        <Copy className="size-4" />
+    <div className="flex shrink-0 gap-2">
+      <button type="button" disabled={pending} onClick={duplicate} aria-label={`Duplicar ${name}`} className="btn-icon hit-44 size-9">
+        <Copy className="size-4" aria-hidden="true" />
       </button>
       {mine && (
         <button
@@ -43,18 +43,22 @@ export function TemplateRowActions({ id, name, mine }: { id: string; name: strin
           disabled={pending}
           onClick={() => setConfirming(true)}
           aria-label={`Eliminar ${name}`}
-          className="flex size-10 items-center justify-center rounded-xl text-danger hover:bg-raised"
+          className="btn-icon hit-44 size-9 text-danger hover:bg-danger/10"
         >
-          <Trash2 className="size-4" />
+          <Trash2 className="size-4" aria-hidden="true" />
         </button>
       )}
       {confirming && (
-        <BottomSheet title={`¿Eliminar «${name}»?`} subtitle="Las rutinas que ya enviaste con ella no cambian." onClose={() => setConfirming(false)}>
+        <BottomSheet
+          title={`¿Eliminar «${name}»?`}
+          subtitle="Las rutinas que ya enviaste con ella no cambian."
+          onClose={() => setConfirming(false)}
+        >
           <div className="flex flex-col gap-2 pt-1">
             <button type="button" className="btn-danger" disabled={pending} onClick={remove}>
-              <Trash2 className="size-4" /> Eliminar plantilla
+              <Trash2 className="size-4" aria-hidden="true" /> Eliminar plantilla
             </button>
-            <button type="button" className="btn-secondary h-12" onClick={() => setConfirming(false)}>
+            <button type="button" className="btn-secondary h-12 w-full" onClick={() => setConfirming(false)}>
               Mantener
             </button>
           </div>

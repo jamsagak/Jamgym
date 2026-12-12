@@ -1,9 +1,10 @@
-import { Copy } from "lucide-react";
+import { ClipboardList, Copy } from "lucide-react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { BackButton } from "@/components/ui/BackButton";
 import { RoutineDraftEditor } from "@/components/trainer/RoutineDraftEditor";
 import { TemplateRowActions } from "@/components/trainer/TemplateRowActions";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { EXPERIENCE_LABELS, GOAL_LABELS } from "@/domain/types";
 import { UserFacingError } from "@/server/errors";
 import { getLibraryPickerCatalog } from "@/server/routines/editor";
@@ -25,12 +26,11 @@ export default async function TemplatePage({ params }: { params: Promise<{ id: s
   } catch (error) {
     if (!(error instanceof UserFacingError)) throw error;
     return (
-      <main className="flex flex-col gap-5">
-        <header className="flex items-center gap-3">
-          <BackButton fallback="/entrenador/plantillas" />
-          <h1 className="text-2xl font-bold">Plantilla</h1>
-        </header>
-        <p className="card text-sm text-muted">{error.message}</p>
+      <main>
+        <PageHeader title="Plantilla" back={{ fallback: "/entrenador/plantillas", label: "Volver a Plantillas" }} />
+        <div className="card">
+          <EmptyState compact icon={ClipboardList} title="Plantilla no disponible" body={error.message} />
+        </div>
       </main>
     );
   }
@@ -56,36 +56,42 @@ export default async function TemplatePage({ params }: { params: Promise<{ id: s
   }
 
   return (
-    <main className="flex flex-col gap-5">
-      <header className="flex items-center gap-3">
-        <BackButton fallback="/entrenador/plantillas" />
-        <h1 className="min-w-0 flex-1 truncate text-2xl font-bold">{template.name}</h1>
-        <TemplateRowActions id={template.id} name={template.name} mine={false} />
-      </header>
-      <p className="text-sm text-muted">
-        {EXPERIENCE_LABELS[template.level]} · {GOAL_LABELS[template.goal]}
-        {template.ownerName && <> · de {template.ownerName}</>}
-      </p>
-      {template.description && <p className="card text-sm text-ink-2">{template.description}</p>}
-      {template.days.map((d) => (
-        <section key={d.dayOfWeek} className="card flex flex-col gap-1">
-          <p className="text-xs text-muted uppercase">{d.dayName}</p>
-          <p className="font-semibold">{d.title}</p>
-          <ul className="text-sm text-ink-2">
-            {d.exercises.map((e) => (
-              <li key={e.exerciseId} className="flex justify-between gap-2">
-                <span className="truncate">{template.names[e.exerciseId] ?? "Ejercicio"}</span>
-                <span className="text-xs text-muted num">
-                  {e.sets}×{e.repMin}–{e.repMax}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
-      <p className="flex items-center gap-1.5 text-xs text-faint">
-        <Copy className="size-3.5" /> Duplícala para tener tu propia copia editable.
-      </p>
+    <main>
+      <PageHeader
+        title={template.name}
+        back={{ fallback: "/entrenador/plantillas", label: "Volver a Plantillas" }}
+        action={<TemplateRowActions id={template.id} name={template.name} mine={false} />}
+        subtitle={
+          <>
+            {EXPERIENCE_LABELS[template.level]} · {GOAL_LABELS[template.goal]}
+            {template.ownerName && <> · de {template.ownerName}</>}
+          </>
+        }
+      />
+      <div className="flex flex-col gap-3">
+        {template.description && <p className="card t-body">{template.description}</p>}
+        {template.days.map((d) => (
+          <section key={d.dayOfWeek} className="card p-0">
+            <div className="px-4 pt-4 pb-2">
+              <p className="t-eyebrow">{d.dayName}</p>
+              <p className="t-headline mt-0.5">{d.title}</p>
+            </div>
+            <ul className="divide-y divide-hairline">
+              {d.exercises.map((e) => (
+                <li key={e.exerciseId} className="flex min-h-12 items-center justify-between gap-3 px-4 py-2.5">
+                  <span className="truncate text-body text-ink">{template.names[e.exerciseId] ?? "Ejercicio"}</span>
+                  <span className="num shrink-0 font-semibold text-ink">
+                    {e.sets} × {e.repMin}–{e.repMax}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+        <p className="t-meta flex items-center gap-1.5 pt-2">
+          <Copy className="size-4" aria-hidden="true" /> Duplícala para tener tu propia copia editable.
+        </p>
+      </div>
     </main>
   );
 }

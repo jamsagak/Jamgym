@@ -1,4 +1,6 @@
+import { Sparkles } from "lucide-react";
 import { ChatView } from "@/components/coach/ChatView";
+import { BackButton } from "@/components/ui/BackButton";
 import { isCoachEnabled } from "@/ai/coach";
 import { COACH_ONBOARDING_MESSAGE } from "@/domain/coachRouting";
 import { getRecentChatMessages } from "@/server/coach/chatRepository";
@@ -13,10 +15,20 @@ export default async function CoachPage({ searchParams }: { searchParams: Promis
   const user = await requireUser();
   const [messages, { start }] = await Promise.all([getRecentChatMessages(user.id, 50), searchParams]);
   return (
-    <main className="flex flex-col gap-3">
-      <header>
-        <h1 className="text-2xl font-bold">{brand.coachName}</h1>
-        <p className="text-sm text-muted">Cuéntale lo que entrenaste o pídele una rutina.</p>
+    <main className="flex flex-col gap-4">
+      <header className="sticky top-0 z-20 -mx-4 -mt-[max(1rem,env(safe-area-inset-top))] flex items-center gap-3 bg-canvas/85 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 backdrop-blur-xl">
+        <BackButton fallback="/" />
+        <span
+          aria-hidden="true"
+          className="flex size-10 shrink-0 items-center justify-center rounded-full text-on-brand ring-1 ring-highlight"
+          style={{ backgroundImage: "var(--gradient-cta)" }}
+        >
+          <Sparkles className="size-5" strokeWidth={2} />
+        </span>
+        <div className="min-w-0">
+          <h1 className="t-headline truncate font-sans">{brand.coachName}</h1>
+          <p className="t-meta">Tu entrenador con IA</p>
+        </div>
       </header>
       <ChatView
         aiEnabled={isCoachEnabled() && coachEntitled(user)}

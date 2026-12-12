@@ -165,4 +165,10 @@ export const chartColors = {
   tooltipBorder: brand.colors.lineStrong,
   tooltipLabel: brand.colors.muted,
   tooltipText: brand.colors.ink,
+  /** Gradient fill under a line (fades to transparent). */
+  area: brand.colors.brandStrong,
+  /** Recommended range band (drawn at a very low opacity). */
+  band: brand.colors.ink,
+  /** Ring around highlighted points, so they read on top of the line. */
+  pointRing: brand.colors.canvas,
 } as const;

@@ -1,10 +1,14 @@
-import { CalendarClock, CalendarPlus, MapPin, QrCode, Snowflake, WifiOff } from "lucide-react";
+import { CalendarClock, MapPin, QrCode, Snowflake, WifiOff } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { after } from "next/server";
-import { BackButton } from "@/components/ui/BackButton";
+import { MemberCard } from "@/components/tnt/MembershipCard";
 import { MembershipRefresh } from "@/components/tnt/MembershipRefresh";
 import { StatusChip } from "@/components/tnt/StatusChip";
+import { IconTile } from "@/components/ui/IconTile";
+import { ListRow } from "@/components/ui/ListRow";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { SectionHeader } from "@/components/ui/SectionHeader";
 import {
   accessScopeLabel,
   daysLeftLabel,
@@ -26,32 +30,36 @@ function Period({ period, today: date, title }: { period: TntMembershipPeriod; t
   const status = membershipStatusLabel(period.status);
   const left = daysLeftLabel(daysUntil(period.endDate, date));
   return (
-    <section className="card flex flex-col gap-3">
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <p className="text-xs text-muted uppercase">{title}</p>
-          <p className="text-lg font-semibold">{period.planName}</p>
+    <section className="card flex flex-col gap-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="t-eyebrow">{title}</p>
+          <p className="t-headline mt-0.5">{period.planName}</p>
         </div>
         <StatusChip {...status} />
       </div>
-      <dl className="grid grid-cols-2 gap-3 text-sm">
+      <dl className="grid grid-cols-2 gap-x-3 gap-y-4">
         <div>
-          <dt className="text-xs text-muted">Inicio</dt>
-          <dd className="font-medium">{formatTntDate(period.startDate)}</dd>
+          <dt className="t-eyebrow">Inicio</dt>
+          <dd className="num mt-1 text-sm text-ink">{formatTntDate(period.startDate)}</dd>
         </div>
         <div>
-          <dt className="text-xs text-muted">Fin</dt>
-          <dd className="font-medium">{formatTntDate(period.endDate)}</dd>
+          <dt className="t-eyebrow">Fin</dt>
+          <dd className="num mt-1 text-sm text-ink">{formatTntDate(period.endDate)}</dd>
         </div>
         <div className="col-span-2">
-          <dt className="text-xs text-muted">Acceso</dt>
-          <dd className="font-medium">
+          <dt className="t-eyebrow">Acceso</dt>
+          <dd className="mt-1 text-body text-ink">
             {accessScopeLabel(period.accessScope)}
-            {period.gymNames.length > 0 && <span className="block text-xs font-normal text-muted">{period.gymNames.join(" · ")}</span>}
+            {period.gymNames.length > 0 && <span className="t-meta block">{period.gymNames.join(" · ")}</span>}
           </dd>
         </div>
       </dl>
-      {left && title === "Plan actual" && <p className="text-sm text-accent-soft">{left}</p>}
+      {left && title === "Plan actual" && (
+        <p className="chip w-fit">
+          <CalendarClock className="size-3.5" aria-hidden="true" /> {left}
+        </p>
+      )}
     </section>
   );
 }
@@ -63,11 +71,11 @@ export default async function MembershipPage() {
   const date = today();
 
   const header = (
-    <header className="flex items-center gap-3">
-      <BackButton fallback="/perfil" />
-      <h1 className="flex-1 text-2xl font-bold">Membresía</h1>
-      {view.state === "ok" && <MembershipRefresh />}
-    </header>
+    <PageHeader
+      title="Membresía"
+      back={{ fallback: "/perfil", label: "Volver a Perfil" }}
+      action={view.state === "ok" ? <MembershipRefresh /> : undefined}
+    />
   );
 
   if (view.state !== "ok") {
@@ -77,13 +85,17 @@ export default async function MembershipPage() {
       not_found: "No encontramos tu membresía en TNT. Acércate a recepción para revisarla.",
       unavailable: "TNT no responde ahora mismo. Inténtalo de nuevo en unos minutos.",
     }[view.state];
+    const chip = { disabled: "Próximamente", unlinked: "Sin vincular", not_found: "No encontrada", unavailable: "Sin conexión" }[
+      view.state
+    ];
     return (
-      <main className="flex flex-col gap-5">
+      <main>
         {header}
-        <div className="card flex flex-col gap-3">
-          <p className="text-sm text-ink-2">{message}</p>
+        <div className="flex flex-col gap-4">
+          <MemberCard name="Tu membresía" preview status={<span className="chip shrink-0 font-semibold">{chip}</span>} />
+          <p className="t-meta px-1 text-center">{message}</p>
           {view.state === "unlinked" && (
-            <Link href="/vincular" className="btn-primary">
+            <Link href="/vincular" className="btn-primary btn-lg w-full">
               Vincular membresía
             </Link>
           )}
@@ -99,74 +111,79 @@ export default async function MembershipPage() {
   const freezeDays = freezeDaysLabel(snapshot.freeze);
 
   return (
-    <main className="flex flex-col gap-5">
+    <main>
       {header}
-
-      <section className="card flex flex-col gap-3">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <p className="truncate text-lg font-semibold">{snapshot.member.displayName}</p>
-            <p className="text-sm text-muted">
-              Socio <span className="num">{snapshot.member.code}</span>
-            </p>
-          </div>
-          <StatusChip {...status} />
+      <div className="flex flex-col gap-8">
+        <div className="flex flex-col gap-4">
+          <MemberCard
+            name={snapshot.member.displayName}
+            plan={snapshot.membership.current?.planName}
+            code={snapshot.member.code}
+            status={<StatusChip {...status} />}
+          />
+          <Link href="/acceso" className="btn-primary btn-lg w-full">
+            <QrCode className="size-5" aria-hidden="true" /> Mostrar mi QR de acceso
+          </Link>
+          {tntUnavailable && (
+            <div className="card flex items-start gap-3 border-warning/30">
+              <span
+                aria-hidden="true"
+                className="flex size-9 shrink-0 items-center justify-center rounded-control bg-warning/12 text-warning"
+              >
+                <WifiOff className="size-5" strokeWidth={1.75} />
+              </span>
+              <p className="t-meta text-warning-soft">TNT no responde: estos son los últimos datos guardados y pueden no estar al día.</p>
+            </div>
+          )}
         </div>
-        <Link href="/acceso" className="btn-primary h-12">
-          <QrCode className="size-5" /> Mostrar mi QR de acceso
-        </Link>
-      </section>
 
-      {tntUnavailable && (
-        <p className="flex items-start gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning">
-          <WifiOff className="mt-0.5 size-4 shrink-0" /> TNT no responde: estos son los últimos datos guardados y pueden no estar al día.
+        <section>
+          <SectionHeader title="Tu plan" />
+          {snapshot.membership.current ? (
+            <Period period={snapshot.membership.current} today={date} title="Plan actual" />
+          ) : (
+            <p className="card t-meta">No tienes un plan vigente en TNT. Acércate a recepción si crees que es un error.</p>
+          )}
+        </section>
+
+        {snapshot.homeGym && (
+          <section>
+            <SectionHeader title="Tu sede" />
+            <div className="list-group">
+              <ListRow
+                icon={MapPin}
+                title={snapshot.homeGym.name}
+                subtitle={[snapshot.homeGym.address, snapshot.homeGym.district].filter(Boolean).join(", ") || undefined}
+              />
+            </div>
+          </section>
+        )}
+
+        {(freeze || freezeDays) && (
+          <section className="card flex items-start gap-3">
+            <IconTile icon={Snowflake} />
+            <div className="min-w-0">
+              <p className="t-headline text-[15px]">{freeze ?? "Congelamiento"}</p>
+              {snapshot.freeze?.active && snapshot.membership.isCurrent && (
+                <p className="t-meta mt-0.5 text-ink-2">Tu membresía sigue vigente mientras está congelada: puedes seguir usando la app.</p>
+              )}
+              {freezeDays && <p className="t-meta mt-0.5">{freezeDays}</p>}
+            </div>
+          </section>
+        )}
+
+        {snapshot.membership.scheduled && (
+          <section>
+            <SectionHeader title="Próximo plan" />
+            <Period period={snapshot.membership.scheduled} today={date} title="Programado" />
+          </section>
+        )}
+
+        <p className="t-meta flex items-center justify-center gap-1.5">
+          <CalendarClock className="size-4" strokeWidth={1.75} aria-hidden="true" /> Actualizado <span className="num">{updated}</span> ·
+          Datos de TNT
         </p>
-      )}
-
-      {snapshot.membership.current ? (
-        <Period period={snapshot.membership.current} today={date} title="Plan actual" />
-      ) : (
-        <p className="card text-sm text-muted">No tienes un plan vigente en TNT. Acércate a recepción si crees que es un error.</p>
-      )}
-
-      {snapshot.homeGym && (
-        <section className="card flex items-start gap-3">
-          <MapPin className="mt-0.5 size-5 shrink-0 text-accent" />
-          <div>
-            <p className="text-xs text-muted uppercase">Tu sede</p>
-            <p className="font-semibold">{snapshot.homeGym.name}</p>
-            {(snapshot.homeGym.address || snapshot.homeGym.district) && (
-              <p className="text-sm text-muted">{[snapshot.homeGym.address, snapshot.homeGym.district].filter(Boolean).join(", ")}</p>
-            )}
-          </div>
-        </section>
-      )}
-
-      {(freeze || freezeDays) && (
-        <section className="card flex items-start gap-3">
-          <Snowflake className="mt-0.5 size-5 shrink-0 text-info" />
-          <div className="text-sm">
-            <p className="font-semibold">{freeze ?? "Congelamiento"}</p>
-            {snapshot.freeze?.active && snapshot.membership.isCurrent && (
-              <p className="text-ink-2">Tu membresía sigue vigente mientras está congelada: puedes seguir usando la app.</p>
-            )}
-            {freezeDays && <p className="text-muted">{freezeDays}</p>}
-          </div>
-        </section>
-      )}
-
-      {snapshot.membership.scheduled && (
-        <>
-          <h2 className="section-title mb-0">
-            <CalendarPlus className="size-4 text-accent" /> Próximo plan
-          </h2>
-          <Period period={snapshot.membership.scheduled} today={date} title="Programado" />
-        </>
-      )}
-
-      <p className="flex items-center justify-center gap-1.5 text-xs text-faint">
-        <CalendarClock className="size-3.5" /> Actualizado {updated} · Datos de TNT
-      </p>
+      </div>
     </main>
   );
 }

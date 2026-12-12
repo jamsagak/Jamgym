@@ -53,18 +53,18 @@ export function WeightRecommendationCard({
 
   const body = (
     <>
-      {!bare && <h2 className="text-sm font-semibold text-ink">Tu peso recomendado</h2>}
+      {!bare && <h2 className="t-label font-sans">Tu peso recomendado</h2>}
       <div className="flex flex-col gap-2.5">
         {r.healthy && <Row label={r.healthy.label} value={formatRange(r.healthy, unit)} />}
         {r.bodyFat && (
           <div>
             <Row label={r.bodyFat.label} value={formatRange(r.bodyFat, unit)}>
               {" "}
-              <span className="ml-0.5 inline-block rounded-full bg-brand/15 px-1.5 py-px align-[1px] text-[10px] font-semibold tracking-wide text-accent uppercase">
+              <span className="ml-0.5 inline-block rounded-full bg-tint px-1.5 py-px align-[1px] text-[10px] font-semibold tracking-wide text-ink-2 uppercase">
                 más precisa
               </span>
             </Row>
-            <p className="mt-0.5 text-xs text-muted">{r.bodyFat.note}</p>
+            <p className="t-meta mt-0.5">{r.bodyFat.note}</p>
           </div>
         )}
         {r.milestone &&
@@ -73,17 +73,18 @@ export function WeightRecommendationCard({
               type="button"
               onClick={() => onUse!(suggested!)}
               aria-pressed={applied}
-              className="-mx-2 flex flex-col gap-1.5 rounded-xl border border-brand-strong/30 bg-brand/5 px-2 py-2 text-left transition-colors hover:border-brand-strong/60 focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:outline-none"
+              className="-mx-2 flex flex-col gap-2 rounded-control border border-hairline bg-tint px-2 py-2 text-left transition-colors hover:border-line-strong focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:outline-none"
             >
               <Row label={r.milestone.label} value={formatRange(r.milestone, unit)} />
               <span
-                className={`inline-flex items-center gap-1 self-start rounded-full px-2.5 py-1 text-xs font-semibold ${
-                  applied ? "bg-brand/15 text-accent" : "bg-brand text-on-brand"
+                className={`inline-flex min-h-8 items-center gap-1 self-start rounded-full px-3 text-xs font-semibold ${
+                  applied ? "bg-success/12 text-success" : "bg-ink text-canvas"
                 }`}
               >
                 {applied ? (
                   <>
-                    <Check className="size-3.5" strokeWidth={3} aria-hidden /> Usando {formatRange({ min: suggested!, max: suggested! }, unit)}
+                    <Check className="size-3.5" strokeWidth={3} aria-hidden /> Usando{" "}
+                    {formatRange({ min: suggested!, max: suggested! }, unit)}
                   </>
                 ) : (
                   `Usar ${formatRange({ min: suggested!, max: suggested! }, unit)}`
@@ -95,21 +96,21 @@ export function WeightRecommendationCard({
           ))}
       </div>
       {(r.healthy?.note || r.notes.length > 0) && (
-        <div className="flex flex-col gap-1 text-xs text-muted">
+        <div className="t-meta flex flex-col gap-1">
           {r.healthy?.note && <p>{r.healthy.note}</p>}
           {r.notes.map((n) => (
             <p key={n}>{n}</p>
           ))}
         </div>
       )}
-      <p className="text-xs text-faint">{r.disclaimer}</p>
+      <p className="t-meta text-xs">{r.disclaimer}</p>
     </>
   );
 
   return bare ? (
     <div className="flex flex-col gap-2.5">{body}</div>
   ) : (
-    <section aria-label="Tu peso recomendado" className="flex flex-col gap-2.5 rounded-2xl border border-line bg-surface p-4">
+    <section aria-label="Tu peso recomendado" className="card flex flex-col gap-2.5">
       {body}
     </section>
   );

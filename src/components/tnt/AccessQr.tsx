@@ -1,8 +1,10 @@
 "use client";
 
-import { Sun, WifiOff, X } from "lucide-react";
+import { QrCode, Sun, WifiOff } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { PageHeader } from "@/components/ui/PageHeader";
 import type { AccessPass } from "@/server/tnt/membership";
 import { clearAccessPass, loadAccessPass, saveAccessPass, type StoredAccessPass } from "./accessStore";
 import { renderBrandedQrSvg } from "./brandedQr";
@@ -38,15 +40,15 @@ function useWakeLock() {
 }
 
 const TONE: Record<string, string> = {
-  // The screen sits on the white QR plate: tinted status fills with dark (canvas) text.
-  success: "bg-success/20 text-canvas",
-  warning: "bg-warning/25 text-canvas",
-  danger: "bg-danger/20 text-canvas",
-  neutral: "bg-neutral-100 text-neutral-800",
+  success: "chip-success",
+  warning: "chip bg-warning/12 text-warning",
+  danger: "chip bg-danger/12 text-danger",
+  neutral: "chip",
 };
 
 /**
- * Full-screen access QR: white background, large branded QR (see brandedQr.ts) generated
+ * Full-screen access QR: dark screen with the QR on a pure white plate (scanner contrast),
+ * a large branded QR (see brandedQr.ts) generated
  * on the device from TNT's payload, the member code as text, the member's name (no photo) and the status
  * TNT reports (information only). Offline it shows the copy saved on this device.
  */
@@ -96,70 +98,80 @@ export function AccessQr({ pass, userId }: { pass: AccessPass; userId: string })
   const status = pass.state === "ok" ? pass.status : pass.state === "unavailable" ? pass.lastKnownStatus : null;
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col items-center overflow-y-auto bg-qr-plate px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-8 text-canvas">
-      <div className="flex w-full max-w-sm items-center justify-between">
-        <p className="text-sm font-semibold tracking-wide text-neutral-600 uppercase">Acceso</p>
-        <Link href="/" aria-label="Cerrar" className="flex size-11 items-center justify-center rounded-full text-neutral-700 hover:bg-neutral-100">
-          <X className="size-6" />
-        </Link>
-      </div>
+    <div className="onb-shell fixed inset-0 z-50 overflow-y-auto px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
+      <div className="mx-auto flex w-full max-w-xl flex-col">
+        <PageHeader title="Acceso" back={{ fallback: "/", label: "Cerrar" }} />
 
-      {!ready ? (
-        <div role="status" className="mt-24 size-64 animate-pulse rounded-2xl bg-neutral-100">
-          <span className="sr-only">Generando QR…</span>
-        </div>
-      ) : view ? (
-        <div className="mt-4 flex w-full max-w-sm flex-col items-center gap-4">
-          <p className="text-center text-2xl font-bold">{view.memberName}</p>
-          {/* Data URL image: the SVG never runs as markup in the page. Vector shapes, so no pixelated rendering. */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(view.svg)}`}
-            alt={`Código QR de acceso de ${view.memberName}`}
-            className="aspect-square w-full max-w-[22rem]"
-          />
-          <p className="font-mono text-3xl font-bold tracking-widest">{view.memberCode}</p>
-          {status && (
-            <p className={`rounded-full px-3 py-1 text-sm font-medium ${TONE[status.tone] ?? TONE.neutral}`}>
-              Membresía: {status.label} <span className="font-normal opacity-70">(según TNT)</span>
-            </p>
-          )}
-          {offline && (
-            <p className="flex items-center gap-1.5 text-center text-sm text-neutral-600">
-              <WifiOff className="size-4 shrink-0" /> Sin conexión con TNT: es el QR guardado en este teléfono.
-            </p>
-          )}
-          <p className="flex items-center gap-1.5 text-center text-sm text-neutral-600">
-            <Sun className="size-4 shrink-0" /> Sube el brillo de la pantalla para que el lector lo lea a la primera.
-          </p>
-        </div>
-      ) : (
-        <div className="mt-16 flex max-w-sm flex-col items-center gap-4 text-center">
-          <p className="text-xl font-bold">
-            {pass.state === "unlinked"
-              ? "Vincula tu membresía para ver tu QR"
-              : pass.state === "not_found"
-                ? "No encontramos tu membresía"
-                : pass.state === "disabled"
-                  ? "El acceso con QR todavía no está disponible"
-                  : "No podemos mostrar tu QR ahora"}
-          </p>
-          <p className="text-sm text-neutral-600">
-            {pass.state === "unlinked"
-              ? "Conecta tu cuenta con tu membresía de TNT y tendrás tu QR aquí, también sin conexión."
-              : pass.state === "not_found"
-                ? "Acércate a recepción para revisar tu membresía."
-                : pass.state === "disabled"
-                  ? "Cuando el gimnasio active la conexión con TNT, tu QR aparecerá aquí."
-                  : "TNT no responde y este teléfono no tiene un QR guardado. Inténtalo en unos minutos o acércate a recepción."}
-          </p>
-          {pass.state === "unlinked" && (
-            <Link href="/vincular" className="rounded-xl bg-canvas px-5 py-3 font-semibold text-ink">
-              Vincular membresía
-            </Link>
-          )}
-        </div>
-      )}
+        {!ready ? (
+          <div role="status" className="flex flex-col items-center gap-4">
+            <div className="skeleton aspect-square w-full max-w-[280px] rounded-hero" />
+            <span className="sr-only">Generando QR…</span>
+          </div>
+        ) : view ? (
+          <div className="flex flex-col items-center gap-5">
+            <p className="t-title text-center text-[26px]">{view.memberName}</p>
+            <div className="w-full max-w-[280px] rounded-hero bg-qr-plate p-5 shadow-hero">
+              {/* Data URL image: the SVG never runs as markup in the page. Vector shapes, so no pixelated rendering. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(view.svg)}`}
+                alt={`Código QR de acceso de ${view.memberName}`}
+                className="block aspect-square w-full"
+              />
+            </div>
+            <p className="num text-2xl font-bold tracking-[0.2em] text-ink">{view.memberCode}</p>
+            {status && (
+              <p className={TONE[status.tone] ?? TONE.neutral}>
+                Membresía: {status.label} <span className="font-normal opacity-75">(según TNT)</span>
+              </p>
+            )}
+            <div className="flex w-full flex-col gap-2">
+              {offline && (
+                <p className="card-quiet t-meta flex items-start gap-2 text-warning-soft">
+                  <WifiOff className="mt-0.5 size-4 shrink-0" aria-hidden="true" /> Sin conexión con TNT: es el QR guardado en este
+                  teléfono.
+                </p>
+              )}
+              <p className="t-meta flex items-start justify-center gap-2 text-center">
+                <Sun className="mt-0.5 size-4 shrink-0" aria-hidden="true" /> Sube el brillo de la pantalla para que el lector lo lea a la
+                primera.
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="card">
+            <EmptyState
+              icon={QrCode}
+              titleAs="h2"
+              title={
+                pass.state === "unlinked"
+                  ? "Vincula tu membresía para ver tu QR"
+                  : pass.state === "not_found"
+                    ? "No encontramos tu membresía"
+                    : pass.state === "disabled"
+                      ? "El acceso con QR todavía no está disponible"
+                      : "No podemos mostrar tu QR ahora"
+              }
+              body={
+                pass.state === "unlinked"
+                  ? "Conecta tu cuenta con tu membresía de TNT y tendrás tu QR aquí, también sin conexión."
+                  : pass.state === "not_found"
+                    ? "Acércate a recepción para revisar tu membresía."
+                    : pass.state === "disabled"
+                      ? "Cuando el gimnasio active la conexión con TNT, tu QR aparecerá aquí."
+                      : "TNT no responde y este teléfono no tiene un QR guardado. Inténtalo en unos minutos o acércate a recepción."
+              }
+              action={
+                pass.state === "unlinked" ? (
+                  <Link href="/vincular" className="btn-primary">
+                    Vincular membresía
+                  </Link>
+                ) : undefined
+              }
+            />
+          </div>
+        )}
+      </div>
     </div>
   );
 }

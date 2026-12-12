@@ -1,22 +1,68 @@
 import { ChevronRight, IdCard, QrCode, WifiOff } from "lucide-react";
 import Link from "next/link";
+import type { ReactNode } from "react";
+import { BrandLogo } from "@/components/brand/BrandLogo";
+import { IconTile } from "@/components/ui/IconTile";
 import { daysLeftLabel, daysUntil, membershipStatusLabel } from "@/domain/tntMembership";
 import type { MembershipView } from "@/server/tnt/membership";
 import { StatusChip } from "./StatusChip";
 
-/** Compact membership card on Hoy with the prominent access-QR button. */
+/**
+ * The member card in credit-card proportions: wordmark and status on top, name and plan at
+ * the bottom left, member code at the bottom right. `preview` greys it out for gyms whose
+ * TNT connection is not active yet.
+ */
+export function MemberCard({
+  name,
+  plan,
+  code,
+  status,
+  preview = false,
+}: {
+  name: string;
+  plan?: string | null;
+  code?: string | null;
+  status?: ReactNode;
+  preview?: boolean;
+}) {
+  return (
+    <div
+      data-state={preview ? "preview" : undefined}
+      className="card-hero member-card flex aspect-[1.586] w-full flex-col justify-between data-[state=preview]:opacity-70 data-[state=preview]:grayscale"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <BrandLogo variant="compact" width={88} />
+        {status}
+      </div>
+      <div className="flex items-end justify-between gap-3">
+        <div className="min-w-0">
+          <p className="t-title truncate text-[22px] leading-tight">{name}</p>
+          {plan && <p className="t-meta truncate text-ink-2">{plan}</p>}
+        </div>
+        {code && <p className="num shrink-0 text-sm tracking-widest text-ink-2">{code}</p>}
+      </div>
+    </div>
+  );
+}
+
+/** Compact membership card on Hoy with the access-QR shortcut (secondary: Hoy's red CTA is training). */
 export function MembershipCard({ view, today }: { view: MembershipView; today: string }) {
   if (view.state === "disabled") return null;
   if (view.state === "unlinked") {
     return (
-      <Link href="/vincular" className="card flex items-center gap-3 py-3 hover:border-line-strong">
-        <IdCard className="size-5 text-accent" aria-hidden="true" />
-        <span className="flex-1 text-sm">
-          <span className="font-medium">¿Eres socio de TNT?</span>
-          <span className="text-muted"> Vincula tu membresía y tu QR de acceso</span>
-        </span>
-        <ChevronRight className="size-4 text-faint" aria-hidden="true" />
-      </Link>
+      <div className="list-group">
+        <Link
+          href="/vincular"
+          className="flex min-h-14 items-center gap-3 px-4 py-3 transition duration-(--dur-fast) hover:bg-raised/60 active:bg-raised"
+        >
+          <IconTile icon={IdCard} />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="t-headline text-[15px]">¿Eres socio de TNT?</span>
+            <span className="t-meta">Vincula tu membresía y tu QR de acceso</span>
+          </span>
+          <ChevronRight className="size-5 shrink-0 text-dim" aria-hidden="true" />
+        </Link>
+      </div>
     );
   }
   const ok = view.state === "ok" ? view : null;
@@ -26,11 +72,11 @@ export function MembershipCard({ view, today }: { view: MembershipView; today: s
 
   return (
     <section className="card flex flex-col gap-3">
-      <Link href="/membresia" className="flex items-center gap-3">
-        <IdCard className="size-5 shrink-0 text-accent" aria-hidden="true" />
+      <Link href="/membresia" className="-m-1 flex min-h-11 items-center gap-3 rounded-control p-1">
+        <IconTile icon={IdCard} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium">{current?.planName ?? "Mi membresía"}</span>
-          <span className="block text-xs text-muted">
+          <span className="t-headline block truncate text-[15px]">{current?.planName ?? "Mi membresía"}</span>
+          <span className="t-meta block">
             {view.state === "ok"
               ? (left ?? ok?.snapshot.homeGym?.name ?? "Ver detalles")
               : view.state === "not_found"
@@ -40,11 +86,11 @@ export function MembershipCard({ view, today }: { view: MembershipView; today: s
         </span>
         {status && <StatusChip {...status} />}
         {ok?.tntUnavailable && <WifiOff className="size-4 text-warning" aria-label="Datos guardados: TNT no responde" />}
-        <ChevronRight className="size-4 shrink-0 text-faint" aria-hidden="true" />
+        <ChevronRight className="size-5 shrink-0 text-dim" aria-hidden="true" />
       </Link>
       {view.state !== "not_found" && (
-        <Link href="/acceso" className="btn-primary h-12">
-          <QrCode className="size-5" /> QR de acceso
+        <Link href="/acceso" className="btn-secondary w-full">
+          <QrCode className="size-5" aria-hidden="true" /> QR de acceso
         </Link>
       )}
     </section>

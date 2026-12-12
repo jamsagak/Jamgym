@@ -52,11 +52,11 @@ export function PlanSummary({ guidelines: g, profile }: { guidelines: TrainingGu
   return (
     <div className="flex flex-col gap-4 pb-4">
       {(g.weightGoal || hasRecommendation) && (
-        <Card title="Tu objetivo de peso" icon={<TrendingDown className="size-4 text-accent" />}>
+        <Card title="Tu objetivo de peso" icon={<TrendingDown />}>
           {g.weightGoal && <WeightGoalChart goal={g.weightGoal} />}
           {hasRecommendation && (
-            <div className={g.weightGoal ? "mt-3 border-t border-line pt-3" : ""}>
-              <h3 className="mb-2 text-xs font-semibold text-ink-2">Peso recomendado</h3>
+            <div className={g.weightGoal ? "mt-3 border-t border-hairline pt-3" : ""}>
+              <h3 className="t-eyebrow mb-2">Peso recomendado</h3>
               <WeightRecommendationCard recommendation={rec} bare />
             </div>
           )}
@@ -66,8 +66,8 @@ export function PlanSummary({ guidelines: g, profile }: { guidelines: TrainingGu
       {g.body.bmi !== null && g.body.bmiGauge && (
         <Card title="Índice de masa corporal">
           <div className="flex items-baseline justify-between">
-            <span className="text-3xl font-bold text-ink num">{dec(g.body.bmi)}</span>
-            <span className="text-sm font-semibold text-ink">{g.body.bmiLabel}</span>
+            <span className="num-display text-stat text-ink">{dec(g.body.bmi)}</span>
+            <span className="t-headline text-[15px]">{g.body.bmiLabel}</span>
           </div>
           <div className="relative mt-3" role="img" aria-label={`IMC ${dec(g.body.bmi)}: ${g.body.bmiGauge.label}`}>
             <div className="flex h-2.5 overflow-hidden rounded-full">
@@ -92,12 +92,12 @@ export function PlanSummary({ guidelines: g, profile }: { guidelines: TrainingGu
               </span>
             ))}
           </div>
-          <p className="mt-2 text-xs text-muted">El IMC es orientativo: no distingue entre músculo y grasa.</p>
+          <p className="t-meta mt-2">El IMC es orientativo: no distingue entre músculo y grasa.</p>
         </Card>
       )}
 
       <Card title="Tu perfil">
-        <dl className="grid grid-cols-2 gap-3 text-sm">
+        <dl className="grid grid-cols-2 gap-x-3 gap-y-4 text-body">
           <GoalsItem goals={profile.goals} primary={g.goals.primary} />
           <Item label="Experiencia" value={EXPERIENCE_LABELS[profile.experience]} />
           <Item label="Actividad" value={ACTIVITY_LABELS[profile.activityLevel]} />
@@ -106,7 +106,7 @@ export function PlanSummary({ guidelines: g, profile }: { guidelines: TrainingGu
         {profile.motivations.length > 0 && (
           <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Lo que te motiva">
             {profile.motivations.map((m) => (
-              <li key={m} className="rounded-full border border-line px-2.5 py-1 text-xs text-ink-2">
+              <li key={m} className="chip">
                 {MOTIVATION_LABELS[m]}
               </li>
             ))}
@@ -115,11 +115,11 @@ export function PlanSummary({ guidelines: g, profile }: { guidelines: TrainingGu
       </Card>
 
       {n && (
-        <Card title="Nutrición orientativa" icon={<Flame className="size-4 text-orange-400" />}>
-          <p className="text-3xl font-bold text-ink num">
-            {n.calories.target} <span className="text-base font-medium text-muted">kcal al día</span>
+        <Card title="Nutrición orientativa" icon={<Flame />}>
+          <p className="num-display text-stat text-ink">
+            {n.calories.target} <span className="font-sans text-base font-medium text-muted">kcal al día</span>
           </p>
-          <p className="text-sm text-muted">
+          <p className="t-meta mt-1">
             Rango {range(n.calories)} kcal. {n.calories.explanation}
           </p>
           <div className="mt-3 grid grid-cols-3 gap-2">
@@ -127,39 +127,39 @@ export function PlanSummary({ guidelines: g, profile }: { guidelines: TrainingGu
             <Macro label="Grasas" grams={n.macros.fatG} pct={n.macros.pct.fat} color="bg-reward" />
             <Macro label="Carbohidratos" grams={n.macros.carbsG} pct={n.macros.pct.carbs} color="bg-info" />
           </div>
-          <p className="mt-2 text-xs text-muted">{n.proteinG.explanation}</p>
-          <p className="mt-3 flex items-center gap-2 text-sm text-ink">
+          <p className="t-meta mt-2">{n.proteinG.explanation}</p>
+          <p className="t-body mt-3 flex items-center gap-2 text-ink">
             <Droplets className="size-4 text-info" aria-hidden />
             Agua: ~{dec(n.waterL)} L al día ({n.waterGlasses} vasos de 250 ml)
           </p>
         </Card>
       )}
 
-      <Card title="Tu entrenamiento" icon={<Dumbbell className="size-4 text-accent" />}>
+      <Card title="Tu entrenamiento" icon={<Dumbbell />}>
         <div className="grid grid-cols-3 gap-2 text-center">
           <Stat value={`${profile.daysPerWeek}x`} label="por semana" />
           <Stat value={`${profile.sessionMinutes}`} label="min por sesión" icon={<Clock className="size-3.5" aria-hidden />} />
           <Stat value={`${minutes(g.rest.min)}–${minutes(g.rest.max)}`} label="min de descanso" icon={<Timer className="size-3.5" aria-hidden />} />
         </div>
-        <p className="mt-3 text-sm font-semibold text-ink">{g.split.label}</p>
-        <p className="text-sm text-muted">{g.split.explanation}</p>
-        <p className="mt-2 text-sm text-ink-2">
+        <p className="t-headline mt-4 text-[15px]">{g.split.label}</p>
+        <p className="t-meta">{g.split.explanation}</p>
+        <p className="t-body mt-2">
           {range(g.split.exercisesPerSession)} ejercicios por sesión · {g.split.setsPerExercise} series · {range(g.split.weeklySetsPerMuscle)} series
           semanales por músculo.
         </p>
-        <p className="text-sm text-muted">{g.reps.explanation}</p>
+        <p className="t-meta">{g.reps.explanation}</p>
         <p className="text-sm text-muted">
           Descanso entre series: {minutes(g.rest.min)}–{minutes(g.rest.max)} min. {g.rest.explanation}
         </p>
       </Card>
 
-      <Card title="Tu ciclo de 4 semanas" icon={<Repeat className="size-4 text-accent" />}>
+      <Card title="Tu ciclo de 4 semanas" icon={<Repeat />}>
         <ol className="grid grid-cols-4 gap-1.5 text-center">
           {mesocyclePlan(profile.experience).map((w) => (
-            <li key={w.weekInCycle} className="flex flex-col items-center gap-1 rounded-xl bg-surface px-1 py-2.5">
+            <li key={w.weekInCycle} className="flex flex-col items-center gap-1 rounded-control bg-tint px-1 py-2.5 ring-1 ring-hairline">
               <span className={`h-1.5 w-8 rounded-full ${PHASE_STYLES[w.phase].bar}`} aria-hidden />
               <span className="text-[11px] text-muted">Semana {w.weekInCycle}</span>
-              <span className="text-sm font-semibold text-ink">{w.label}</span>
+              <span className="t-headline text-sm">{w.label}</span>
               <span className="text-[11px] text-muted">RPE {formatRange(w.rpeRange)}</span>
             </li>
           ))}
@@ -170,28 +170,28 @@ export function PlanSummary({ guidelines: g, profile }: { guidelines: TrainingGu
         </p>
       </Card>
 
-      <Card title="Cardio" icon={<HeartPulse className="size-4 text-heart" />}>
-        <p className="text-sm text-ink">
+      <Card title="Cardio" icon={<HeartPulse />}>
+        <p className="t-body text-ink">
           {g.cardio.modality}: {range(g.cardio.sessionsPerWeek)} veces por semana, {range(g.cardio.minutesPerSession, " min")}.
         </p>
-        <p className="text-sm text-muted">{g.cardio.explanation}</p>
+        <p className="t-meta">{g.cardio.explanation}</p>
       </Card>
 
-      <Card title="Empezamos con cabeza" icon={<ShieldCheck className="size-4 text-warning" />}>
+      <Card title="Empezamos con cabeza" icon={<ShieldCheck />}>
         {g.safety.conservativeStart && (
-          <p className="text-sm text-ink">
+          <p className="t-body text-ink">
             Primeras 2 semanas a esfuerzo RPE {range(g.safety.startRpe)} (te sobran 3–4 repeticiones).
           </p>
         )}
         {g.safety.flags.map((f) => (
-          <p key={f.code} className="text-sm text-ink-2">
+          <p key={f.code} className="t-body">
             {f.message}
           </p>
         ))}
-        <p className="text-xs text-muted">{g.safety.disclaimer}</p>
+        <p className="t-meta">{g.safety.disclaimer}</p>
       </Card>
 
-      <section className="rounded-2xl border border-dashed border-line p-4 text-xs leading-relaxed text-muted">
+      <section className="rounded-card border border-dashed border-line-strong p-4 text-xs leading-relaxed text-muted">
         <h3 className="mb-1 flex items-center gap-1.5 font-semibold text-ink-2">
           <BookOpen className="size-3.5" aria-hidden /> Fuentes
         </h3>
@@ -209,7 +209,7 @@ export function PlanSummary({ guidelines: g, profile }: { guidelines: TrainingGu
 export function WeightGoalChart({ goal }: { goal: WeightGoalTimeline }) {
   if (goal.kind === "unrealistic") {
     return (
-      <p role="alert" className="flex gap-2 rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm text-warning-soft">
+      <p role="alert" className="t-meta flex gap-2 rounded-control border border-warning/30 bg-warning/10 p-3 text-warning-soft">
         <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
         {goal.warning}
       </p>
@@ -293,7 +293,7 @@ export function WeightGoalChart({ goal }: { goal: WeightGoalTimeline }) {
           </text>
         )}
       </svg>
-      <p className="mt-1 text-sm text-ink">{description}</p>
+      <p className="t-body mt-1 text-ink">{description}</p>
       {!maintain && goal.weeklyKg && (
         <p className="text-xs text-muted">
           Estimación a un ritmo de {dec(goal.weeklyKg.min)}–{dec(goal.weeklyKg.max)} kg por semana. Cada cuerpo responde distinto: es una
@@ -306,9 +306,13 @@ export function WeightGoalChart({ goal }: { goal: WeightGoalTimeline }) {
 
 function Card({ title, icon, children }: { title: string; icon?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="flex flex-col gap-1 rounded-2xl border border-line bg-surface p-4">
-      <h2 className="mb-2 flex items-center gap-2 text-xs font-semibold tracking-wide text-muted uppercase">
-        {icon}
+    <section className="card flex flex-col gap-1">
+      <h2 className="t-label mb-2 flex items-center gap-2 font-sans">
+        {icon && (
+          <span className="text-muted [&>svg]:size-4 [&>svg]:stroke-[1.75]" aria-hidden>
+            {icon}
+          </span>
+        )}
         {title}
       </h2>
       {children}
@@ -322,16 +326,16 @@ function GoalsItem({ goals, primary }: { goals: Goal[]; primary: Goal }) {
   const several = ordered.length > 1;
   return (
     <div className="col-span-2">
-      <dt className="text-xs text-muted">{several ? "Objetivos" : "Objetivo"}</dt>
+      <dt className="t-eyebrow">{several ? "Objetivos" : "Objetivo"}</dt>
       <dd className="mt-1">
         <ul className="flex flex-wrap gap-1.5">
           {ordered.map((goal) =>
             goal === primary && several ? (
-              <li key={goal} className="rounded-full border border-brand-strong bg-brand/10 px-2.5 py-1 text-xs font-semibold text-accent-soft">
-                {GOAL_LABELS[goal]} <span className="font-normal text-accent/80">· principal</span>
+              <li key={goal} className="chip bg-ink font-semibold text-canvas">
+                {GOAL_LABELS[goal]} <span className="font-normal opacity-70">· principal</span>
               </li>
             ) : (
-              <li key={goal} className="rounded-full border border-line px-2.5 py-1 text-xs font-semibold text-ink">
+              <li key={goal} className="chip font-semibold text-ink">
                 {GOAL_LABELS[goal]}
               </li>
             ),
@@ -345,17 +349,17 @@ function GoalsItem({ goals, primary }: { goals: Goal[]; primary: Goal }) {
 function Item({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <dt className="text-xs text-muted">{label}</dt>
-      <dd className="font-semibold text-ink">{value}</dd>
+      <dt className="t-eyebrow">{label}</dt>
+      <dd className="mt-1 font-semibold text-ink">{value}</dd>
     </div>
   );
 }
 
 function Stat({ value, label, icon }: { value: string; label: string; icon?: React.ReactNode }) {
   return (
-    <div className="rounded-xl bg-surface px-2 py-3">
-      <p className="text-2xl font-bold text-accent num">{value}</p>
-      <p className="flex items-center justify-center gap-1 text-[11px] text-muted">
+    <div className="rounded-control bg-tint px-2 py-3 ring-1 ring-hairline">
+      <p className="num-display text-[28px] leading-none text-ink">{value}</p>
+      <p className="mt-1.5 flex items-center justify-center gap-1 text-[11px] text-muted">
         {icon}
         {label}
       </p>
@@ -365,16 +369,16 @@ function Stat({ value, label, icon }: { value: string; label: string; icon?: Rea
 
 function Macro({ label, grams, pct, color }: { label: string; grams: number; pct: number; color: string }) {
   return (
-    <div className="rounded-xl bg-surface p-2.5">
-      <p className="text-[11px] text-muted">{label}</p>
-      <p className="text-xl font-bold text-ink num">
+    <div className="rounded-control bg-tint p-2.5 ring-1 ring-hairline">
+      <p className="t-eyebrow">{label}</p>
+      <p className="num-display mt-1 text-2xl text-ink">
         {grams}
-        <span className="text-xs font-medium text-muted"> g</span>
+        <span className="font-sans text-xs font-medium text-muted"> g</span>
       </p>
-      <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-raised" aria-hidden>
+      <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-track" aria-hidden>
         <div className={`h-full ${color}`} style={{ width: `${pct}%` }} />
       </div>
-      <p className="mt-1 text-[11px] text-muted">{pct} % kcal</p>
+      <p className="num mt-1 text-[11px] text-muted">{pct} % kcal</p>
     </div>
   );
 }

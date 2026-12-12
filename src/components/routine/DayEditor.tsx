@@ -2,10 +2,10 @@
 
 import {
   ArrowDown,
+  ArrowLeft,
   ArrowLeftRight,
   ArrowUp,
   ChevronDown,
-  ChevronLeft,
   GripVertical,
   Minus,
   Plus,
@@ -196,31 +196,24 @@ export function DayEditorCore({
   const replaceTarget = picker?.mode === "replace" ? byId.get(day.exercises[picker.index]?.exerciseId ?? "") : null;
 
   return (
-    <main className="flex flex-col gap-5 pb-24">
-      <header className="flex items-center gap-2">
-        <button type="button" onClick={cancel} className="-ml-2 flex h-11 items-center gap-1 rounded-full px-2 text-sm font-medium text-muted hover:text-ink">
-          <ChevronLeft className="size-5" /> {backLabel}
-        </button>
-        <span className="flex-1" />
-        <button
-          type="button"
-          onClick={undo}
-          disabled={!history.length}
-          className="flex h-11 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-ink hover:bg-raised disabled:opacity-40"
-        >
-          <Undo2 className="size-4" /> Deshacer
-        </button>
+    <main className="flex flex-col gap-8 pb-28">
+      <header>
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <button type="button" onClick={cancel} className="btn-icon" aria-label={backLabel}>
+            <ArrowLeft className="size-5" strokeWidth={1.75} aria-hidden="true" />
+          </button>
+          <button type="button" onClick={undo} disabled={!history.length} className="btn-ghost btn-sm disabled:opacity-40">
+            <Undo2 className="size-4" aria-hidden="true" /> Deshacer
+          </button>
+        </div>
+        <p className="t-eyebrow mb-1">{eyebrow}</p>
+        <h1 className="t-display">{heading}</h1>
       </header>
-
-      <div>
-        <p className="text-sm text-muted">{eyebrow}</p>
-        <h1 className="text-2xl font-bold">{heading}</h1>
-      </div>
 
       <label className="flex flex-col gap-1.5">
         <span className="label">Nombre del día</span>
         <input
-          className="input h-12"
+          className="input"
           value={day.title}
           maxLength={ROUTINE_DAY_LIMITS.maxTitle}
           onFocus={() => (titleTyping.current = false)}
@@ -238,10 +231,10 @@ export function DayEditorCore({
         />
       </label>
 
-      <section className="flex flex-col gap-2">
-        <div className="flex items-baseline justify-between">
-          <h2 className="section-title mb-0">Ejercicios</h2>
-          <span className="text-xs text-faint">Arrastra ⠿ para ordenar</span>
+      <section className="flex flex-col gap-3">
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className="t-label font-sans">Ejercicios</h2>
+          <span className="t-meta text-xs">Arrastra ⠿ para ordenar</span>
         </div>
         <ol ref={drag.listRef} className="flex flex-col gap-2">
           {day.exercises.map((e, index) => (
@@ -268,9 +261,9 @@ export function DayEditorCore({
           type="button"
           onClick={() => setPicker({ mode: "add" })}
           disabled={day.exercises.length >= ROUTINE_DAY_LIMITS.maxExercises}
-          className="flex h-14 items-center justify-center gap-2 rounded-2xl border border-dashed border-line-strong text-sm font-semibold text-accent transition hover:border-brand-strong/60 disabled:opacity-40"
+          className="btn h-14 rounded-card border border-dashed border-line-strong text-sm text-ink-2 hover:border-ink-2/40 hover:bg-tint disabled:opacity-40"
         >
-          <Plus className="size-5" /> Añadir ejercicio
+          <Plus className="size-5" aria-hidden="true" /> Añadir ejercicio
         </button>
       </section>
 
@@ -278,14 +271,17 @@ export function DayEditorCore({
         {announce}
       </p>
 
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-canvas/95 backdrop-blur">
-        <div className="mx-auto flex max-w-xl flex-col gap-1.5 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-          {dirty && problem && <p className="text-center text-xs text-warning">{problem}</p>}
-          <div className="grid grid-cols-2 gap-2">
-            <button type="button" onClick={cancel} className="btn-secondary h-12" disabled={saving}>
+      <div
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-40 pt-10"
+        style={{ background: "linear-gradient(to top, var(--brand-canvas) 70%, transparent)" }}
+      >
+        <div className="pointer-events-auto mx-auto flex max-w-xl flex-col gap-1.5 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          {dirty && problem && <p className="t-meta text-center text-warning">{problem}</p>}
+          <div className="grid grid-cols-[auto_1fr] gap-2">
+            <button type="button" onClick={cancel} className="btn-secondary h-14 px-5" disabled={saving}>
               Cancelar
             </button>
-            <button type="button" onClick={save} className="btn-primary h-12" disabled={!dirty || !!problem || saving}>
+            <button type="button" onClick={save} className="btn-primary btn-lg w-full" disabled={!dirty || !!problem || saving}>
               {saving ? "Guardando…" : saveLabel}
             </button>
           </div>
@@ -317,9 +313,9 @@ export function DayEditorCore({
                 apply((d) => removeExercise(d, index), `${name} quitado`);
               }}
             >
-              <Trash2 className="size-4" /> Quitar del día
+              <Trash2 className="size-4" aria-hidden="true" /> Quitar del día
             </button>
-            <button type="button" className="btn-secondary h-12" onClick={() => setRemoving(null)}>
+            <button type="button" className="btn-secondary h-12 w-full" onClick={() => setRemoving(null)}>
               Mantener
             </button>
           </div>
@@ -329,12 +325,12 @@ export function DayEditorCore({
       {discarding && (
         <BottomSheet title="¿Descartar los cambios?" subtitle="Tu rutina se queda como estaba." onClose={() => setDiscarding(false)}>
           <div className="flex flex-col gap-2 pt-1">
-            <button type="button" className="btn-primary h-12" onClick={() => setDiscarding(false)}>
+            <button type="button" className="btn-primary w-full" onClick={() => setDiscarding(false)}>
               Seguir editando
             </button>
             <button
               type="button"
-              className="btn-secondary h-12"
+              className="btn-secondary h-12 w-full"
               onClick={() => {
                 setDiscarding(false);
                 setDay(initial);
@@ -393,29 +389,29 @@ function ExerciseRow({
   return (
     <li
       style={style}
-      className={`rounded-2xl border bg-surface ${dragging ? "relative z-10 border-brand-strong/60 shadow-xl shadow-black/50" : "border-line"}`}
+      className={`rounded-card border bg-surface shadow-card ${dragging ? "relative z-10 border-line-strong bg-raised shadow-xl shadow-black/50" : "border-hairline"}`}
     >
       <div className="flex items-center gap-1 py-1.5 pr-1 pl-1">
         <button
           type="button"
           aria-label={`Reordenar ${name}, posición ${index + 1} de ${count}. Arrastra o usa las flechas arriba y abajo`}
-          className="flex size-11 shrink-0 cursor-grab touch-none items-center justify-center rounded-xl text-faint select-none hover:text-ink-2 focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:outline-none active:cursor-grabbing"
+          className="flex size-11 shrink-0 cursor-grab touch-none items-center justify-center rounded-control text-faint select-none hover:text-ink-2 active:cursor-grabbing"
           {...handleProps}
         >
-          <GripVertical className="size-5" />
+          <GripVertical className="size-5" aria-hidden="true" />
         </button>
-        <button type="button" onClick={onToggle} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl py-1 text-left">
-          <ExerciseThumb image={info?.thumbnail} cardio={cardio} />
+        <button type="button" onClick={onToggle} aria-expanded={open} className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-control py-1 text-left">
+          <ExerciseThumb image={info?.thumbnail} cardio={cardio} size="md" />
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="text-sm leading-snug font-medium">{name}</span>
-            <span className="text-xs text-muted">{summary}</span>
+            <span className="t-headline text-[15px] leading-snug">{name}</span>
+            <span className="t-meta">{summary}</span>
           </span>
-          <ChevronDown className={`mr-2 size-4 shrink-0 text-faint transition-transform ${open ? "rotate-180" : ""}`} />
+          <ChevronDown className={`mr-2 size-5 shrink-0 text-dim motion-safe:transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
         </button>
       </div>
 
       {open && (
-        <div className="flex flex-col gap-3 border-t border-line px-3 pt-3 pb-3">
+        <div className="flex flex-col gap-3 border-t border-hairline px-4 pt-3 pb-4">
           {!cardio && (
             <div className="flex flex-col gap-2">
               <MiniStepper label="Series" value={exercise.sets} min={minSets} max={maxSets} onChange={(sets) => onPrescription({ sets })} />
@@ -453,8 +449,8 @@ function RowAction({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`flex h-14 flex-col items-center justify-center gap-0.5 rounded-xl bg-raised text-xs font-medium transition hover:bg-line-strong disabled:opacity-35 ${
-        danger ? "text-danger" : "text-ink"
+      className={`btn h-14 flex-col gap-0.5 rounded-control border border-hairline text-xs font-medium disabled:opacity-35 ${
+        danger ? "bg-danger/8 text-danger hover:bg-danger/12" : "bg-raised text-ink hover:bg-overlay"
       }`}
     >
       {icon}
@@ -477,14 +473,14 @@ function MiniStepper({
   onChange: (value: number) => void;
 }) {
   const btn =
-    "flex size-10 items-center justify-center rounded-xl bg-raised text-ink transition active:scale-95 disabled:opacity-30 focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:outline-none";
+    "btn hit-44 size-10 rounded-control border border-hairline bg-raised text-ink hover:bg-overlay disabled:opacity-30";
   return (
     <div className="flex items-center gap-3">
-      <span className="flex-1 text-sm text-ink-2">{label}</span>
+      <span className="flex-1 text-body text-ink-2">{label}</span>
       <button type="button" className={btn} aria-label={`${label}: restar 1`} disabled={value <= min} onClick={() => onChange(value - 1)}>
-        <Minus className="size-4" />
+        <Minus className="size-4" aria-hidden="true" />
       </button>
-      <span className="w-8 text-center text-lg font-bold num" aria-live="polite" aria-label={`${label}: ${value}`}>
+      <span className="num-display w-9 text-center text-2xl text-ink" aria-live="polite" aria-label={`${label}: ${value}`}>
         {value}
       </span>
       <button type="button" className={btn} aria-label={`${label}: sumar 1`} disabled={value >= max} onClick={() => onChange(value + 1)}>

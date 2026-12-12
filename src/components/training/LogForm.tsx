@@ -86,7 +86,7 @@ export function LogForm({ exercise, today, strengthDefaults, cardioDefaults }: L
   return (
     <form id="registrar" onSubmit={submit} className="card flex flex-col gap-3">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="section-title mb-0">Registrar</h2>
+        <h2 className="t-label font-sans">Registrar</h2>
         <input
           type="date"
           value={date}

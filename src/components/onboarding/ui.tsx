@@ -2,7 +2,10 @@
 
 import { Check } from "lucide-react";
 
-/** Navy card with a lime selected state. Wraps a real radio/checkbox, so it works with the keyboard. */
+/**
+ * TNT option card: dark surface with a hairline border; when selected, a red-tinted card,
+ * red icon tile and a check that pops in. Wraps a real radio/checkbox, so it works with the keyboard.
+ */
 export function OptionCard({
   type,
   name,
@@ -24,23 +27,30 @@ export function OptionCard({
 }) {
   return (
     <label
-      className={`group flex min-h-16 cursor-pointer items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3.5 transition-colors has-[:checked]:border-brand-strong has-[:checked]:bg-brand/10 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent/70 hover:border-line-strong ${
+      className={`group flex min-h-16 cursor-pointer items-center gap-3 rounded-card border border-hairline bg-surface px-4 py-3.5 shadow-card transition duration-(--dur-fast) hover:border-line-strong active:scale-[0.99] has-[:checked]:border-brand-strong has-[:checked]:bg-brand/6 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent/70 motion-reduce:active:scale-100 ${
         disabled ? "cursor-not-allowed opacity-50" : ""
       }`}
     >
       <input type={type} name={name} checked={checked} onChange={onChange} disabled={disabled} className="sr-only" />
-      {icon && <span className="shrink-0">{icon}</span>}
+      {icon && (
+        <span
+          aria-hidden
+          className="flex size-11 shrink-0 items-center justify-center rounded-control bg-raised text-muted transition-colors group-has-[:checked]:bg-brand/15 group-has-[:checked]:text-accent"
+        >
+          {icon}
+        </span>
+      )}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-base font-semibold text-ink">{title}</span>
-        {description && <span className="text-sm leading-snug text-muted">{description}</span>}
+        <span className="t-headline text-base">{title}</span>
+        {description && <span className="t-meta">{description}</span>}
       </span>
       <span
         aria-hidden
-        className={`flex size-6 shrink-0 items-center justify-center border-2 border-dim text-on-brand transition-colors group-has-[:checked]:border-brand-strong group-has-[:checked]:bg-brand ${
+        className={`flex size-6 shrink-0 items-center justify-center border-2 border-line-strong text-on-brand transition-colors group-has-[:checked]:border-brand-strong group-has-[:checked]:bg-brand-strong ${
           type === "radio" ? "rounded-full" : "rounded-md"
         }`}
       >
-        <Check className="size-4 opacity-0 group-has-[:checked]:opacity-100" strokeWidth={3} />
+        {checked && <Check className="anim-pop size-4" strokeWidth={3} />}
       </span>
     </label>
   );
@@ -67,7 +77,7 @@ export function Chip({
 }) {
   return (
     <label
-      className={`flex cursor-pointer items-center justify-center rounded-full border border-line bg-surface font-semibold text-ink-2 transition-colors has-[:checked]:border-brand-strong has-[:checked]:bg-brand has-[:checked]:text-on-brand has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent/70 hover:border-line-strong ${className}`}
+      className={`flex cursor-pointer items-center justify-center rounded-full border border-hairline bg-surface font-semibold text-ink-2 transition duration-(--dur-fast) hover:border-line-strong active:scale-95 has-[:checked]:border-transparent has-[:checked]:bg-ink has-[:checked]:text-canvas has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent/70 motion-reduce:active:scale-100 ${className}`}
     >
       <input type={type} name={name} checked={checked} onChange={onChange} className="sr-only" aria-label={label} />
       <span aria-hidden={label ? true : undefined}>{children}</span>

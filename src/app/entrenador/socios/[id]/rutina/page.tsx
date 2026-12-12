@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
-import { BackButton } from "@/components/ui/BackButton";
+import { ClipboardList } from "lucide-react";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { RoutineDraftEditor, type RoutineDraft } from "@/components/trainer/RoutineDraftEditor";
 import { UserFacingError } from "@/server/errors";
 import { getLibraryPickerCatalog } from "@/server/routines/editor";
@@ -66,12 +68,11 @@ export default async function MemberRoutinePage({
   } catch (error) {
     if (!(error instanceof UserFacingError)) throw error;
     return (
-      <main className="flex flex-col gap-5">
-        <header className="flex items-center gap-3">
-          <BackButton fallback={back} />
-          <h1 className="text-2xl font-bold">Rutina para el socio</h1>
-        </header>
-        <p className="card text-sm text-muted">{error.message}</p>
+      <main>
+        <PageHeader title="Rutina para el socio" back={{ fallback: back }} />
+        <div className="card">
+          <EmptyState compact icon={ClipboardList} title="No disponible" body={error.message} />
+        </div>
       </main>
     );
   }

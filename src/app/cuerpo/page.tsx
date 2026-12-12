@@ -1,10 +1,14 @@
-import { ArrowLeft, Footprints, HeartPulse, Moon, Scale, Watch } from "lucide-react";
+import { HeartPulse, Moon, Watch } from "lucide-react";
 import Link from "next/link";
 import { DayBars, WeightChart } from "@/components/body/BodyCharts";
 import { RecoveryCard } from "@/components/body/RecoveryCard";
-import { WeightForm } from "@/components/body/WeightForm";
+import { WeightSheetButton } from "@/components/body/WeightForm";
 import { WatchBadge } from "@/components/health/WatchBadge";
-import { DAY_NAMES_ES, isoDayOfWeek } from "@/domain/dates";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { SectionHeader } from "@/components/ui/SectionHeader";
+import { StatTile } from "@/components/ui/StatTile";
+import { formatDayLabel } from "@/domain/dates";
 import { STEPS_GOAL } from "@/domain/missions";
 import { formatSleep } from "@/domain/recovery";
 import { getBodyOverview } from "@/server/body/service";
@@ -13,8 +17,11 @@ import { requireUser } from "@/server/users/currentUser";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Cuerpo" };
 
-const shortDay = (date: string) => (DAY_NAMES_ES[isoDayOfWeek(date)] ?? "").slice(0, 2);
-const signed = (n: number) => `${n > 0 ? "+" : ""}${n.toLocaleString("es")} kg`;
+const kg = (n: number) => n.toLocaleString("es");
+/** "+0,4" / "−0,7" (true minus sign) / "0". */
+const signed = (n: number) => (n > 0 ? `+${kg(n)}` : n < 0 ? `−${kg(Math.abs(n))}` : "0");
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const HISTORY_PREVIEW = 3;
 
 export default async function BodyPage() {
   const user = await requireUser();
@@ -24,146 +31,227 @@ export default async function BodyPage() {
   const hasSleep = last7.some((d) => d.sleepMinutes !== null);
   const hasHr = last7.some((d) => d.restingHr !== null);
 
+  // Presentation-only derivations from the loaded data.
+  const change7 = trend?.change7dKg ?? null;
+  const goalDirection = trend && body.targetWeightKg !== null ? Math.sign(body.targetWeightKg - trend.latestKg) : null;
+  const towardGoal = change7 !== null && change7 !== 0 && (goalDirection === null || Math.sign(change7) === goalDirection);
+  const history = [...body.weights].reverse(); // newest first
+  const latestSteps = [...last7].reverse().find((d) => d.steps !== null);
+  const latestSleep = [...last7].reverse().find((d) => d.sleepMinutes !== null);
+
+  const historyRow = (w: (typeof history)[number], i: number) => {
+    const older = history[i + 1];
+    const delta = older ? Math.round((w.weightKg - older.weightKg) * 10) / 10 : null;
+    return (
+      <li key={w.id} className="flex min-h-14 items-center gap-3 px-4 py-3">
+        <span className="t-headline flex-1 text-[15px]">{formatDayLabel(w.measuredOn, "short")}</span>
+        {w.source === "google_health" && <WatchBadge />}
+        {delta !== null && <span className="t-meta num w-16 text-right">{signed(delta)}</span>}
+        <span className="w-20 text-right">
+          <span className="num font-bold text-ink">{kg(w.weightKg)}</span> <span className="t-meta">kg</span>
+        </span>
+      </li>
+    );
+  };
+
   return (
-    <main className="flex flex-col gap-5">
-      <header className="flex items-center gap-2">
-        <Link href="/perfil" className="btn-secondary px-2 py-2" aria-label="Volver a Perfil">
-          <ArrowLeft className="size-4" />
-        </Link>
-        <h1 className="text-2xl font-bold">Cuerpo</h1>
-      </header>
+    <main>
+      <PageHeader
+        title="Cuerpo"
+        back={{ fallback: "/perfil", label: "Volver a Perfil" }}
+        action={trend ? <WeightSheetButton today={body.today} lastKg={trend.latestKg} /> : undefined}
+      />
+      <div className="flex flex-col gap-8">
+        <section className="card-hero" aria-label="Peso actual">
+          <p className="t-eyebrow">Peso actual</p>
+          {trend ? (
+            <>
+              <p className="mt-2 flex items-baseline gap-1.5">
+                <span className="num-display text-stat text-ink">{kg(trend.latestKg)}</span>
+                <span className="t-meta text-base">kg</span>
+              </p>
+              {(change7 !== null || trend.change30dKg !== null) && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {change7 !== null && (
+                    <span className={towardGoal ? "chip-success" : "chip"}>
+                      <span className="num">{change7 === 0 ? "Sin cambios" : `${signed(change7)} kg`}</span> · 7 días
+                    </span>
+                  )}
+                  {trend.change30dKg !== null && (
+                    <span className="chip">
+                      <span className="num">{signed(trend.change30dKg)} kg</span> · 30 días
+                    </span>
+                  )}
+                </div>
+              )}
+              <p className="t-meta mt-3 text-ink-2">Último registro: {formatDayLabel(trend.latestOn, "header")}</p>
+            </>
+          ) : (
+            <>
+              <p className="t-title mt-2 text-[22px]">Aún no hay pesos registrados.</p>
+              <div className="mt-5">
+                <WeightSheetButton today={body.today} lastKg={null} variant="primary" />
+              </div>
+            </>
+          )}
+        </section>
 
-      {body.recovery && <RecoveryCard hint={body.recovery} />}
+        {body.recovery && <RecoveryCard hint={body.recovery} />}
 
-      <section className="card flex flex-col gap-1">
-        <p className="flex items-center gap-2 text-sm text-muted">
-          <Scale className="size-4 text-accent" /> Peso actual
-        </p>
-        {trend ? (
-          <>
-            <p className="num text-3xl font-bold">
-              {trend.latestKg.toLocaleString("es")} <span className="text-lg font-medium text-muted">kg</span>
-            </p>
-            <p className="text-sm text-muted">
-              {trend.latestOn}
-              {trend.change7dKg !== null && ` · 7 días: ${signed(trend.change7dKg)}`}
-              {trend.change30dKg !== null && ` · 30 días: ${signed(trend.change30dKg)}`}
-            </p>
-          </>
-        ) : (
-          <p className="text-sm text-muted">Aún no hay pesos registrados.</p>
+        {body.weights.length > 0 && (
+          <section>
+            <SectionHeader title="Evolución del peso" />
+            <div className="card px-3 pt-4 pb-3">
+              <WeightChart
+                points={body.weights.map((w) => ({
+                  date: w.measuredOn,
+                  label: formatDayLabel(w.measuredOn, "short"),
+                  weightKg: w.weightKg,
+                }))}
+                band={body.targetBand}
+                targetKg={body.targetWeightKg}
+              />
+              {body.targetBand && (
+                <p className="t-meta mt-2 px-1" title={body.targetBand.label}>
+                  Rango saludable para tu altura:{" "}
+                  <span className="num text-ink-2">
+                    {kg(body.targetBand.min)}–{kg(body.targetBand.max)}
+                  </span>{" "}
+                  kg
+                </p>
+              )}
+            </div>
+
+            <ul className="list-group mt-3">{history.slice(0, HISTORY_PREVIEW).map(historyRow)}</ul>
+            {history.length > HISTORY_PREVIEW && (
+              <details className="group mt-3">
+                <summary className="btn-ghost min-h-11 w-full cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+                  <span className="group-open:hidden">Ver todo el historial</span>
+                  <span className="hidden group-open:inline">Ocultar historial</span>
+                </summary>
+                <ul className="list-group mt-2">{history.slice(HISTORY_PREVIEW).map((w, i) => historyRow(w, i + HISTORY_PREVIEW))}</ul>
+              </details>
+            )}
+          </section>
         )}
-        {body.targetBand && (
-          <p className="text-xs text-faint">
-            Banda recomendada: {body.targetBand.min}–{body.targetBand.max} kg ({body.targetBand.label})
-          </p>
-        )}
-      </section>
 
-      <WeightForm today={body.today} lastKg={trend?.latestKg ?? null} />
-
-      {body.weights.length > 0 && (
-        <section>
-          <h2 className="section-title">Evolución del peso</h2>
-          <div className="card">
-            <WeightChart
-              points={body.weights.map((w) => ({ date: w.measuredOn, label: w.measuredOn.slice(5), weightKg: w.weightKg }))}
-              band={body.targetBand}
-              targetKg={body.targetWeightKg}
-            />
-            {body.targetBand && <p className="mt-2 text-xs text-faint">La franja verde es tu banda de peso recomendada.</p>}
+        {(latestSteps || latestSleep) && (
+          <div className="grid grid-cols-2 gap-3">
+            {latestSteps && latestSteps.steps !== null && (
+              <StatTile label={`Pasos · ${formatDayLabel(latestSteps.date, "short")}`} value={latestSteps.steps.toLocaleString("es")} />
+            )}
+            {latestSleep && latestSleep.sleepMinutes !== null && (
+              <StatTile
+                label={`Sueño · ${formatDayLabel(latestSleep.date, "short")}`}
+                value={<span className="text-heart">{formatSleep(latestSleep.sleepMinutes)}</span>}
+              />
+            )}
           </div>
-          <ul className="card mt-2 flex flex-col divide-y divide-line py-1 text-sm">
-            {[...body.weights]
-              .reverse()
-              .slice(0, 5)
-              .map((w) => (
-                <li key={w.id} className="flex items-center justify-between py-2">
-                  <span className="text-muted">{w.measuredOn}</span>
-                  <span className="flex items-center gap-2 font-medium">
-                    {w.source === "google_health" && <WatchBadge />}
-                    {w.weightKg.toLocaleString("es")} kg
+        )}
+
+        {hasSteps && (
+          <section>
+            <SectionHeader title="Pasos (7 días)" />
+            <div className="card px-3 pt-4 pb-3">
+              <DayBars
+                days={last7.map((d) => ({
+                  date: d.date,
+                  label: formatDayLabel(d.date, "weekday"),
+                  value: d.steps,
+                }))}
+                unit="pasos"
+                goal={STEPS_GOAL}
+                goalLabel="7.000"
+              />
+            </div>
+          </section>
+        )}
+
+        {(hasSleep || hasHr) && (
+          <section>
+            <SectionHeader title="Sueño y pulso en reposo (7 días)" />
+            <ul className="list-group">
+              {[...last7].reverse().map((d) => (
+                <li key={d.date} className="flex min-h-12 items-center gap-3 px-4 py-2.5 text-body">
+                  <span className="t-meta w-24">
+                    {capitalize(`${formatDayLabel(d.date, "weekday")} ${formatDayLabel(d.date, "short")}`)}
+                  </span>
+                  <span className="flex flex-1 items-center gap-1.5 text-ink-2">
+                    <Moon className="size-4 text-heart" strokeWidth={1.75} aria-hidden="true" />
+                    {d.sleepMinutes !== null ? (
+                      <span className="num">{formatSleep(d.sleepMinutes)}</span>
+                    ) : (
+                      <span className="text-dim">—</span>
+                    )}
+                  </span>
+                  <span className="flex items-center gap-1.5 text-ink-2">
+                    <HeartPulse className="size-4 text-heart" strokeWidth={1.75} aria-hidden="true" />
+                    {d.restingHr !== null ? (
+                      <span>
+                        <span className="num">{d.restingHr}</span> lpm
+                      </span>
+                    ) : (
+                      <span className="text-dim">—</span>
+                    )}
                   </span>
                 </li>
               ))}
-          </ul>
-        </section>
-      )}
+            </ul>
+          </section>
+        )}
 
-      {hasSteps && (
-        <section>
-          <h2 className="section-title">
-            <Footprints className="size-4 text-accent" /> Pasos (7 días)
-          </h2>
+        {body.watchWorkouts.length > 0 && (
+          <section>
+            <SectionHeader title="Entrenos del reloj" />
+            <ul className="list-group">
+              {body.watchWorkouts.map((w) => (
+                <li key={w.workoutId} className="flex min-h-14 flex-col justify-center gap-0.5 px-4 py-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="t-headline text-[15px]">{w.exerciseName ?? w.title}</span>
+                    <WatchBadge />
+                  </div>
+                  <p className="t-meta">
+                    {formatDayLabel(w.performedOn, "short")}
+                    {w.durationMin !== null && (
+                      <>
+                        {" · "}
+                        <span className="num">{w.durationMin}</span> min
+                      </>
+                    )}
+                    {w.distanceKm ? (
+                      <>
+                        {" · "}
+                        <span className="num">{w.distanceKm}</span> km
+                      </>
+                    ) : null}
+                    {w.avgHeartRate ? (
+                      <>
+                        {" · "}FC <span className="num">{w.avgHeartRate}</span> lpm
+                      </>
+                    ) : null}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {!hasSteps && !hasSleep && !hasHr && (
           <div className="card">
-            <DayBars
-              days={last7.map((d) => ({ date: d.date, label: shortDay(d.date), value: d.steps }))}
-              unit="pasos"
-              goal={STEPS_GOAL}
-              goalLabel="7.000"
+            <EmptyState
+              compact
+              icon={Watch}
+              title="Conecta tu reloj"
+              body="Verás tus pasos, sueño y pulso en reposo."
+              action={
+                <Link href="/perfil#google-health" className="btn-secondary btn-sm">
+                  Perfil → Google Health
+                </Link>
+              }
             />
           </div>
-        </section>
-      )}
-
-      {(hasSleep || hasHr) && (
-        <section>
-          <h2 className="section-title">
-            <Moon className="size-4 text-info" /> Sueño y pulso en reposo (7 días)
-          </h2>
-          <ul className="card flex flex-col divide-y divide-line py-1 text-sm">
-            {[...last7].reverse().map((d) => (
-              <li key={d.date} className="flex items-center justify-between gap-2 py-2">
-                <span className="w-24 text-muted">
-                  {shortDay(d.date)} {d.date.slice(5)}
-                </span>
-                <span className="flex flex-1 items-center gap-1">
-                  <Moon className="size-3.5 text-info" aria-hidden="true" />
-                  {d.sleepMinutes !== null ? formatSleep(d.sleepMinutes) : <span className="text-dim">—</span>}
-                </span>
-                <span className="flex items-center gap-1">
-                  <HeartPulse className="size-3.5 text-heart" aria-hidden="true" />
-                  {d.restingHr !== null ? `${d.restingHr} lpm` : <span className="text-dim">—</span>}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {body.watchWorkouts.length > 0 && (
-        <section>
-          <h2 className="section-title">
-            <Watch className="size-4 text-info" /> Entrenos del reloj
-          </h2>
-          <ul className="card flex flex-col divide-y divide-line py-1 text-sm">
-            {body.watchWorkouts.map((w) => (
-              <li key={w.workoutId} className="py-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-medium">{w.exerciseName ?? w.title}</span>
-                  <WatchBadge />
-                </div>
-                <p className="text-muted">
-                  {w.performedOn}
-                  {w.durationMin !== null && ` · ${w.durationMin} min`}
-                  {w.distanceKm ? ` · ${w.distanceKm} km` : ""}
-                  {w.avgHeartRate ? ` · FC ${w.avgHeartRate} lpm` : ""}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {!hasSteps && !hasSleep && !hasHr && (
-        <p className="card text-sm text-muted">
-          Conecta tu reloj en{" "}
-          <Link href="/perfil#google-health" className="text-accent underline">
-            Perfil → Google Health
-          </Link>{" "}
-          para ver tus pasos, sueño y pulso en reposo.
-        </p>
-      )}
+        )}
+      </div>
     </main>
   );
 }

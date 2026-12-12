@@ -31,14 +31,14 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
   const chart: { points: ChartPoint[]; series: { key: string; label: string; color: string }[] } =
     history.type === "strength"
       ? {
-          points: [...history.sessions].reverse().map((s) => ({ date: s.performedOn.slice(5), a: s.topWeightKg, b: s.bestE1rm })),
+          points: [...history.sessions].reverse().map((s) => ({ date: formatDayLabel(s.performedOn, "short"), a: s.topWeightKg, b: s.bestE1rm })),
           series: [
             { key: "a", label: "Peso máx (kg)", color: chartColors.line },
             { key: "b", label: "1RM estimado (kg)", color: chartColors.secondary },
           ],
         }
       : {
-          points: [...history.sessions].reverse().map((s) => ({ date: s.performedOn.slice(5), a: s.durationMin })),
+          points: [...history.sessions].reverse().map((s) => ({ date: formatDayLabel(s.performedOn, "short"), a: s.durationMin })),
           series: [{ key: "a", label: "Duración (min)", color: chartColors.line }],
         };
 
