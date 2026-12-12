@@ -1,7 +1,23 @@
-/** In-app notifications (friend requests, accepted requests, copied routines, trainer routines). Always scoped by user. */
+/**
+ * In-app notifications: friend requests and answers, copied routines, trainer routines,
+ * and "Entrenar juntos" (session invites, answers, cancellations, duos, challenges).
+ * Always scoped by user. Session and challenge texts read the current invite/challenge row.
+ */
 import { and, count, desc, eq, inArray, isNull, notExists, or, sql } from "drizzle-orm";
 import { getDb, type DbExecutor } from "@/db/client";
-import { friendships, notifications, trainerProfiles, userBlocks, users, type NotificationType } from "@/db/schema";
+import {
+  consistencyChallenges,
+  friendships,
+  notifications,
+  trainerProfiles,
+  trainingInvites,
+  userBlocks,
+  users,
+  type InviteStatus,
+  type NotificationType,
+} from "@/db/schema";
+import { formatShortDate } from "@/domain/dates";
+import { today } from "../clock";
 import { UserFacingError } from "../errors";
 
 export async function createNotification(
@@ -31,12 +47,28 @@ export interface NotificationView {
 /** Current state of the request behind a "friend_request" notification, for its recipient. */
 type RequestState = "pending" | "accepted" | "other";
 
+/** What the notification text needs from the row it points at (null when it is gone). */
+interface NotificationContext {
+  request: RequestState;
+  /** The invite behind session_* / duo_completed; `time` is `HH:MM`, `open` = still pending and not expired. */
+  session: { date: string; time: string; open: boolean } | null;
+  /** Weeks of the challenge behind challenge_*. */
+  challengeWeeks: number | null;
+}
+
+const SESSION_TYPES: NotificationType[] = ["session_invite", "session_accepted", "session_cancelled", "duo_completed"];
+const CHALLENGE_TYPES: NotificationType[] = ["challenge_invite", "challenge_accepted"];
+
 function describe(
   type: NotificationType,
   actorName: string | null,
   actorUsername: string | null,
-  request: RequestState,
+  { request, session, challengeWeeks }: NotificationContext,
 ): { text: string; href: string } {
+  const sessions = "/juntos#sesiones";
+  const challenges = "/juntos#retos";
+  const on = session ? ` el ${formatShortDate(session.date)}` : "";
+  const at = session ? ` a las ${session.time}` : "";
   const profile = actorUsername ? `/amigos/${actorUsername}` : "/amigos";
   const who = actorName ?? (actorUsername ? `@${actorUsername}` : "Alguien");
   switch (type) {
@@ -52,6 +84,23 @@ function describe(
     case "trainer_routine":
       // Never carries membership data (code, QR): only who prepared the routine.
       return { text: `Tu entrenador${actorName ? ` ${actorName}` : ""} te preparó una rutina.`, href: "/rutina#propuestas" };
+    case "session_invite":
+      if (session?.open) return { text: `${who} te invita a entrenar${on}${at}.`, href: sessions };
+      return { text: `${who} te invitó a entrenar${on}.`, href: sessions };
+    case "session_accepted":
+      return { text: `${who} se apunta a entrenar contigo${on}${at}.`, href: sessions };
+    case "session_cancelled":
+      return { text: session ? `${who} canceló el entreno del ${formatShortDate(session.date)}.` : `${who} canceló un entreno.`, href: sessions };
+    case "duo_completed":
+      // No bonus claim: the weekly cap may have left this duo without XP.
+      return { text: `Tú y ${who} entrenaron juntos${on}.`, href: sessions };
+    case "challenge_invite":
+      return {
+        text: challengeWeeks ? `${who} te reta a cumplir tu plan ${challengeWeeks} semanas seguidas.` : `${who} te retó a cumplir tu plan.`,
+        href: challenges,
+      };
+    case "challenge_accepted":
+      return { text: `${who} aceptó tu reto. Empieza el lunes.`, href: challenges };
   }
 }
 
@@ -68,15 +117,22 @@ export async function listNotifications(userId: string, limit = 50): Promise<Not
       trainerDisplayName: trainerProfiles.displayName,
       requestStatus: friendships.status,
       requestAddresseeId: friendships.addresseeId,
+      sessionDate: trainingInvites.sessionDate,
+      sessionTime: trainingInvites.sessionTime,
+      sessionStatus: trainingInvites.status,
+      challengeWeeks: consistencyChallenges.weeks,
     })
     .from(notifications)
     .leftJoin(users, eq(users.id, notifications.actorUserId))
     // Trainers appear under their gym display name (as on the proposal cards), not their Google name.
     .leftJoin(trainerProfiles, and(eq(notifications.type, "trainer_routine"), eq(trainerProfiles.userId, notifications.actorUserId)))
     .leftJoin(friendships, and(eq(notifications.type, "friend_request"), eq(friendships.id, notifications.entityId)))
+    .leftJoin(trainingInvites, and(inArray(notifications.type, SESSION_TYPES), eq(trainingInvites.id, notifications.entityId)))
+    .leftJoin(consistencyChallenges, and(inArray(notifications.type, CHALLENGE_TYPES), eq(consistencyChallenges.id, notifications.entityId)))
     .where(and(eq(notifications.userId, userId), actorNotBlocked))
     .orderBy(desc(notifications.createdAt))
     .limit(limit);
+  const todayStr = today();
   return rows.map((r) => {
     const isTrainerRoutine = r.type === "trainer_routine";
     const name = (isTrainerRoutine ? r.trainerDisplayName || r.name : r.name) || null;
@@ -92,9 +148,17 @@ export async function listNotifications(userId: string, limit = 50): Promise<Not
       read: r.readAt !== null,
       createdAt: r.createdAt,
       actor: r.username || name ? { username: r.username, name, image: r.image } : null,
-      ...describe(r.type, name, r.username, request),
+      ...describe(r.type, name, r.username, {
+        request,
+        session: r.sessionDate && r.sessionTime ? sessionContext(r.sessionDate, r.sessionTime, r.sessionStatus, todayStr) : null,
+        challengeWeeks: r.challengeWeeks ?? null,
+      }),
     };
   });
+}
+
+function sessionContext(date: string, time: string, status: InviteStatus | null, todayStr: string): NotificationContext["session"] {
+  return { date, time: time.slice(0, 5), open: status === "pending" && date >= todayStr };
 }
 
 export async function countUnreadNotifications(userId: string): Promise<number> {
@@ -123,19 +187,30 @@ export async function markAllNotificationsRead(userId: string): Promise<void> {
     .where(and(eq(notifications.userId, userId), isNull(notifications.readAt)));
 }
 
-/** Marks as read the request notifications of a friendship the user just answered. */
-export async function markRequestNotificationsRead(db: DbExecutor, userId: string, friendshipId: string): Promise<void> {
+/** Marks as read the user's unread `type` notifications about `entityId` (an answered request or invite). */
+export async function markEntityNotificationsRead(db: DbExecutor, userId: string, type: NotificationType, entityId: string): Promise<void> {
   await db
     .update(notifications)
     .set({ readAt: new Date() })
     .where(
       and(
         eq(notifications.userId, userId),
-        eq(notifications.entityId, friendshipId),
-        eq(notifications.type, "friend_request"),
+        eq(notifications.entityId, entityId),
+        eq(notifications.type, type),
         isNull(notifications.readAt),
       ),
     );
+}
+
+/** Deletes everyone's `types` notifications about `entityId` (a cancelled invite or challenge). */
+export async function deleteEntityNotifications(db: DbExecutor, types: NotificationType[], entityId: string): Promise<void> {
+  if (!types.length) return;
+  await db.delete(notifications).where(and(eq(notifications.entityId, entityId), inArray(notifications.type, types)));
+}
+
+/** Marks as read the request notifications of a friendship the user just answered. */
+export async function markRequestNotificationsRead(db: DbExecutor, userId: string, friendshipId: string): Promise<void> {
+  await markEntityNotificationsRead(db, userId, "friend_request", friendshipId);
 }
 
 /** Marks as read the "trainer_routine" notification of a proposal the member just answered. */

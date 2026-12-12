@@ -594,7 +594,18 @@ export const userPrivacy = pgTable("user_privacy", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-export const NOTIFICATION_TYPES = ["friend_request", "friend_accepted", "routine_copied", "trainer_routine"] as const;
+export const NOTIFICATION_TYPES = [
+  "friend_request",
+  "friend_accepted",
+  "routine_copied",
+  "trainer_routine",
+  "session_invite",
+  "session_accepted",
+  "session_cancelled",
+  "duo_completed",
+  "challenge_invite",
+  "challenge_accepted",
+] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
 /** In-app notifications. `entity_id` is the related row (e.g. the friendship of a request). */

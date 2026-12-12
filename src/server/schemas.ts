@@ -16,6 +16,7 @@ import {
   SEXES,
 } from "@/domain/types";
 import { GUIDE_IMAGE_PATH_RE, GUIDE_REF_RE, imagesBelongToRef } from "@/domain/exerciseGuide";
+import { INVITE_NOTE_MAX } from "@/domain/together";
 
 z.config(z.locales.es());
 
@@ -405,3 +406,20 @@ export const trainerRoutineSchema = z.object({
   templateId: z.uuid().nullable().optional(),
 });
 export type TrainerRoutineInput = z.input<typeof trainerRoutineSchema>;
+
+/**
+ * A session invite ("Entrenar juntos"). Date and time are only shape-checked here: the
+ * service validates them against the server clock (validateInviteSchedule) so every
+ * reason gets its own Spanish message.
+ */
+export const trainingInviteSchema = z
+  .object({
+    date: z.string().trim().max(10).describe("Local session date, YYYY-MM-DD"),
+    time: z.string().trim().max(5).describe("Local session time, HH:MM (24 h)"),
+    note: z.string().trim().max(INVITE_NOTE_MAX, `La nota no puede superar ${INVITE_NOTE_MAX} caracteres`).optional(),
+  })
+  .strict();
+export type TrainingInviteInput = z.input<typeof trainingInviteSchema>;
+
+export const inviteAnswerSchema = z.enum(["accept", "decline"]);
+export type InviteAnswer = z.infer<typeof inviteAnswerSchema>;

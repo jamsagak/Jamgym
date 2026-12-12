@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCheck, ClipboardList, CopyPlus, UserCheck, UserPlus } from "lucide-react";
+import { CalendarCheck, CalendarPlus, CalendarX, CheckCheck, ClipboardList, CopyPlus, Flag, UserCheck, UserPlus, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
@@ -10,7 +10,17 @@ import { Avatar } from "./Avatar";
 
 export interface NotificationItem {
   id: string;
-  type: "friend_request" | "friend_accepted" | "routine_copied" | "trainer_routine";
+  type:
+    | "friend_request"
+    | "friend_accepted"
+    | "routine_copied"
+    | "trainer_routine"
+    | "session_invite"
+    | "session_accepted"
+    | "session_cancelled"
+    | "duo_completed"
+    | "challenge_invite"
+    | "challenge_accepted";
   read: boolean;
   text: string;
   href: string;
@@ -18,7 +28,18 @@ export interface NotificationItem {
   actor: { username: string | null; name: string | null; image: string | null } | null;
 }
 
-const ICONS = { friend_request: UserPlus, friend_accepted: UserCheck, routine_copied: CopyPlus, trainer_routine: ClipboardList } as const;
+const ICONS = {
+  friend_request: UserPlus,
+  friend_accepted: UserCheck,
+  routine_copied: CopyPlus,
+  trainer_routine: ClipboardList,
+  session_invite: CalendarPlus,
+  session_accepted: CalendarCheck,
+  session_cancelled: CalendarX,
+  duo_completed: Users,
+  challenge_invite: Flag,
+  challenge_accepted: Flag,
+} as const;
 
 /** /notificaciones: tap to open (marks it read), or "Marcar todas como leídas". */
 export function NotificationList({ items }: { items: NotificationItem[] }) {

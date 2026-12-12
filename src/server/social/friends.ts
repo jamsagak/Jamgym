@@ -12,6 +12,7 @@ import { createRateLimiter } from "../rateLimit";
 import { blockStateBetween, getFriendshipBetween, listFriendIds, lockPair, noBlockBetween, relationBetween } from "./access";
 import { createNotification, deleteNotificationsBetween, markRequestNotificationsRead } from "./notifications";
 import { findUserIdByUsername } from "./usernames";
+import { cancelTogetherBetween } from "../together/invites";
 import type { Relation } from "@/domain/privacy";
 
 /** A declined request can be sent again after this many days. */
@@ -35,7 +36,7 @@ function toCard(row: { userId: string; username: string | null; name: string | n
 }
 
 /** Resolves a username to a user the actor may interact with (blocked by them → not found). */
-async function requireTarget(actorId: string, username: string): Promise<string> {
+export async function requireTarget(actorId: string, username: string): Promise<string> {
   const targetId = await findUserIdByUsername(username);
   if (!targetId) throw new UserFacingError("No encontré a esa persona.");
   if ((await blockStateBetween(getDb(), actorId, targetId)) === "blocked_by") throw new UserFacingError("No encontré a esa persona.");
@@ -178,7 +179,7 @@ export async function removeFriend(actorId: string, username: string): Promise<v
   const targetId = await requireTarget(actorId, username);
   const deleted = await getDb().transaction(async (tx) => {
     await lockPair(tx, actorId, targetId);
-    return tx
+    const removed = await tx
       .delete(friendships)
       .where(
         and(
@@ -190,13 +191,17 @@ export async function removeFriend(actorId: string, username: string): Promise<v
         ),
       )
       .returning({ id: friendships.id });
+    // Only a real unfriending touches Together rows (non-friends have nothing live).
+    if (removed.length) await cancelTogetherBetween(tx, actorId, targetId, actorId);
+    return removed;
   });
   if (!deleted.length) throw new UserFacingError("No sois amigos.");
 }
 
 /**
- * Blocks `username`: removes the friendship and any pending request between both, and
- * every notification between them. Neither can find, request or see the other afterwards.
+ * Blocks `username`: removes the friendship and any pending request between both, cancels
+ * their live "Entrenar juntos" invites and challenges, and deletes every notification
+ * between them. Neither can find, request or see the other afterwards.
  * A declined request is kept so blocking and unblocking cannot skip the re-send cooldown.
  *
  * Unknown usernames and people who blocked the actor are a silent no-op with the same
@@ -210,6 +215,8 @@ export async function blockUser(actorId: string, username: string): Promise<void
     await lockPair(tx, actorId, targetId);
     // They blocked the actor: nothing to remove (blocking cleared it) and nothing to reveal.
     if ((await blockStateBetween(tx, actorId, targetId)) === "blocked_by") return;
+    // No canceller recorded: the blocked person must not learn who ended it.
+    await cancelTogetherBetween(tx, actorId, targetId, null);
     await tx.insert(userBlocks).values({ blockerId: actorId, blockedId: targetId }).onConflictDoNothing();
     await tx
       .delete(friendships)
