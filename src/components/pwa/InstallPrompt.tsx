@@ -10,8 +10,8 @@ const DISMISS_KEY = "jamgym:install-dismissed-at";
 const DISMISS_DAYS = 7;
 /** Screens where a banner would get in the way (full-screen flows). */
 const HIDDEN_ON = ["/entrenar", "/onboarding"];
-/** Screens without the tab bar: the bar sits at the bottom edge and lifts nothing. */
-const NO_TAB_BAR = ["/login", "/sin-invitacion"];
+/** Screens without the tab bar (the gate screens): the bar sits at the bottom edge, above the gate layer. */
+const NO_TAB_BAR = ["/login", "/sin-invitacion", "/membresia-no-vigente", "/vincular"];
 
 function recentlyDismissed(): boolean {
   try {
@@ -26,8 +26,8 @@ function recentlyDismissed(): boolean {
  * Install bar shown on every screen except full-screen flows during the first visits: on
  * Android/desktop Chrome it opens the native install dialog; on iPhone Safari it explains
  * Share → "Agregar a inicio". Dismissing hides it for 7 days; it never shows inside the
- * installed app. Above the tab bar it sets `--install-h`, which lifts the coach button and
- * pads the page.
+ * installed app. While shown it sets `--install-h`, which lifts the coach button and pads
+ * the page (on gate screens, the sticky actions).
  */
 export function InstallPrompt() {
   const pathname = usePathname();
@@ -42,16 +42,16 @@ export function InstallPrompt() {
   }, []);
 
   const visible = platform !== "none" && !dismissed && !HIDDEN_ON.some((p) => pathname.startsWith(p));
-  const onLogin = NO_TAB_BAR.includes(pathname);
+  const noTabBar = NO_TAB_BAR.includes(pathname);
 
   useEffect(() => {
-    if (!visible || onLogin) return;
+    if (!visible) return;
     const root = document.documentElement;
     root.style.setProperty("--install-h", "4rem");
     return () => {
       root.style.removeProperty("--install-h");
     };
-  }, [visible, onLogin]);
+  }, [visible]);
 
   if (!visible) return null;
 
@@ -69,7 +69,7 @@ export function InstallPrompt() {
       role="dialog"
       aria-label={`Instalar ${brand.shortName}`}
       className={`fixed inset-x-3 ${
-        onLogin ? "bottom-[max(0.75rem,env(safe-area-inset-bottom))]" : "bottom-[calc(var(--nav-h)+env(safe-area-inset-bottom)+0.5rem)]"
+        noTabBar ? "bottom-[max(0.75rem,env(safe-area-inset-bottom))]" : "bottom-[calc(var(--nav-h)+env(safe-area-inset-bottom)+0.5rem)]"
       } z-30 mx-auto flex h-14 max-w-xl items-center gap-3 rounded-card border border-hairline bg-overlay/95 px-3 shadow-card backdrop-blur-xl`}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}

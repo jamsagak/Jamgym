@@ -32,7 +32,7 @@ export function DevLoginForm() {
       </label>
       <input id="email" name="email" type="email" required className="input" placeholder="amigo@example.com" />
       {state.error && <FormError>{state.error}</FormError>}
-      <button type="submit" disabled={pending} className="btn-secondary h-12 w-full">
+      <button type="submit" disabled={pending} className="btn-secondary h-auto min-h-12 w-full py-2 text-center">
         {pending ? "Entrando…" : "Entrar como usuario de prueba"}
       </button>
     </form>

@@ -15,7 +15,7 @@ export default async function NotInvitedPage({ searchParams }: { searchParams: P
   const tntDown = (await searchParams).motivo === "tnt";
   return (
     <GateShell>
-      <GateBody className="gap-10">
+      <GateBody className="gap-8">
         <GateBrand />
         <GateMessage
           icon={tntDown ? CloudOff : MailQuestion}

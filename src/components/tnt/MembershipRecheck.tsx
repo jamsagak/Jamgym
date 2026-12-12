@@ -14,7 +14,7 @@ export function MembershipRecheck({ label }: { label: string }) {
     <div className="flex w-full flex-col gap-2">
       <button
         type="button"
-        className="btn-primary btn-lg w-full text-[15px]"
+        className="btn-primary btn-lg w-full text-[15px] max-[359px]:text-sm"
         disabled={pending}
         onClick={() =>
           startTransition(async () => {

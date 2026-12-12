@@ -71,7 +71,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         {mode === "none" && devLogin && (
           <>
             <DevLoginForm />
-            <Link href="/" className="btn-ghost w-full">
+            <Link href="/" className="btn-ghost w-full text-center">
               Seguir como usuario local (propietario)
             </Link>
           </>

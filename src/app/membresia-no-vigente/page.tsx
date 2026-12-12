@@ -31,7 +31,7 @@ export default async function MembershipBlockedPage() {
 
   return (
     <GateShell>
-      <GateBody className="gap-10">
+      <GateBody className="gap-8">
         <GateBrand />
         <GateMessage icon={Icon} tone="warning" title={copy.title}>
           <p>{copy.body}</p>

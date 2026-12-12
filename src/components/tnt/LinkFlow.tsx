@@ -61,7 +61,7 @@ export function LinkFlow({ suggestion, openChallenge, notice }: { suggestion: Li
         <span className="flex size-14 items-center justify-center rounded-full bg-tint text-ink-2 ring-1 ring-hairline">
           <UserRound className="size-6" strokeWidth={1.75} aria-hidden="true" />
         </span>
-        <h2 className="t-title">¿Eres tú?</h2>
+        <h2 className="t-headline text-lg">¿Eres tú?</h2>
         <p className="t-headline">
           <span>
             {suggestion.firstName} {suggestion.lastInitial ? `${suggestion.lastInitial}.` : ""}
