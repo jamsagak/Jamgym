@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { WheelScrollController } from "./wheelScroll";
 
 const ITEM_H = 48;
 const VISIBLE = 5;
@@ -37,67 +38,34 @@ export function WheelPicker({
   const ref = useRef<HTMLDivElement>(null);
   const index = nearestIndex(values, value);
   const [live, setLive] = useState(index);
-  const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
-  /** User is dragging/scrolling the wheel: external changes must not fight it. */
-  const userScrolling = useRef(false);
-  /** Target of a programmatic scroll in progress; its scroll events are not user input. */
-  const expectedTop = useRef<number | null>(null);
   const latest = useRef({ values, value, onChange });
   latest.current = { values, value, onChange };
+  const [scroll] = useState(() => new WheelScrollController(ITEM_H, () => latest.current));
 
   // Initial position, without animation.
   useLayoutEffect(() => {
-    if (ref.current) ref.current.scrollTop = index * ITEM_H;
+    if (ref.current) scroll.mount(ref.current, index);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Follow external changes (keyboard, clicks, unit toggle) unless the user is scrolling the wheel.
+  // Follow external changes (keyboard, clicks, unit toggle, a suggested value) unless the user is scrolling the wheel.
   useEffect(() => {
     setLive(index);
-    const el = ref.current;
-    if (!el || userScrolling.current) return;
-    const top = index * ITEM_H;
-    if (Math.abs(el.scrollTop - top) <= 1) return;
-    expectedTop.current = top;
-    // Instant: keyboard users get immediate feedback and fast key repeats never race an animation.
-    el.scrollTo({ top, behavior: "auto" });
-  }, [index]);
+    if (ref.current) scroll.follow(ref.current, index);
+  }, [index, scroll]);
 
-  useEffect(
-    () => () => {
-      if (settle.current) clearTimeout(settle.current);
-    },
-    [],
-  );
+  useEffect(() => () => scroll.dispose(), [scroll]);
 
   const onScroll = useCallback(() => {
-    const el = ref.current;
-    if (!el) return;
-    const { values: vals } = latest.current;
-    setLive(Math.min(vals.length - 1, Math.max(0, Math.round(el.scrollTop / ITEM_H))));
-    if (expectedTop.current !== null) {
-      if (Math.abs(el.scrollTop - expectedTop.current) <= 1) expectedTop.current = null;
-      return;
-    }
-    userScrolling.current = true;
-    if (settle.current) clearTimeout(settle.current);
-    settle.current = setTimeout(() => {
-      userScrolling.current = false;
-      const { values: v, value: current, onChange: change } = latest.current;
-      const picked = v[Math.min(v.length - 1, Math.max(0, Math.round(el.scrollTop / ITEM_H)))];
-      if (picked !== undefined && picked !== current) change(picked);
-    }, 120);
-  }, []);
+    if (ref.current) setLive(scroll.onScroll(ref.current));
+  }, [scroll]);
 
   // Direct manipulation interrupts any programmatic scroll.
-  const takeOver = () => {
-    expectedTop.current = null;
-  };
+  const takeOver = () => scroll.takeOver();
 
   function select(v: number | undefined) {
     if (v === undefined) return;
-    userScrolling.current = false;
-    if (settle.current) clearTimeout(settle.current);
+    scroll.cancelUserScroll();
     onChange(v);
   }
 
