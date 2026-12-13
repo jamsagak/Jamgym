@@ -200,3 +200,47 @@ describe("buildStarterRoutine with the equipment multi-select and focus areas", 
     }
   });
 });
+
+describe("buildStarterRoutine: split balance and injuries", () => {
+  const base = {
+    reps: repRanges("hypertrophy"),
+    cardio: cardioGuidance("moderate", "hypertrophy"),
+    equipmentAccess: "full_gym" as const,
+    conservativeStart: false,
+    catalog: CATALOG,
+  };
+  const musclesOf = (exercises: { exerciseId: string }[]) => exercises.map((e) => byId.get(e.exerciseId)!.muscleGroup);
+
+  it("pull days never include shoulder presses", () => {
+    const routine = buildStarterRoutine({ ...base, trainingDays: [1, 2, 3, 4, 5, 6], split: recommendSplit(6, 75, "advanced") });
+    const pullDays = routine.days.filter((d) => d.title === "Tirón");
+    expect(pullDays).toHaveLength(2);
+    for (const day of pullDays) {
+      expect(musclesOf(day.exercises)).not.toContain("shoulders");
+      expect(musclesOf(day.exercises)).toContain("back");
+    }
+  });
+
+  it("5 days train legs twice a week (upper/lower + push/pull/legs)", () => {
+    const split = recommendSplit(5, 60, "intermediate");
+    const routine = buildStarterRoutine({ ...base, trainingDays: [1, 2, 3, 4, 5], split });
+    expect(routine.days.map((d) => d.title)).toEqual(["Torso", "Pierna", "Empuje", "Tirón", "Pierna"]);
+    const legDays = routine.days.filter((d) => musclesOf(d.exercises).includes("legs"));
+    expect(legDays).toHaveLength(2);
+  });
+
+  it("injuries leave out the exercises that load the area; the next one for the muscle takes the slot", () => {
+    const split = recommendSplit(3, 60, "intermediate");
+    const plain = buildStarterRoutine({ ...base, trainingDays: [1, 3, 5], split });
+    const knee = buildStarterRoutine({ ...base, trainingDays: [1, 3, 5], split, injuryAreas: ["knee"] });
+    const names = (r: typeof plain) => r.days.flatMap((d) => d.exercises.map((e) => byId.get(e.exerciseId)!.name));
+    expect(names(plain).some((n) => /Sentadilla|Prensa/.test(n))).toBe(true);
+    expect(names(knee).some((n) => /Sentadilla|Prensa/.test(n))).toBe(false);
+    // Legs are still trained, with a knee-friendly exercise.
+    for (const day of knee.days) expect(musclesOf(day.exercises)).toContain("legs");
+    expect(names(knee)).toContain("Curl femoral");
+
+    const shoulder = buildStarterRoutine({ ...base, trainingDays: [1, 3, 5], split, injuryAreas: ["shoulder"] });
+    expect(names(shoulder).some((n) => /Press militar|Press de hombros/.test(n))).toBe(false);
+  });
+});

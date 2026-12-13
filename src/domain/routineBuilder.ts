@@ -6,6 +6,7 @@
 import type { CardioGuidance, DayFocus, RepRanges, SplitRecommendation } from "./bodyMetrics";
 import { DAY_FOCUS_TITLES } from "./bodyMetrics";
 import { isAvailableWithEquipment, normalizeEquipmentName as normalize } from "./equipment";
+import { isRiskyForInjuries, type InjuryArea } from "./injuries";
 import { FOCUS_AREA_MUSCLES, type EquipmentAccess, type EquipmentItem, type ExerciseType, type FocusArea, type MuscleGroup } from "./types";
 
 export interface CatalogExercise {
@@ -72,7 +73,8 @@ const FOCUS_SLOTS: Record<DayFocus, MuscleGroup[]> = {
   upper: ["chest", "back", "shoulders", "back", "chest", "biceps", "triceps", "shoulders"],
   lower: ["legs", "glutes", "legs", "legs", "core", "legs", "glutes", "core"],
   push: ["chest", "shoulders", "chest", "triceps", "shoulders", "triceps", "chest", "core"],
-  pull: ["back", "back", "biceps", "shoulders", "biceps", "core", "back", "biceps"],
+  // No shoulder slot: the shoulder list starts with overhead presses, which are push work.
+  pull: ["back", "back", "biceps", "back", "biceps", "core", "back", "biceps"],
   legs: ["legs", "glutes", "legs", "legs", "core", "legs", "glutes", "core"],
   cardio: ["core", "core"],
 };
@@ -93,6 +95,8 @@ export interface BuildRoutineInput {
   focusAreas?: FocusArea[] | null;
   conservativeStart: boolean;
   catalog: CatalogExercise[];
+  /** Injured areas (from the questionnaire): exercises that load them are left out. */
+  injuryAreas?: readonly InjuryArea[] | null;
 }
 
 /** Muscle groups that get extra volume from the chosen focus areas. */
@@ -118,8 +122,12 @@ const EXTRA_SETS = 1;
 export function buildStarterRoutine(input: BuildRoutineInput): BuiltRoutine {
   const weekdays = [...new Set(input.trainingDays)].filter((d) => d >= 1 && d <= 7).sort((a, b) => a - b);
   const items = input.equipment?.length ? input.equipment : null;
-  const available = input.catalog.filter((e) =>
-    items ? isAvailableWithEquipment(e.equipment, items) : isEquipmentCompatible(e.equipment, input.equipmentAccess),
+  const injured = input.injuryAreas ?? [];
+  const available = input.catalog.filter(
+    (e) =>
+      (items ? isAvailableWithEquipment(e.equipment, items) : isEquipmentCompatible(e.equipment, input.equipmentAccess)) &&
+      // The next candidate for the same muscle replaces an exercise that loads an injured area.
+      !isRiskyForInjuries(e.name, injured),
   );
   const priority = focusMuscles(input.focusAreas);
   const byMuscle = new Map<MuscleGroup, CatalogExercise[]>();

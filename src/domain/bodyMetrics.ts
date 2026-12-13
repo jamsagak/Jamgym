@@ -15,6 +15,7 @@ import {
   type WeightRecommendation,
 } from "./plan";
 import { secondaryGoals } from "./goals";
+import { formatInjuryAreas, injuryAreas } from "./injuries";
 import type { ActivityLevel, Experience, Goal, Sex } from "./types";
 
 /** Rounds to a multiple of `step`, without float artifacts (24.700000000000003). */
@@ -233,7 +234,7 @@ export function waterLiters(weightKg: number): number {
 // Training split
 // ---------------------------------------------------------------------------
 
-export type SplitCode = "full_body" | "upper_lower" | "upper_lower_cardio" | "push_pull_legs";
+export type SplitCode = "full_body" | "upper_lower" | "upper_lower_cardio" | "upper_lower_ppl" | "push_pull_legs";
 export type DayFocus = "full_body" | "upper" | "lower" | "push" | "pull" | "legs" | "cardio";
 
 export const DAY_FOCUS_TITLES: Record<DayFocus, string> = {
@@ -261,6 +262,7 @@ const SPLIT_LABELS: Record<SplitCode, string> = {
   full_body: "Cuerpo completo",
   upper_lower: "Torso / Pierna",
   upper_lower_cardio: "Torso / Pierna + cardio",
+  upper_lower_ppl: "Torso / Pierna + Empuje / Tirón / Pierna",
   push_pull_legs: "Empuje / Tirón / Pierna",
 };
 
@@ -279,8 +281,9 @@ export function weeklySetsPerMuscle(experience: Experience): Range {
 }
 
 /**
- * 1–3 days → full body; 4 → upper/lower; 5–6 → push/pull/legs (beginners: upper/lower
- * plus cardio days); a 7th day is always light cardio / active recovery.
+ * 1–3 days → full body; 4 → upper/lower; 5 → upper/lower + push/pull/legs; 6 → push/pull/legs
+ * twice (beginners on 5–6 days: upper/lower plus cardio days). Every muscle, legs included,
+ * gets about two sessions a week. A 7th day is always light cardio / active recovery.
  */
 export function recommendSplit(daysPerWeek: number, sessionMinutes: number, experience: Experience): SplitRecommendation {
   const days = Math.min(7, Math.max(1, Math.round(daysPerWeek)));
@@ -302,10 +305,15 @@ export function recommendSplit(daysPerWeek: number, sessionMinutes: number, expe
     dayFocus = strengthDays === 5 ? ["upper", "lower", "cardio", "upper", "lower"] : ["upper", "lower", "cardio", "upper", "lower", "cardio"];
     explanation =
       "Como estás empezando, 4 días de fuerza (torso/pierna) son suficientes; los demás días hacemos cardio y core para que te recuperes.";
+  } else if (strengthDays === 5) {
+    // Push/pull/legs over 5 days would train legs once; upper/lower first gives every muscle 2 days.
+    code = "upper_lower_ppl";
+    dayFocus = ["upper", "lower", "push", "pull", "legs"];
+    explanation = "Con 5 días, torso/pierna y luego empuje/tirón/pierna entrena cada músculo, piernas incluidas, 2 veces por semana.";
   } else {
     code = "push_pull_legs";
-    dayFocus = strengthDays === 5 ? ["push", "pull", "legs", "push", "pull"] : ["push", "pull", "legs", "push", "pull", "legs"];
-    explanation = `Con ${strengthDays} días, empuje/tirón/pierna reparte el volumen y entrena cada músculo ~2 veces por semana.`;
+    dayFocus = ["push", "pull", "legs", "push", "pull", "legs"];
+    explanation = "Con 6 días, empuje/tirón/pierna reparte el volumen y entrena cada músculo 2 veces por semana.";
   }
   if (days === 7) {
     dayFocus = [...dayFocus, "cardio"];
@@ -468,15 +476,29 @@ export function safetyFlags(p: {
       message: "Empezaremos con cargas bajas y cardio de bajo impacto (caminar, bici, elíptica) para cuidar tus articulaciones.",
     });
   }
+  // Honest about what the app does: the starter routine only leaves out exercises for the
+  // areas it recognizes, and the gym's trainers only know what the member tells them.
+  const areas = injuryAreas(p.injuries);
+  const routineNote = areas.length
+    ? `Dejamos fuera de tu rutina inicial los ejercicios que más cargan ${formatInjuryAreas(areas)}.`
+    : "";
+  const trainerNote = "Tu entrenador lo tendrá en cuenta: avísale en recepción.";
   if (p.activity === "sedentary" && hasInjuries) {
     flags.push({
       code: "sedentary_injuries",
-      message: "Vienes de poca actividad y con molestias: inicio muy progresivo y, si algo duele, consulta a un fisioterapeuta.",
+      message: [
+        "Vienes de poca actividad y con molestias: empieza muy progresivo.",
+        routineNote,
+        trainerNote,
+        "Si algo duele, para y consulta a un fisioterapeuta.",
+      ]
+        .filter(Boolean)
+        .join(" "),
     });
   } else if (hasInjuries) {
     flags.push({
       code: "injuries",
-      message: "Evitaremos los ejercicios que molesten tu lesión. Si aparece dolor, para y consulta a un profesional.",
+      message: [routineNote, trainerNote, "Si aparece dolor, para y consulta a un profesional."].filter(Boolean).join(" "),
     });
   }
   return flags;

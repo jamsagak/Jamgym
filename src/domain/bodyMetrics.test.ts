@@ -128,8 +128,13 @@ describe("split", () => {
     });
   });
 
-  it("5–6 days → PPL, but beginners get upper/lower + cardio days", () => {
-    expect(recommendSplit(5, 60, "intermediate").code).toBe("push_pull_legs");
+  it("5 days → upper/lower + PPL, 6 → PPL, but beginners get upper/lower + cardio days", () => {
+    const five = recommendSplit(5, 60, "intermediate");
+    expect(five).toMatchObject({ code: "upper_lower_ppl", dayFocus: ["upper", "lower", "push", "pull", "legs"] });
+    // Legs twice a week, as the explanation says.
+    expect(five.dayFocus.filter((d) => d === "lower" || d === "legs")).toHaveLength(2);
+    expect(five.explanation).toContain("2 veces");
+    expect(recommendSplit(6, 60, "advanced").code).toBe("push_pull_legs");
     expect(recommendSplit(6, 60, "advanced").dayFocus).toEqual(["push", "pull", "legs", "push", "pull", "legs"]);
     const beginner = recommendSplit(5, 60, "beginner");
     expect(beginner.code).toBe("upper_lower_cardio");
@@ -198,6 +203,15 @@ describe("safety", () => {
     expect(codes).toEqual(["age_50_plus", "bmi_35_plus", "sedentary_injuries"]);
     expect(safetyFlags({ age: 30, bmi: 23, activity: "active", injuries: "hombro" }).map((f) => f.code)).toEqual(["injuries"]);
     expect(safetyFlags({ age: 30, bmi: 23, activity: "sedentary", injuries: "  " })).toEqual([]);
+  });
+
+  it("injury copy is honest: names the areas the routine avoids and always sends the member to their trainer", () => {
+    const [knee] = safetyFlags({ age: 30, bmi: 23, activity: "active", injuries: "Me molesta la rodilla derecha y el hombro" });
+    expect(knee!.message).toContain("Dejamos fuera de tu rutina inicial los ejercicios que más cargan la rodilla y el hombro.");
+    expect(knee!.message).toContain("avísale en recepción");
+    const [vague] = safetyFlags({ age: 30, bmi: 23, activity: "active", injuries: "Asma" });
+    expect(vague!.message).not.toContain("Dejamos fuera");
+    expect(vague!.message).toContain("Tu entrenador lo tendrá en cuenta");
   });
 });
 

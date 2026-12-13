@@ -4,6 +4,7 @@ import { athleteProfile, type AthleteProfileRow } from "@/db/schema";
 import type { TrainingGuidelines } from "@/domain/bodyMetrics";
 import { equipmentAccessFromItems, normalizeEquipment, normalizeFocusAreas } from "@/domain/equipment";
 import { normalizeGoals, resolvePrimaryGoal } from "@/domain/goals";
+import { injuryAreas } from "@/domain/injuries";
 import { buildStarterRoutine, spreadTrainingDays } from "@/domain/routineBuilder";
 import type { EquipmentItem, FocusArea } from "@/domain/types";
 import { ensureProfileRow } from "../athlete/repository";
@@ -109,6 +110,7 @@ export async function createStarterRoutine(
     focusAreas: (p.focusAreas as FocusArea[] | null) ?? null,
     conservativeStart: g.safety.conservativeStart,
     catalog,
+    injuryAreas: injuryAreas(p.injuries),
   });
   if (!built.days.length) {
     throw new UserFacingError("No encontré ejercicios compatibles con tu equipamiento para crear la rutina.");

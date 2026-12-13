@@ -128,7 +128,11 @@ const COPY: Record<StepId, { title: string; subtitle?: string }> = {
   equipment: { title: "¿Qué material tienes?", subtitle: "Elige todo lo que tengas a mano." },
   frequency: { title: "¿Cuántas veces por semana quieres entrenar?" },
   days: { title: "¿Qué días entrenarás?" },
-  injuries: { title: "¿Tienes alguna lesión o limitación?", subtitle: "Opcional. Así evitamos los ejercicios que te molesten." },
+  injuries: {
+    title: "¿Tienes alguna lesión o limitación?",
+    subtitle:
+      "Opcional. Si nombras la zona (rodilla, hombro, espalda baja, muñeca, codo o tobillo), dejamos fuera los ejercicios que más la cargan. Avísale también a tu entrenador en recepción.",
+  },
   summary: { title: "Tu plan", subtitle: "Calculado a partir de tus respuestas." },
 };
 
