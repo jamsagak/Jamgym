@@ -131,7 +131,7 @@ export function AccessQr({ pass, userId }: { pass: AccessPass; userId: string })
             <p className="num text-2xl font-bold tracking-[0.2em] text-ink">{view.memberCode}</p>
             {status && (
               <p className={TONE[status.tone] ?? TONE.neutral}>
-                Membresía: {status.label} <span className="font-normal opacity-75">(según TNT)</span>
+                Membresía: {status.label}
               </p>
             )}
             <div className="flex w-full flex-col gap-2">
