@@ -14,7 +14,7 @@ export function FilterChips({
   label?: string;
 }) {
   return (
-    <nav aria-label={label} className="fade-x no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 py-1">
+    <nav aria-label={label} className="relative fade-x no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 py-1">
       {items.map((item) => {
         const on = item.key === active;
         return (

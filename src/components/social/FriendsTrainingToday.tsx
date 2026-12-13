@@ -69,7 +69,7 @@ export function FriendsTrainingTodayCard({ friends, tomorrow = null }: { friends
         action={carousel ? { href: "/juntos#hoy", label: "Entrenar juntos" } : undefined}
       />
       {carousel && (
-        <ul className="fade-x no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-1">
+        <ul className="relative fade-x no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-1">
           {friends.map((f) => (
             <li key={f.username} className="shrink-0">
               <Link

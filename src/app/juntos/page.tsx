@@ -181,7 +181,7 @@ function TodaySection({ friends }: { friends: FriendTrainingToday[] }) {
         <p className="card-quiet t-meta">Por ahora, ninguno de tus amigos entrena hoy.</p>
       ) : (
         <>
-          <ul className="no-scrollbar fade-x -mx-4 flex gap-3 overflow-x-auto px-4 pt-1 pb-1">
+          <ul className="relative no-scrollbar fade-x -mx-4 flex gap-3 overflow-x-auto px-4 pt-1 pb-1">
             {friends.map((f) => (
               <li key={f.username} className="shrink-0">
                 <Link

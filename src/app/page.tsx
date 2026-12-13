@@ -269,7 +269,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <section>
           <SectionHeader title="Últimos logros" action={{ href: "/logros", label: "Ver todos" }} />
           {achievements.length ? (
-            <ul className="fade-x no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-1">
+            <ul className="relative fade-x no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-1">
               {achievements.map((a) => (
                 <li key={a.id} className="flex">
                   <AchievementBadge code={a.code} title={a.title} xp={a.xp} variant="tile" />

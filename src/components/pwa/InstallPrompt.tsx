@@ -1,8 +1,9 @@
 "use client";
 
-import { Share, X } from "lucide-react";
+import { X } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { IosInstallGuide } from "./IosInstallGuide";
 import { installPlatform, promptInstall, subscribe, type InstallPlatform } from "./installStore";
 import { brand } from "@/brand";
 
@@ -24,8 +25,8 @@ function recentlyDismissed(): boolean {
 
 /**
  * Install bar shown on every screen except full-screen flows during the first visits: on
- * Android/desktop Chrome it opens the native install dialog; on iPhone Safari it explains
- * Share → "Agregar a inicio". Dismissing hides it for 7 days; it never shows inside the
+ * Android/desktop Chrome it opens the native install dialog; on iPhone (Safari or Chrome)
+ * it opens a step-by-step guide to Share → "Agregar a inicio". Dismissing hides it for 7 days; it never shows inside the
  * installed app. While shown it sets `--install-h`, which lifts the coach button and pads
  * the page (on gate screens, the sticky actions).
  */
@@ -33,6 +34,7 @@ export function InstallPrompt() {
   const pathname = usePathname();
   const [platform, setPlatform] = useState<InstallPlatform>("none");
   const [dismissed, setDismissed] = useState(true);
+  const [guide, setGuide] = useState(false);
 
   useEffect(() => {
     setDismissed(recentlyDismissed());
@@ -76,30 +78,25 @@ export function InstallPrompt() {
       <img src="/icons/icon-192.png" alt="" width={32} height={32} className="size-8 shrink-0 rounded-[10px]" />
       <div className="min-w-0 flex-1">
         <p className="t-headline truncate text-[15px] leading-tight">Instalar la app</p>
-        {platform === "prompt" ? (
-          <p className="t-meta truncate max-[360px]:hidden">Pantalla completa y con su ícono</p>
-        ) : (
-          <p className="t-meta truncate">
-            Toca <Share className="inline size-4 align-text-bottom text-ink-2" aria-label="Compartir" /> y luego{" "}
-            <span className="font-medium text-ink-2">Agregar a inicio</span>
-          </p>
-        )}
+        <p className="t-meta truncate max-[360px]:hidden">Pantalla completa y con su ícono</p>
       </div>
-      {platform === "prompt" && (
-        <button
-          type="button"
-          onClick={async () => {
-            const accepted = await promptInstall();
-            if (!accepted) dismiss();
-          }}
-          className="btn-secondary btn-sm shrink-0"
-        >
-          Instalar
-        </button>
-      )}
+      <button
+        type="button"
+        onClick={async () => {
+          if (platform !== "prompt") return setGuide(true);
+          const accepted = await promptInstall();
+          if (!accepted) dismiss();
+        }}
+        className="btn-secondary btn-sm shrink-0"
+      >
+        Instalar
+      </button>
       <button type="button" onClick={dismiss} aria-label="Ahora no" className="btn-icon hit-44 size-9">
         <X className="size-5" aria-hidden="true" />
       </button>
+      {guide && (platform === "ios-safari" || platform === "ios-chrome") && (
+        <IosInstallGuide browser={platform === "ios-chrome" ? "chrome" : "safari"} onClose={() => setGuide(false)} />
+      )}
     </div>
   );
 }

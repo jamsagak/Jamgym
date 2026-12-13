@@ -39,11 +39,11 @@ const components: Components = {
   pre: (props) => (
     <pre
       {...omitNode(props)}
-      className="my-2 overflow-x-auto rounded-control bg-canvas/60 p-3 text-sm [&>code]:bg-transparent [&>code]:p-0"
+      className="relative my-2 overflow-x-auto rounded-control bg-canvas/60 p-3 text-sm [&>code]:bg-transparent [&>code]:p-0"
     />
   ),
   table: (props) => (
-    <div className="my-2 overflow-x-auto">
+    <div className="relative my-2 overflow-x-auto">
       <table {...omitNode(props)} className="w-max min-w-full border-collapse text-sm" />
     </div>
   ),

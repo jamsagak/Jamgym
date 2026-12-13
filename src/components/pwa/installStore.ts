@@ -11,7 +11,8 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
-export type InstallPlatform = "prompt" | "ios" | "none";
+/** "ios-safari" / "ios-chrome": no install event on iPhone, the user adds it from the Share menu. */
+export type InstallPlatform = "prompt" | "ios-safari" | "ios-chrome" | "none";
 
 let deferred: BeforeInstallPromptEvent | null = null;
 let installed = false;
@@ -47,18 +48,25 @@ export function isStandalone(): boolean {
   return installed || window.matchMedia("(display-mode: standalone)").matches || nav.standalone === true;
 }
 
-/** iPhone/iPad Safari: no install event exists, the user must use Share → Add to Home Screen. */
-function isIosSafari(): boolean {
-  const ua = window.navigator.userAgent;
-  const iOS = /iphone|ipad|ipod/i.test(ua) || (ua.includes("Macintosh") && navigator.maxTouchPoints > 1);
-  const otherBrowser = /crios|fxios|edgios|opios/i.test(ua);
-  return iOS && !otherBrowser;
+/**
+ * The iPhone/iPad browser we can guide through Share → "Agregar a inicio": Safari, or
+ * Chrome (which can add web apps to the home screen since iOS 16.4). Other iOS browsers
+ * and in-app browsers get no install UI.
+ */
+export function iosInstallBrowser(ua: string, maxTouchPoints: number): "safari" | "chrome" | null {
+  const iOS = /iphone|ipad|ipod/i.test(ua) || (ua.includes("Macintosh") && maxTouchPoints > 1);
+  if (!iOS) return null;
+  if (/crios/i.test(ua)) return "chrome";
+  // Other browsers and in-app web views (Instagram, Facebook...) cannot add to the home screen.
+  if (/fxios|edgios|opios|gsa\/|fban|fbav|instagram|line\//i.test(ua)) return null;
+  return /safari/i.test(ua) ? "safari" : null;
 }
 
 export function installPlatform(): InstallPlatform {
   if (typeof window === "undefined" || isStandalone()) return "none";
   if (deferred) return "prompt";
-  if (isIosSafari()) return "ios";
+  const ios = iosInstallBrowser(window.navigator.userAgent, window.navigator.maxTouchPoints);
+  if (ios) return ios === "chrome" ? "ios-chrome" : "ios-safari";
   return "none";
 }
 
