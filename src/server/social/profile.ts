@@ -9,7 +9,7 @@ import { getDb, type DbExecutor } from "@/db/client";
 import { achievements, cardioLogs, exercises, strengthSets, users, workouts } from "@/db/schema";
 import type { AchievementCategory, AchievementLog } from "@/domain/achievementLog";
 import { addDays, DAY_NAMES_ES } from "@/domain/dates";
-import { achievementVisible, type ProfileAccess, type Relation } from "@/domain/privacy";
+import { achievementVisible, hiddenFromViewer, type ProfileAccess, type Relation } from "@/domain/privacy";
 import type { LevelProgress } from "@/domain/xp";
 import { today } from "../clock";
 import { listWeightLogs } from "../body/repository";
@@ -172,7 +172,7 @@ export async function getFriendProfile(
   if (!access.found) return null;
   // Hidden from search ("Aparecer en la búsqueda" off): strangers only reach them through
   // their invite link (viaInvite), never by typing their username in the URL.
-  if (relation === "none" && !settings.discoverable && !options.viaInvite) return null;
+  if (hiddenFromViewer(relation, settings) && !options.viaInvite) return null;
   const person = await personCard(db, targetId);
   if (!person) return null;
 

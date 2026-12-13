@@ -13,6 +13,18 @@ export function isTimedExercise(e: { name: string; notes?: string | null }): boo
   return TIMED_NAME_RE.test(e.name) || SECONDS_NOTE_RE.test(e.notes ?? "");
 }
 
+/**
+ * Catalog notes as shown on screen: the old "Las repeticiones representan segundos" hint is
+ * dropped (the screen already says seconds), keeping "por lado" as "Segundos por lado.".
+ * The stored note is unchanged, since isTimedExercise still reads it. Null when nothing is left.
+ */
+export function exerciseNoteForDisplay(notes: string | null | undefined): string | null {
+  const text = (notes ?? "")
+    .replace(/\blas repeticiones representan segundos( por lado)?\.?/i, (_, perSide?: string) => (perSide ? "Segundos por lado." : ""))
+    .trim();
+  return text || null;
+}
+
 /** No weight step (incrementKg 0): the exercise progresses by reps, then sets. */
 export function isLoadlessExercise(e: { incrementKg: number }): boolean {
   return !(e.incrementKg > 0);

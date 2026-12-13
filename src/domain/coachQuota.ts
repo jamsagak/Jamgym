@@ -26,6 +26,19 @@ export interface CoachQuotaUsage {
   turnInFlight: boolean;
 }
 
+/**
+ * Hard deadline of one coach turn (every attempt and tool call together): the turn is
+ * aborted when it passes, so it can never outlive the one-turn-at-a-time guard below.
+ * A self-hosted Node server does not enforce the route's `maxDuration`.
+ */
+export const COACH_TURN_DEADLINE_MS = 110_000;
+/**
+ * A turn whose user message has no reply yet counts as running for this long: longer than
+ * the deadline (plus time to record its usage), so a running turn always blocks the next one.
+ * A turn that died without replying frees itself after it.
+ */
+export const TURN_IN_FLIGHT_MS = COACH_TURN_DEADLINE_MS + 20_000;
+
 export type CoachQuotaRefusal = "busy" | "limit" | "daily_cost" | "monthly_cost";
 
 export type CoachQuotaDecision = { allowed: true; remaining: number | null } | { allowed: false; reason: CoachQuotaRefusal };
@@ -52,10 +65,10 @@ export function coachQuotaMessage(reason: CoachQuotaRefusal, caps: CoachCaps, co
     case "busy":
       return "Todavía estoy respondiendo tu mensaje anterior. Espera unos segundos y vuelve a intentarlo.";
     case "limit":
-      return `Llegaste al límite de ${caps.dailyMessages} mensajes diarios con el coach. Mañana podrás seguir conversando; mientras tanto, la app sigue funcionando con normalidad.`;
+      return `Llegaste al límite de ${caps.dailyMessages} mensajes diarios con ${coachName}. Mañana podrás seguir conversando; mientras tanto, la app sigue funcionando con normalidad.`;
     case "daily_cost":
-      return `Por hoy ya usaste todo el tiempo disponible con ${coachName}. Mañana podrás seguir conversando; mientras tanto, la app sigue funcionando con normalidad.`;
+      return `Por hoy ya usaste tu cupo de ${coachName}. Mañana podrás seguir conversando; mientras tanto, la app sigue funcionando con normalidad.`;
     case "monthly_cost":
-      return `Este mes ya usaste todo el tiempo disponible con ${coachName}. El próximo mes podrás seguir conversando; mientras tanto, la app sigue funcionando con normalidad.`;
+      return `Este mes ya usaste tu cupo de ${coachName}. El próximo mes podrás seguir conversando; mientras tanto, la app sigue funcionando con normalidad.`;
   }
 }

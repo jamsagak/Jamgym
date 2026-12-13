@@ -3,6 +3,7 @@ import type { BetaToolRunnerParams } from "@anthropic-ai/sdk/resources/beta/mess
 import { brand } from "@/brand";
 import { DAY_NAMES_ES, isoDayOfWeek } from "@/domain/dates";
 import { addUsage, estimateRequestCostUsd, roundUsd, ZERO_USAGE, type TokenUsage } from "@/domain/coachPricing";
+import { COACH_TURN_DEADLINE_MS } from "@/domain/coachQuota";
 import { COACH_ONBOARDING_MESSAGE, routeCoachTurn, type CoachRoute, type CoachTier } from "@/domain/coachRouting";
 import type { CoachAttemptOutcome } from "@/db/schema";
 import { today } from "@/server/clock";
@@ -19,6 +20,8 @@ export const MAX_ITERATIONS = 12;
 
 /** Members (and anyone without the coach) never see configuration details. */
 export const COACH_PREMIUM_MESSAGE = `${brand.coachName} es premium y no está activado en tu cuenta. Mientras tanto puedes registrar entrenamientos, crear ejercicios y ver tus recomendaciones desde la app.`;
+/** Members who have the coach while the server cannot run it (no credentials): no upsell. */
+export const COACH_TEMPORARILY_UNAVAILABLE_MESSAGE = "El coach no está disponible ahora mismo. Inténtalo más tarde.";
 /** Admins only: the server has no Claude credentials. */
 export const COACH_NOT_CONFIGURED_ADMIN_MESSAGE =
   "Solo lo ven los administradores: el coach no está configurado en este servidor (falta ANTHROPIC_API_KEY). Los socios ven la tarjeta de coach premium.";
@@ -43,8 +46,14 @@ export interface CoachReply {
   changed: boolean;
 }
 
-/** Starts the tool loop and yields every model message (one per API call). */
-export type CoachToolRunner = (params: BetaToolRunnerParams) => AsyncIterable<Anthropic.Beta.BetaMessage>;
+/**
+ * Starts the tool loop and yields every model message (one per API call). `signal` aborts
+ * the loop (and the request in flight) when the turn passes its deadline.
+ */
+export type CoachToolRunner = (
+  params: BetaToolRunnerParams,
+  options: { signal: AbortSignal },
+) => AsyncIterable<Anthropic.Beta.BetaMessage>;
 
 export interface CoachDeps {
   /** Defaults to the Claude API; tests inject a fake (never the network). */
@@ -57,11 +66,13 @@ export interface CoachDeps {
    * out of the history, since it is sent as the current turn.
    */
   userMessageId?: string;
+  /** Hard deadline of the whole turn (both attempts); defaults to COACH_TURN_DEADLINE_MS. */
+  deadlineMs?: number;
 }
 
 function claudeToolRunner(): CoachToolRunner {
   const client = new Anthropic();
-  return (params) => client.beta.messages.toolRunner({ ...params, stream: false });
+  return (params, { signal }) => client.beta.messages.toolRunner({ ...params, stream: false }, { signal });
 }
 
 function contextualize(message: string): string {
@@ -170,6 +181,7 @@ async function runAttempt(
   model: string,
   ctx: CoachTurnContext,
   messages: Anthropic.Beta.BetaMessageParam[],
+  signal: AbortSignal,
 ): Promise<Attempt> {
   const attempt: Attempt = { tier, model, outcome: "error", text: "", usage: ZERO_USAGE, costUsd: 0, iterations: 0 };
   let final: Anthropic.Beta.BetaMessage | undefined;
@@ -185,7 +197,7 @@ async function runAttempt(
       tools: createCoachTools(ctx),
       messages,
       max_iterations: MAX_ITERATIONS,
-    });
+    }, { signal });
     for await (const message of runner) {
       final = message;
       attempt.iterations += 1;
@@ -258,15 +270,18 @@ export async function runCoachTurn(
   if (!deps.userMessageId) await saveChatMessage(user.id, "user", userMessage);
 
   const ctx: CoachTurnContext = { userId: user.id, isAdmin: user.isAdmin, unlocked: [], mutations: [] };
-  let attempt = await runAttempt(runTools, route.tier, config.models[route.tier], ctx, messages);
+  // One deadline for the whole turn, so it always ends before the one-turn guard
+  // (TURN_IN_FLIGHT_MS) lets another turn start without counting this one's spend.
+  const signal = AbortSignal.timeout(deps.deadlineMs ?? COACH_TURN_DEADLINE_MS);
+  let attempt = await runAttempt(runTools, route.tier, config.models[route.tier], ctx, messages, signal);
   await record(user.id, route, attempt, null);
 
   // Escalate once: only from an automatic fast route, and only when no tool changed data
   // (re-running a turn that already logged a workout would log it twice).
-  if (route.tier === "fast" && config.mode === "auto" && isRetryable(attempt) && ctx.mutations.length === 0) {
+  if (route.tier === "fast" && config.mode === "auto" && isRetryable(attempt) && ctx.mutations.length === 0 && !signal.aborted) {
     const failed = attempt.outcome;
     if (attempt.error) console.warn("[coach] fast attempt failed, retrying on the smart model", attempt.error);
-    attempt = await runAttempt(runTools, "smart", config.models.smart, ctx, messages);
+    attempt = await runAttempt(runTools, "smart", config.models.smart, ctx, messages, signal);
     await record(user.id, route, attempt, failed);
   }
 
@@ -303,6 +318,10 @@ export function coachErrorMessage(error: unknown, viewer: { isAdmin: boolean } =
     if (viewer.isAdmin) return "Solo lo ven los administradores: la clave de la API de Claude no es válida. Revisa ANTHROPIC_API_KEY.";
     console.error("[coach] Claude rejected the API key");
     return "El coach no está disponible ahora mismo. Inténtalo de nuevo en unos minutos.";
+  }
+  if (error instanceof Anthropic.APIUserAbortError) {
+    // The turn passed its deadline (COACH_TURN_DEADLINE_MS).
+    return "El coach tardó demasiado en responder. Inténtalo de nuevo con un mensaje más corto.";
   }
   if (error instanceof Anthropic.RateLimitError) {
     return "El coach está recibiendo demasiadas peticiones. Espera un momento y vuelve a intentarlo.";

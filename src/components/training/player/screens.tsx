@@ -28,7 +28,7 @@ import { StatTile } from "@/components/ui/StatTile";
 import type { PhaseTarget } from "@/domain/periodization";
 import { formatCardioSession } from "@/domain/cardio";
 import { LOAD_LABEL_TEXT, loadLabel, repUnit, repWord } from "@/domain/exerciseMetrics";
-import { MAX_HOLD_SECONDS, MAX_REPS, MAX_SET_WEIGHT_KG, strengthSetError } from "@/domain/logRules";
+import { MAX_HOLD_SECONDS, MAX_REPS, MAX_SET_WEIGHT_KG, MAX_SETS_PER_EXERCISE_PER_DAY, strengthSetError } from "@/domain/logRules";
 import { MUSCLE_GROUP_LABELS } from "@/domain/types";
 import type { SessionSummary, TrainingItem, TrainingPlan } from "@/server/training/service";
 import { useNow } from "./hooks";
@@ -370,7 +370,7 @@ export function StrengthScreen({
         <BottomBar>
           <PrimaryButton onClick={onNext}>Siguiente</PrimaryButton>
           <div className="grid grid-cols-2 gap-2">
-            {skipped ? <GhostButton onClick={onRedo}>Hacerlo ahora</GhostButton> : <GhostButton onClick={onExtraSet}><Plus className="size-4" /> Serie extra</GhostButton>}
+            {skipped ? <GhostButton onClick={onRedo}>Hacerlo ahora</GhostButton> : <GhostButton onClick={onExtraSet} disabled={progress.sets.length >= MAX_SETS_PER_EXERCISE_PER_DAY}><Plus className="size-4" /> Serie extra</GhostButton>}
             <GhostButton onClick={onBack} disabled={!canGoBack}>
               <ChevronLeft className="size-4" /> Anterior
             </GhostButton>
@@ -437,7 +437,7 @@ export function StrengthScreen({
           <GhostButton onClick={onBack} disabled={!canGoBack}>
             <ChevronLeft className="size-4" /> Anterior
           </GhostButton>
-          <GhostButton onClick={onAddSet}>
+          <GhostButton onClick={onAddSet} disabled={progress.targetSets >= MAX_SETS_PER_EXERCISE_PER_DAY}>
             <Plus className="size-4" /> Serie
           </GhostButton>
           <GhostButton onClick={onSkip}>

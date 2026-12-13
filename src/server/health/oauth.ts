@@ -18,7 +18,7 @@ export type FetchFn = typeof fetch;
 
 /** The refresh token no longer works (revoked, expired after 7 days in Testing, …): reconnect. */
 export class HealthAuthError extends Error {
-  constructor(message = "La conexión con Google Health caducó: vuelve a conectarla.") {
+  constructor(message = "La conexión con Google Health venció: vuelve a conectarla.") {
     super(message);
     this.name = "HealthAuthError";
   }

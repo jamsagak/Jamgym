@@ -39,7 +39,7 @@ export function tntErrorMessage(error: unknown, notFound = "No encontramos tu me
     case "rate_limited":
       return "Demasiados intentos. Espera unos minutos y vuelve a probar.";
     case "otp_invalid":
-      return "El código no es correcto o ya caducó.";
+      return "El código no es correcto o ya venció.";
     case "forbidden":
       return "TNT no permite esta operación.";
     default:

@@ -1,9 +1,17 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { COACH_NOT_CONFIGURED_ADMIN_MESSAGE, COACH_PREMIUM_MESSAGE, coachErrorMessage, isCoachEnabled, runCoachTurn } from "@/ai/coach";
+import {
+  COACH_NOT_CONFIGURED_ADMIN_MESSAGE,
+  COACH_PREMIUM_MESSAGE,
+  COACH_TEMPORARILY_UNAVAILABLE_MESSAGE,
+  coachErrorMessage,
+  isCoachEnabled,
+  runCoachTurn,
+} from "@/ai/coach";
 import { saveChatMessage } from "@/server/coach/chatRepository";
 import { reserveCoachTurn } from "@/server/coach/usage";
 import { requireApiUser } from "@/server/users/currentUser";
+import { coachEntitled } from "@/server/users/service";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,8 +34,13 @@ export async function POST(request: Request) {
   }
 
   if (!isCoachEnabled()) {
-    // Configuration details are for admins only; everyone else sees the premium message.
-    const reply = user.isAdmin ? COACH_NOT_CONFIGURED_ADMIN_MESSAGE : COACH_PREMIUM_MESSAGE;
+    // Configuration details are for admins only; members who have the coach are told it is
+    // unavailable (never the upsell) and everyone else gets the premium message.
+    const reply = user.isAdmin
+      ? COACH_NOT_CONFIGURED_ADMIN_MESSAGE
+      : coachEntitled(user)
+        ? COACH_TEMPORARILY_UNAVAILABLE_MESSAGE
+        : COACH_PREMIUM_MESSAGE;
     return NextResponse.json({ reply, achievements: [], aiEnabled: false });
   }
 

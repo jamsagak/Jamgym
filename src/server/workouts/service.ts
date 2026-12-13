@@ -6,12 +6,19 @@ import { detectAchievements } from "@/domain/achievements";
 import { cardioTypeOf } from "@/domain/cardio";
 import { isoWeekKey, isoWeekRange } from "@/domain/dates";
 import { isTimedExercise } from "@/domain/exerciseMetrics";
-import { earliestLogDate, logDateError, MAX_BACKDATE_DAYS, strengthSetsError } from "@/domain/logRules";
+import {
+  dailyStrengthError,
+  earliestLogDate,
+  logDateError,
+  MAX_BACKDATE_DAYS,
+  strengthSetsError,
+  type DayStrengthLoad,
+} from "@/domain/logRules";
 import { missionAchievements } from "@/domain/missions";
 import { epley1RM, round1 } from "@/domain/oneRepMax";
 import { streakAchievements } from "@/domain/streak";
 import { MUSCLE_GROUP_LABELS, type MuscleGroup } from "@/domain/types";
-import { accumulateSkillXp, emptySkillXp, totalXp } from "@/domain/xp";
+import { accumulateSkillXp, emptySkillXp, strengthSetXp, totalXp } from "@/domain/xp";
 import { today } from "../clock";
 import { UserFacingError } from "../errors";
 import { requireExercise } from "../exercises/service";
@@ -136,6 +143,36 @@ async function resolveEntries(
 }
 
 /**
+ * Refuses a log that would pass the per-day limits (sets per exercise, strength XP), counting
+ * every workout of that date. A per-user/day lock keeps parallel logs from both passing.
+ */
+async function requireRoomInDay(
+  tx: DbExecutor,
+  userId: string,
+  performedOn: string,
+  strength: ResolvedEntries["strength"],
+): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`log-day:${userId}:${performedOn}`}))`);
+  const saved = await tx
+    .select({ exerciseId: strengthSets.exerciseId, weightKg: strengthSets.weightKg, reps: strengthSets.reps })
+    .from(strengthSets)
+    .innerJoin(workouts, eq(workouts.id, strengthSets.workoutId))
+    .where(and(eq(workouts.userId, userId), eq(workouts.performedOn, performedOn)));
+  const day: DayStrengthLoad = { setsByExercise: {}, xp: 0 };
+  for (const s of saved) {
+    day.setsByExercise[s.exerciseId] = (day.setsByExercise[s.exerciseId] ?? 0) + 1;
+    day.xp += strengthSetXp(s.weightKg, s.reps);
+  }
+  const logXp = strength.reduce((sum, e) => sum + e.sets.reduce((n, s) => n + strengthSetXp(s.weightKg, s.reps), 0), 0);
+  const error = dailyStrengthError(
+    day,
+    strength.map(({ exercise, sets }) => ({ exerciseId: exercise.id, exerciseName: exercise.name, sets: sets.length })),
+    logXp,
+  );
+  if (error) throw new UserFacingError(error);
+}
+
+/**
  * Writes resolved entries into an existing workout and runs the game layer on them:
  * XP, achievements (records, milestones, level-ups, weekly), weekly missions and the
  * training streak. Set numbers continue after the sets already in the workout.
@@ -158,6 +195,7 @@ async function writeEntries(
     const error = strengthSetsError(sets, bests, { exerciseName: exercise.name, timed: isTimedExercise(exercise) });
     if (error) throw new UserFacingError(error);
   }
+  if (strength.length) await requireRoomInDay(tx, userId, workout.performedOn, strength);
 
   const existing = strength.length
     ? await tx

@@ -141,6 +141,24 @@ describe("guided session sync (TR-03, TR-04)", () => {
     expect(actions.logSessionExerciseAction).toHaveBeenCalledTimes(2);
   });
 
+  it("finishStoredSession saves the sets of an exercise left halfway instead of dropping them (TR-05)", async () => {
+    actions.logSessionExerciseAction.mockResolvedValue(ok({ workoutId: "w1", unlocked: [], xpGained: 8 }));
+    actions.finishWorkoutSessionAction.mockResolvedValue(ok({}));
+    const plan = { date: "2026-12-11", dayOfWeek: 5, dayName: "", title: "", items: [strengthItem("squat")], streak: 0 } as unknown as TrainingPlan;
+    const s = createSession(plan, 0);
+    const set = { weightKg: 60, reps: 8, rpe: null };
+    const session: TrainingSession = { ...s, progress: [{ ...s.progress[0]!, status: "pending", sets: [set, set], targetSets: 3 }] };
+    const stored: TrainingSession[] = [];
+
+    const result = await finishStoredSession(session, "", (x) => stored.push(x));
+
+    expect(result).toEqual({ status: "saved", unlocked: [], workoutId: "w1" });
+    expect(actions.logSessionExerciseAction).toHaveBeenCalledWith(
+      expect.objectContaining({ performedOn: "2026-12-11", strength: { exerciseId: "squat", sets: [set, set] } }),
+    );
+    expect(unsavedCount(stored.at(-1)!)).toEqual({ sets: 0, cardio: 0 });
+  });
+
   it("a session with nothing saved and nothing pending closes without a request", async () => {
     const plan = { date: "2026-12-12", dayOfWeek: 6, dayName: "", title: "", items: [strengthItem("squat")], streak: 0 } as unknown as TrainingPlan;
     const result = await finishStoredSession(createSession(plan, 0), "", () => {});

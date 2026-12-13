@@ -191,6 +191,23 @@ describe("runCoachTurn escalation", () => {
     expect(recorded()[0]).toMatchObject({ outcome: "error", iterations: 0 });
   });
 
+  it("aborts a turn that passes its deadline and does not start a second attempt (SEC-1)", async () => {
+    const calls: BetaToolRunnerParams[] = [];
+    const runTools: CoachToolRunner = (params, { signal }) => {
+      calls.push(params);
+      return (async function* () {
+        // A tool loop that never ends on its own: only the deadline stops it.
+        await new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Anthropic.APIUserAbortError())));
+        yield message(params.model, { text: "nunca" });
+      })();
+    };
+    await expect(runCoachTurn(USER, "¿qué me toca hoy?", { runTools, env: AUTO_ENV, deadlineMs: 20 })).rejects.toBeInstanceOf(
+      Anthropic.APIUserAbortError,
+    );
+    expect(calls).toHaveLength(1);
+    expect(recorded()).toEqual([expect.objectContaining({ outcome: "error", escalated: false })]);
+  });
+
   it("retries a refusal and a run that hit the iteration cap", async () => {
     const refusal = fakeRunner([{ stop: "refusal" }], [{ text: "Claro." }]);
     expect((await runCoachTurn(USER, "hola", { runTools: refusal.runTools, env: AUTO_ENV })).reply).toBe("Claro.");

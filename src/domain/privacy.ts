@@ -45,6 +45,15 @@ export const DEFAULT_PRIVACY: PrivacySettings = {
  */
 export type Relation = "self" | "friends" | "request_sent" | "request_received" | "none" | "blocking" | "blocked_by";
 
+/**
+ * True when the viewer must not learn that the person exists: they turned off "Aparecer en
+ * la búsqueda" and share nothing with the viewer (no friendship, request or block). Any
+ * lookup by username then answers exactly like an unknown username.
+ */
+export function hiddenFromViewer(relation: Relation, settings: Pick<PrivacySettings, "discoverable">): boolean {
+  return relation === "none" && !settings.discoverable;
+}
+
 export interface ProfileAccess {
   /** False → answer "not found" (a person who blocked you does not exist for you). */
   found: boolean;

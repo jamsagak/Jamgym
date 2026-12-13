@@ -237,6 +237,26 @@ describe.skipIf(!TEST_URL)("training-log integrity (service layer, real database
       expect(await count("workouts")).toBe(2);
     });
 
+    it("caps sets per exercise and strength XP per day, across logs (GAM-1 farming)", async () => {
+      const set = { weightKg: 60, reps: 8 };
+      await workouts.logWorkout(uid, { strength: [squat(Array(10).fill(set))] });
+      await expect(workouts.logSessionExercise(uid, { strength: squat(Array(3).fill(set)) })).rejects.toThrow(
+        /más de 12 series de Sentadilla/,
+      );
+      expect(await count("strength_sets")).toBe(10);
+
+      // A first log of near-max sets can no longer earn ~17,400 XP: the day stops at 4000.
+      const other = await createTestUser(`farmer-${randomUUID()}@example.com`);
+      const heavy = { weightKg: 290, reps: 20 };
+      await expect(workouts.logWorkout(other, { strength: [squat(Array(12).fill(heavy))] })).rejects.toThrow(
+        /máximo de XP de fuerza por día/,
+      );
+      await workouts.logWorkout(other, { strength: [squat(Array(6).fill(heavy))] }); // 3480 XP
+      await expect(workouts.logWorkout(other, { strength: [squat([heavy])] })).rejects.toThrow(/máximo de XP de fuerza/);
+      const skillXp = Object.values(await gamification.getSkillXp(other)).reduce((a, b) => a + b, 0);
+      expect(skillXp).toBe(3480);
+    });
+
     it("timed holds log seconds (up to 600) without the rep cap", async () => {
       const hold = await workouts.logWorkout(uid, { strength: [{ exerciseId: ids.plank!, sets: [{ weightKg: 0, reps: 180 }] }] });
       expect(hold.xpGained).toBe(180);

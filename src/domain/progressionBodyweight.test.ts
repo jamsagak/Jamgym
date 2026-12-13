@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isLoadlessExercise, isTimedExercise, loadLabel } from "./exerciseMetrics";
+import { exerciseNoteForDisplay, isLoadlessExercise, isTimedExercise, loadLabel } from "./exerciseMetrics";
 import { recommendStrength, type StrengthConfig, type StrengthSession } from "./progression";
 
 const pushUps: StrengthConfig = { repMin: 8, repMax: 20, targetSets: 3, incrementKg: 0 };
@@ -124,6 +124,11 @@ describe("exercise metrics", () => {
   it("detects timed holds by name or catalog note", () => {
     expect(isTimedExercise({ name: "Plancha" })).toBe(true);
     expect(isTimedExercise({ name: "Plancha lateral" })).toBe(true);
+    // The stored hint stays for detection but is not shown as-is (UX-3).
+    expect(exerciseNoteForDisplay("Las repeticiones representan segundos.")).toBeNull();
+    expect(exerciseNoteForDisplay("Las repeticiones representan segundos por lado.")).toBe("Segundos por lado.");
+    expect(exerciseNoteForDisplay("Agarre neutro.")).toBe("Agarre neutro.");
+    expect(exerciseNoteForDisplay(null)).toBeNull();
     expect(isTimedExercise({ name: "Hold", notes: "Las repeticiones representan segundos." })).toBe(true);
     expect(isTimedExercise({ name: "Flexiones" })).toBe(false);
   });

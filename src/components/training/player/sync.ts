@@ -2,7 +2,7 @@
 
 import { finishWorkoutSessionAction, logSessionExerciseAction } from "@/app/actions";
 import type { UnlockedAchievement } from "@/server/gamification/service";
-import { outboxSessions, removeFromOutbox, saveOutbox, unsyncedEntries, type TrainingSession } from "./session";
+import { closePartialExercises, outboxSessions, removeFromOutbox, saveOutbox, unsyncedEntries, type TrainingSession } from "./session";
 
 export const OFFLINE_MESSAGE = "Guardaremos tu sesión cuando vuelvas a tener conexión.";
 
@@ -81,7 +81,9 @@ export async function finishStoredSession(
   notes: string,
   persist: (s: TrainingSession) => void,
 ): Promise<FinishResult> {
-  let current = session;
+  // Like finishing from the player: the sets of the exercise left halfway are saved, not dropped.
+  let current = closePartialExercises(session);
+  if (current.progress.some((p, i) => p !== session.progress[i])) persist(current);
   const sync = await syncSession(
     () => current,
     (fn) => {

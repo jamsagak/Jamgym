@@ -16,7 +16,7 @@ import { personLabel } from "./format";
 const ENDED_LABEL: Partial<Record<ChallengeView["state"], string>> = {
   cancelled: "Cancelado",
   declined: "No aceptado",
-  expired: "Caducó sin respuesta",
+  expired: "Venció sin respuesta",
 };
 
 /** One consistency challenge: weekly dots for both sides, plus accept / decline / cancel. */

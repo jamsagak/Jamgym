@@ -12,18 +12,22 @@ import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { brand } from "@/brand";
 import { getDb, type DbExecutor } from "@/db/client";
 import { chatMessages, coachUsageEvents } from "@/db/schema";
-import { coachQuotaMessage, evaluateCoachQuota, type CoachCaps, type CoachQuotaRefusal, type CoachQuotaUsage } from "@/domain/coachQuota";
+import {
+  coachQuotaMessage,
+  evaluateCoachQuota,
+  TURN_IN_FLIGHT_MS,
+  type CoachCaps,
+  type CoachQuotaRefusal,
+  type CoachQuotaUsage,
+} from "@/domain/coachQuota";
 import { coachCaps } from "@/lib/auth";
 import { appTimeZoneName, today } from "../clock";
 import { coachEntitled, type AppUser } from "../users/service";
 
 export const COACH_OFF_FOR_USER_MESSAGE = `${brand.coachName} es premium y no está activado en tu cuenta. Puedes seguir registrando entrenamientos y viendo tus recomendaciones desde la app.`;
 
-/**
- * A turn whose user message has no reply yet counts as running for this long (the chat
- * route's maxDuration is 120 s). A turn that died without replying frees itself after it.
- */
-export const TURN_IN_FLIGHT_MS = 130_000;
+/** How long an unanswered turn counts as running (above the turn's hard deadline). */
+export { TURN_IN_FLIGHT_MS };
 
 export type CoachAccess =
   | { allowed: true; remaining: number | null }

@@ -12,7 +12,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { cardioTypeOf, formatCardioSession, tracksSpeedAndIncline } from "@/domain/cardio";
 import { formatDayLabel } from "@/domain/dates";
-import { isLoadlessExercise, isTimedExercise, repUnit } from "@/domain/exerciseMetrics";
+import { exerciseNoteForDisplay, isLoadlessExercise, isTimedExercise, repUnit } from "@/domain/exerciseMetrics";
 import { MUSCLE_GROUP_LABELS } from "@/domain/types";
 import { today } from "@/server/clock";
 import { getExercise, guideOf } from "@/server/exercises/service";
@@ -59,7 +59,7 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
       <PageHeader
         title={exercise.name}
         back={{ fallback: "/ejercicios", label: "Volver a Ejercicios" }}
-        subtitle={exercise.notes || undefined}
+        subtitle={exerciseNoteForDisplay(exercise.notes) ?? undefined}
       />
       <div className="-mt-3 mb-8 flex flex-wrap gap-2">
         <span className="chip">{MUSCLE_GROUP_LABELS[exercise.muscleGroup]}</span>
@@ -70,9 +70,8 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
               {exercise.targetSets} × {exercise.repMin}–{exercise.repMax}
             </span>{" "}
             {repUnit(timed)}
-            {isLoadlessExercise(exercise) ? (
-              " · sin peso"
-            ) : (
+            {/* Loadless: the equipment chip already says "Peso corporal", so no load part here. */}
+            {!isLoadlessExercise(exercise) && (
               <>
                 {" "}
                 · +<span className="num">{exercise.incrementKg}</span> kg

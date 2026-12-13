@@ -372,6 +372,23 @@ describe.skipIf(!TEST_URL)("friends (real database)", () => {
       await privacy.updatePrivacySettings(u.a, { discoverable: true });
     });
 
+    it("hidden from search: no other action by username confirms the account exists (SEC-2)", async () => {
+      const challenges = await import("@/server/together/challenges");
+      const commonDays = await import("@/server/together/commonDays");
+      const notFound = "No encontré a esa persona.";
+      // A visible stranger still gets the specific answers.
+      await expect(friends.removeFriend(u.b, "ana")).rejects.toThrow("No son amigos.");
+      await expect(copy.copyFriendRoutine(u.b, "ana", "replace")).rejects.toThrow(/No puedes ver/);
+
+      await privacy.updatePrivacySettings(u.a, { discoverable: false });
+      await expect(friends.removeFriend(u.b, "ana")).rejects.toThrow(notFound);
+      await expect(challenges.createChallenge(u.b, "ana", 4)).rejects.toThrow(notFound);
+      await expect(commonDays.getCommonDays(u.b, "ana")).rejects.toThrow(notFound);
+      await expect(copy.copyFriendRoutine(u.b, "ana", "replace")).rejects.toThrow(notFound);
+      await expect(challenges.createChallenge(u.b, "nadie_existe", 4)).rejects.toThrow(notFound);
+      await privacy.updatePrivacySettings(u.a, { discoverable: true });
+    });
+
     it("a hidden person can still send requests, and the invite link refuses bad tokens and blocks", async () => {
       await privacy.updatePrivacySettings(u.a, { discoverable: false });
       // Ana (hidden) asks Carla by username: allowed, she chose to reach out.

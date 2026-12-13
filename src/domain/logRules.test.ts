@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   countsAsCardioSession,
+  dailyStrengthError,
   earliestLogDate,
   isRealDate,
   logDateError,
+  MAX_SETS_PER_EXERCISE_PER_DAY,
+  MAX_STRENGTH_XP_PER_DAY,
   roundToIncrement,
   strengthSetError,
   strengthSetsError,
@@ -90,6 +93,29 @@ describe("strengthSetError (GAM-1)", () => {
     );
     expect(error).toMatch(/repeticiones/);
     expect(strengthSetsError([{ weightKg: 60, reps: 10 }], NO_BESTS, bench)).toBeNull();
+  });
+});
+
+describe("dailyStrengthError (GAM-1: limits per log and day, not only per set)", () => {
+  const empty = { setsByExercise: {}, xp: 0 };
+  const squat = (sets: number) => ({ exerciseId: "squat", exerciseName: "Sentadilla", sets });
+
+  it("accepts a real session", () => {
+    expect(dailyStrengthError(empty, [squat(5), { exerciseId: "bench", exerciseName: "Press", sets: 4 }], 900)).toBeNull();
+    expect(dailyStrengthError({ setsByExercise: { squat: 6 }, xp: 500 }, [squat(6)], 500)).toBeNull();
+  });
+
+  it("caps the sets of one exercise per day, counting earlier logs and repeated entries", () => {
+    expect(MAX_SETS_PER_EXERCISE_PER_DAY).toBe(12);
+    expect(dailyStrengthError(empty, [squat(13)], 100)).toMatch(/más de 12 series de Sentadilla/);
+    expect(dailyStrengthError({ setsByExercise: { squat: 10 }, xp: 0 }, [squat(3)], 100)).not.toBeNull();
+    expect(dailyStrengthError(empty, [squat(7), squat(6)], 100)).not.toBeNull();
+  });
+
+  it("caps strength XP per day: 30 exercises × 30 maxed sets can no longer farm 520,000 XP", () => {
+    expect(dailyStrengthError(empty, [squat(12)], 12 * 580)).toMatch(/máximo de XP de fuerza por día/);
+    expect(dailyStrengthError({ setsByExercise: {}, xp: MAX_STRENGTH_XP_PER_DAY - 100 }, [squat(1)], 101)).not.toBeNull();
+    expect(dailyStrengthError({ setsByExercise: {}, xp: MAX_STRENGTH_XP_PER_DAY - 100 }, [squat(1)], 100)).toBeNull();
   });
 });
 

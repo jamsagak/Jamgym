@@ -75,7 +75,7 @@ export function computeWeeklyMissions(input: MissionInput): Mission[] {
     mission("set_pr", "Bate 1 récord", "Consigue al menos un récord personal esta semana.", input.prsThisWeek, 1, 30),
     mission(
       "cardio_sessions",
-      "2 sesiones de cardio",
+      "2 días de cardio",
       `Haz cardio (${MIN_CARDIO_MINUTES} min o más) dos días de esta semana.`,
       input.cardioSessionsThisWeek,
       2,

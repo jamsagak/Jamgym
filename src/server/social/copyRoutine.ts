@@ -9,7 +9,7 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { getDb, type DbExecutor } from "@/db/client";
 import { exercises, routines, users, type ExerciseRow, type RoutineDay } from "@/db/schema";
-import { sharesActivity } from "@/domain/privacy";
+import { hiddenFromViewer, sharesActivity } from "@/domain/privacy";
 import { UserFacingError } from "../errors";
 import { exerciseVisibleTo } from "../exercises/visibility";
 import { getActiveRoutineRow } from "../routines/repository";
@@ -76,7 +76,9 @@ export async function copyFriendRoutine(viewerId: string, username: string, rawM
   const ownerId = await findUserIdByUsername(username, db);
   if (!ownerId) throw new UserFacingError("No encontré a esa persona.");
   if (ownerId === viewerId) throw new UserFacingError("Esa ya es tu rutina.");
-  const { relation, access } = await getViewerAccess(viewerId, ownerId, db);
+  const { relation, access, settings } = await getViewerAccess(viewerId, ownerId, db);
+  // Someone who blocked the viewer, or a stranger hidden from search, does not exist for them.
+  if (!access.found || hiddenFromViewer(relation, settings)) throw new UserFacingError("No encontré a esa persona.");
   if (relation !== "friends" || !access.routine) throw new UserFacingError("No puedes ver la rutina de esta persona.");
   const source = await getActiveRoutineRow(db, ownerId);
   if (!source || !source.days.length) throw new UserFacingError("Esta persona no tiene una rutina activa.");

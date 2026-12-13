@@ -230,6 +230,17 @@ export function nextPendingIndex(session: TrainingSession, from: number): number
   return null;
 }
 
+/**
+ * Ends the exercise the athlete was in the middle of: a pending exercise with logged sets
+ * becomes "skipped", so its sets are kept and saved as a partial exercise.
+ */
+export function closePartialExercises(session: TrainingSession): TrainingSession {
+  return {
+    ...session,
+    progress: session.progress.map((p) => (p.status === "pending" && p.sets.length > 0 ? { ...p, status: "skipped" } : p)),
+  };
+}
+
 export interface UnsyncedEntry {
   index: number;
   item: TrainingItem;

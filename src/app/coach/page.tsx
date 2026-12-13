@@ -1,6 +1,6 @@
 import { Sparkles } from "lucide-react";
 import { ChatView } from "@/components/coach/ChatView";
-import { CoachNotConfiguredNotice, CoachPremiumCard } from "@/components/coach/CoachUnavailable";
+import { CoachNotConfiguredNotice, CoachPremiumCard, CoachTemporarilyUnavailableCard } from "@/components/coach/CoachUnavailable";
 import { BackButton } from "@/components/ui/BackButton";
 import { isCoachEnabled } from "@/ai/coach";
 import { COACH_ONBOARDING_MESSAGE } from "@/domain/coachRouting";
@@ -15,8 +15,10 @@ export const metadata = { title: "Coach" };
 export default async function CoachPage({ searchParams }: { searchParams: Promise<{ start?: string }> }) {
   const user = await requireUser();
   // Only people with the coach get the chat. Members never see configuration details:
-  // without credentials admins get a short notice and everyone else the premium card.
-  const chatOn = isCoachEnabled() && coachEntitled(user);
+  // without credentials admins get a short notice, members who have the coach a neutral
+  // "not available" card and everyone else the premium card.
+  const entitled = coachEntitled(user);
+  const chatOn = isCoachEnabled() && entitled;
   const [messages, { start }] = await Promise.all([chatOn ? getRecentChatMessages(user.id, 50) : Promise.resolve([]), searchParams]);
   return (
     <main className="flex flex-col gap-4">
@@ -41,6 +43,8 @@ export default async function CoachPage({ searchParams }: { searchParams: Promis
         />
       ) : user.isAdmin ? (
         <CoachNotConfiguredNotice />
+      ) : entitled ? (
+        <CoachTemporarilyUnavailableCard />
       ) : (
         <CoachPremiumCard />
       )}

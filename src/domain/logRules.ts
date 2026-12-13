@@ -24,6 +24,16 @@ export const MAX_JUMP_RATIO = 2.5;
 export const JUMP_MIN_KG = 20;
 /** Estimated 1RM ceiling for the first weighted log of an exercise (no history to compare). */
 export const FIRST_LOG_MAX_E1RM_KG = 500;
+/**
+ * Sets of one exercise on one day, across every log of that day (a real session rarely
+ * passes 8). Per-set checks alone let one request carry 30 × 30 maxed-out sets.
+ */
+export const MAX_SETS_PER_EXERCISE_PER_DAY = 12;
+/**
+ * Strength XP one day can earn across every log (about 40 t of volume; a real session earns
+ * 500-900). Bounds what a ratcheted series of plausible-looking logs can farm.
+ */
+export const MAX_STRENGTH_XP_PER_DAY = 4000;
 /** Shorter cardio logs are saved but earn no XP, records or mission progress. */
 export const MIN_CARDIO_MINUTES = 3;
 /** Minutes of one cardio log that count toward XP. */
@@ -115,6 +125,38 @@ export function strengthSetsError(
   for (const set of sets) {
     const error = strengthSetError(set, bests, options);
     if (error) return error;
+  }
+  return null;
+}
+
+/** What the athlete already logged on a day (every workout of that date). */
+export interface DayStrengthLoad {
+  /** Sets saved per exercise id. */
+  setsByExercise: Record<string, number>;
+  /** Strength XP those sets earned. */
+  xp: number;
+}
+
+/**
+ * Why a log does not fit in its day, or null when it does: no exercise may pass
+ * MAX_SETS_PER_EXERCISE_PER_DAY sets and the day may not pass MAX_STRENGTH_XP_PER_DAY.
+ * `logXp` is the strength XP of the new sets.
+ */
+export function dailyStrengthError(
+  day: DayStrengthLoad,
+  log: { exerciseId: string; exerciseName: string; sets: number }[],
+  logXp: number,
+): string | null {
+  const added = new Map<string, number>();
+  for (const entry of log) {
+    const total = (added.get(entry.exerciseId) ?? day.setsByExercise[entry.exerciseId] ?? 0) + entry.sets;
+    added.set(entry.exerciseId, total);
+    if (total > MAX_SETS_PER_EXERCISE_PER_DAY) {
+      return `Son más de ${MAX_SETS_PER_EXERCISE_PER_DAY} series de ${entry.exerciseName} en un día, el máximo por ejercicio. Revisa si registraste series de más.`;
+    }
+  }
+  if (day.xp + logXp > MAX_STRENGTH_XP_PER_DAY) {
+    return `Con esto superas el máximo de XP de fuerza por día (${formatDecimal(MAX_STRENGTH_XP_PER_DAY)} XP). Revisa los pesos y las repeticiones.`;
   }
   return null;
 }

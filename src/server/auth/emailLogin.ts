@@ -58,7 +58,7 @@ export const EMAIL_LOGIN_MESSAGES = {
   codeFormat: "El código tiene 6 dígitos.",
   wrongCode: "El código no es correcto. Revísalo e inténtalo de nuevo.",
   tooManyAttempts: "Demasiados códigos incorrectos. Pide un código nuevo.",
-  expired: "El código caducó o ya no es válido. Pide uno nuevo.",
+  expired: "El código venció o ya no es válido. Pide uno nuevo.",
   verifyUnavailable: "No pudimos comprobar el código ahora. Inténtalo de nuevo en unos minutos.",
   signInFailed: "No pudimos completar el ingreso. Pide un código nuevo e inténtalo otra vez.",
   refused: "No pudimos iniciar sesión con ese correo. Entra con Google o acércate a recepción.",

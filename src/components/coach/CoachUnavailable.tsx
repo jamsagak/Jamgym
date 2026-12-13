@@ -1,6 +1,7 @@
-import { Crown, TriangleAlert } from "lucide-react";
+import { Crown, Sparkles, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { COACH_TEMPORARILY_UNAVAILABLE_MESSAGE } from "@/ai/coach";
 import { brand } from "@/brand";
 
 /** /coach for people without the coach: a friendly premium card, no message box. */
@@ -12,6 +13,28 @@ export function CoachPremiumCard() {
         titleAs="h2"
         title={`${brand.coachName} es premium`}
         body="Tu entrenador con IA registra tus entrenamientos, ajusta tu rutina y responde tus dudas. Consulta en recepción cómo activarlo."
+        action={
+          <Link href="/" className="btn-primary">
+            Volver a Hoy
+          </Link>
+        }
+      />
+    </div>
+  );
+}
+
+/**
+ * /coach for members who have the coach while the server cannot run it: no upsell (they
+ * already have it), no configuration details.
+ */
+export function CoachTemporarilyUnavailableCard() {
+  return (
+    <div className="card">
+      <EmptyState
+        icon={Sparkles}
+        titleAs="h2"
+        title={`${brand.coachName} no está disponible`}
+        body={COACH_TEMPORARILY_UNAVAILABLE_MESSAGE}
         action={
           <Link href="/" className="btn-primary">
             Volver a Hoy

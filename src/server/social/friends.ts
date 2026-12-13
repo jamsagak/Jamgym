@@ -11,12 +11,20 @@ import { UserFacingError } from "../errors";
 import { createRateLimiter } from "../rateLimit";
 import { customAvatarColumns, personImage } from "../users/avatars";
 import type { AvatarSource } from "@/domain/avatar";
-import { blockStateBetween, getFriendshipBetween, listFriendIds, lockPair, noBlockBetween, relationBetween } from "./access";
+import {
+  blockStateBetween,
+  getFriendshipBetween,
+  getViewerAccess,
+  listFriendIds,
+  lockPair,
+  noBlockBetween,
+  relationBetween,
+} from "./access";
 import { createNotification, deleteNotificationsBetween, markRequestNotificationsRead } from "./notifications";
 import { getPrivacySettings } from "./privacy";
 import { findUserIdByInviteToken, findUserIdByUsername } from "./usernames";
 import { cancelTogetherBetween } from "../together/invites";
-import type { Relation } from "@/domain/privacy";
+import { hiddenFromViewer, type Relation } from "@/domain/privacy";
 
 /** A declined request can be sent again after this many days. */
 export const DECLINED_COOLDOWN_DAYS = 30;
@@ -41,11 +49,18 @@ function toCard(row: { userId: string; username: string | null; name: string | n
 /** Same answer as an unknown username, so a hidden person's account is never confirmed. */
 const NOT_FOUND = "No encontré a esa persona.";
 
-/** Resolves a username to a user the actor may interact with (blocked by them → not found). */
-export async function requireTarget(actorId: string, username: string): Promise<string> {
+/**
+ * Resolves a username to a user the actor may interact with. Someone who blocked the actor,
+ * and a stranger hidden from search (hiddenFromViewer), answer exactly like an unknown
+ * username, so no action by username confirms that a hidden account exists.
+ * `allowHidden`: the caller applies its own hidden-person rule (friend requests).
+ */
+export async function requireTarget(actorId: string, username: string, options: { allowHidden?: boolean } = {}): Promise<string> {
   const targetId = await findUserIdByUsername(username);
   if (!targetId) throw new UserFacingError(NOT_FOUND);
-  if ((await blockStateBetween(getDb(), actorId, targetId)) === "blocked_by") throw new UserFacingError(NOT_FOUND);
+  const { relation, settings } = await getViewerAccess(actorId, targetId, getDb());
+  if (relation === "blocked_by") throw new UserFacingError(NOT_FOUND);
+  if (!options.allowHidden && hiddenFromViewer(relation, settings)) throw new UserFacingError(NOT_FOUND);
   return targetId;
 }
 
@@ -60,7 +75,8 @@ export type SendRequestResult = "sent" | "accepted" | "already_sent" | "already_
  * invite link or QR (sendFriendRequestByInvite). The refusal is the neutral "not found".
  */
 export async function sendFriendRequest(actorId: string, username: string, now: Date = new Date()): Promise<SendRequestResult> {
-  const targetId = await requireTarget(actorId, username);
+  // Hidden people are checked inside the request's lock (a pending request still answers).
+  const targetId = await requireTarget(actorId, username, { allowHidden: true });
   return sendRequestTo(actorId, targetId, "username", now);
 }
 

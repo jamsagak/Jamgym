@@ -12,6 +12,7 @@ import { beep, unlockAudio, useNow, useWakeLock, vibrate } from "./hooks";
 import { CardioScreen, FinishScreen, PreviewScreen, RestScreen, StrengthScreen, WarmUpScreen } from "./screens";
 import {
   clearSession,
+  closePartialExercises,
   createSession,
   fmtKg,
   formatClock,
@@ -221,9 +222,8 @@ export function TrainingPlayer({ plan: initialPlan, picker }: { plan: TrainingPl
   const finishNow = () => {
     setExitOpen(false);
     update((s) => ({
-      ...s,
       // Sets already done in the current exercise are kept (saved as a partial exercise).
-      progress: s.progress.map((p) => (p.status === "pending" && p.sets.length > 0 ? { ...p, status: "skipped" } : p)),
+      ...closePartialExercises(s),
       phase: "finish",
       finishedAt: Date.now(),
       restEndsAt: null,

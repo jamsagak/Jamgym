@@ -27,9 +27,10 @@ export function LogForm({ exercise, today, strengthDefaults, cardioDefaults }: L
   const { show, showAchievements } = useToast();
   const [pending, startTransition] = useTransition();
   const [date, setDate] = useState(today);
-  // One id per submission: a retry after a lost response finds the saved workout instead of
-  // logging it twice. A new id is drawn once it is saved.
-  const clientId = useRef<string>(crypto.randomUUID());
+  // One id per submitted content: resending the same form after a lost response finds the saved
+  // workout instead of logging it twice. Editing the form in between draws a new id, so the
+  // changed values are saved instead of being taken for the earlier attempt.
+  const attempt = useRef<{ id: string; payload: string } | null>(null);
 
   const initialRows = Array.from({ length: strengthDefaults?.sets ?? 3 }, () => ({
     // No extra load (bodyweight): leave the field empty; it saves as 0.
@@ -79,10 +80,14 @@ export function LogForm({ exercise, today, strengthDefaults, cardioDefaults }: L
             ],
           };
 
+    const payload = JSON.stringify(input);
+    if (attempt.current?.payload !== payload) attempt.current = { id: crypto.randomUUID(), payload };
+    const clientId = attempt.current.id;
+
     startTransition(async () => {
       let result: Awaited<ReturnType<typeof logWorkoutAction>>;
       try {
-        result = await logWorkoutAction(input, clientId.current);
+        result = await logWorkoutAction(input, clientId);
       } catch {
         show({ variant: "error", title: "Sin conexión", description: OFFLINE_MESSAGE });
         return;
@@ -91,7 +96,7 @@ export function LogForm({ exercise, today, strengthDefaults, cardioDefaults }: L
         show({ variant: "error", title: "No se pudo guardar", description: result.error });
         return;
       }
-      clientId.current = crypto.randomUUID();
+      if (attempt.current?.id === clientId) attempt.current = null;
       if (result.data.alreadySaved) {
         show({ variant: "info", title: "Ya estaba guardado", description: "No se registró dos veces." });
         return;

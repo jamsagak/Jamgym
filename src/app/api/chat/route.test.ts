@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Anthropic from "@anthropic-ai/sdk";
-import { COACH_NOT_CONFIGURED_ADMIN_MESSAGE, COACH_PREMIUM_MESSAGE, isCoachEnabled } from "@/ai/coach";
+import { COACH_NOT_CONFIGURED_ADMIN_MESSAGE, COACH_PREMIUM_MESSAGE, COACH_TEMPORARILY_UNAVAILABLE_MESSAGE, isCoachEnabled } from "@/ai/coach";
 import type { AppUser } from "@/server/users/service";
 
 // The route reads the user from the session; tests swap in a fake current user.
@@ -69,12 +69,21 @@ describe("POST /api/chat", () => {
   });
 
   it("without credentials tells members the coach is premium, never the configuration, and never calls the API", async () => {
+    current.user = { ...USER, coachAccess: "enabled" };
     const res = await post(JSON.stringify({ message: "hola" }));
     expect(res.status).toBe(200);
     const body = (await res.json()) as { reply: string };
     expect(body).toEqual({ reply: COACH_PREMIUM_MESSAGE, achievements: [], aiEnabled: false });
     expect(body.reply).not.toMatch(/ANTHROPIC|API|configur/i);
     expect(access.reserve).not.toHaveBeenCalled();
+    expect(coachTurn.run).not.toHaveBeenCalled();
+  });
+
+  it("without credentials tells members who have the coach it is unavailable, never the upsell (UX-6)", async () => {
+    const res = await post(JSON.stringify({ message: "hola" }));
+    const body = (await res.json()) as { reply: string };
+    expect(body).toEqual({ reply: COACH_TEMPORARILY_UNAVAILABLE_MESSAGE, achievements: [], aiEnabled: false });
+    expect(body.reply).not.toMatch(/premium|recepción|ANTHROPIC|configur/i);
     expect(coachTurn.run).not.toHaveBeenCalled();
   });
 
