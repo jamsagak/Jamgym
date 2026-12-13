@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { BackButton } from "./BackButton";
 
 /**
@@ -16,8 +16,11 @@ export function PageHeader({
   back,
   action,
   subtitle,
+  titleRef,
 }: {
   title: string;
+  /** Makes the title a focus target (e.g. to return focus after a full-screen overlay). */
+  titleRef?: Ref<HTMLHeadingElement>;
   eyebrow?: ReactNode;
   back?: { fallback: string; label?: string };
   action?: ReactNode;
@@ -26,7 +29,9 @@ export function PageHeader({
   const heading = (
     <div className="min-w-0">
       {eyebrow && <p className="t-eyebrow mb-1">{eyebrow}</p>}
-      <h1 className="t-display">{title}</h1>
+      <h1 ref={titleRef} tabIndex={titleRef ? -1 : undefined} className={titleRef ? "t-display outline-none" : "t-display"}>
+        {title}
+      </h1>
       {subtitle && <p className="t-meta mt-1">{subtitle}</p>}
     </div>
   );

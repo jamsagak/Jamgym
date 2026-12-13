@@ -342,11 +342,18 @@ retry, never counted by the breaker) and the welcome simply does not appear. Log
   cleared on sign-out, unlink, or when TNT says the member is gone. The payload is never stored server-side
   or sent to the coach, friends, notifications or logs.
 - **Door welcome** (`/acceso`): while the QR is on screen and the page is visible, the page polls
-  `GET /api/access-events/latest` every 2.5 s (at most 10 min). The endpoint takes no member id: it asks TNT
+  `GET /api/access-events/latest` every 2.5 s for the first 2 min, then every 6 s (at most 10 min; a
+  `Retry-After` on 429/503 is honoured up to 30 s; only 401/403 end it). The endpoint takes no member id: it asks TNT
   for the session user's own link and answers `{ supported, event }` with `Cache-Control: no-store` (503 when
-  TNT cannot answer, so the page polls again). The first answer is the baseline; only a different, newer event
-  id opens a full-screen "¡Bienvenido, {nombre}!" (with today's session and "Empezar entrenamiento") or "No se
-  pudo abrir la puerta" with TNT's reason. Events are never stored or logged. Unlinked, TNT off or an older
+  TNT or the database cannot answer, so the page polls again). The server shares one TNT answer per member while
+  it is in flight and for 2 s after (in memory, never logged), so extra tabs or a loop cost TNT at most one call
+  per member per 2 s. **TNT has a single rate limit per secret (default 600/min) for every Jamgym call**: welcome
+  polling shares it with the QR summary, the membership gate and linking, so about 25 members in their first two
+  minutes on the QR (or 60 later on) at the same moment can still starve those calls (429 → `unavailable` / cached data) until the window resets. The
+  first answer is the baseline; only a different, newer event id opens a full-screen "¡Hola, {nombre}!" (neutral
+  wording; with today's session and "Empezar entrenamiento") or "No se pudo abrir la puerta" with TNT's reason. A
+  denial keeps the watch going (the member can fix it at reception and scan again); a granted event ends it.
+  Closing either returns focus to the QR screen. Events are never stored or logged. Unlinked, TNT off or an older
   TNT: `supported: false` and the QR screen works as before. With the fake TNT a new check-in arrives about 6 s
   into each visit; `/acceso?demo=denegado` makes it a denial.
 - **Trainers** (`trainer_profiles`): granted when the email resolves to an active TNT staff user with role

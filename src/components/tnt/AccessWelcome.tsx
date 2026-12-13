@@ -1,18 +1,20 @@
 "use client";
 
 import { Check, DoorClosedLocked, MoonStar } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { StartTrainingButton } from "@/components/training/TrainingEntry";
 import {
-  ACCESS_POLL_INTERVAL_MS,
   ACCESS_WATCH_LIMIT_MS,
+  endsWatch,
   INITIAL_WATCH_STATE,
-  isRetryableStatus,
+  isTerminalStatus,
   nextWatchStep,
   parseAccessAnswer,
+  pollDelay,
   type WatchedAccessEvent,
   type WatchState,
+  welcomeCopy,
 } from "./accessWatch";
 
 /** Today's planned session for the welcome (null on a rest day). */
@@ -31,8 +33,10 @@ export interface WelcomeInfo {
 
 /**
  * Polls the member's latest door event while `enabled` (the QR is on screen) and the page
- * is visible, every 2.5 s for at most 10 minutes. Stops for good once a new event is
- * shown, when the feature is unsupported, or on an auth answer (401/403).
+ * is visible, every 2.5 s and then slower (see pollDelay), for at most 10 minutes. A denial
+ * is shown and the watch goes on (the member may fix it at reception and scan again);
+ * it stops for good once a granted event is shown, when the feature is unsupported, or
+ * on an auth answer (401/403). Any other failure is tried again.
  */
 export function useAccessEventWatch(enabled: boolean, demo?: string): [WatchedAccessEvent | null, () => void] {
   const [event, setEvent] = useState<WatchedAccessEvent | null>(null);
@@ -70,10 +74,14 @@ export function useAccessEventWatch(enabled: boolean, demo?: string): [WatchedAc
       controller = current;
       let answer = null;
       let terminal = false;
+      let retryAfter: string | null = null;
       try {
         const response = await fetch(url, { cache: "no-store", credentials: "same-origin", headers: { accept: "application/json" }, signal: current.signal });
         if (response.ok) answer = parseAccessAnswer(await response.json());
-        else terminal = !isRetryableStatus(response.status);
+        else {
+          terminal = isTerminalStatus(response.status);
+          retryAfter = response.headers.get("retry-after");
+        }
       } catch {
         // Offline, aborted or a body that is not JSON: try again on the next tick.
       }
@@ -84,14 +92,15 @@ export function useAccessEventWatch(enabled: boolean, demo?: string): [WatchedAc
         const step = nextWatchStep(state, answer);
         if (step.kind === "stop") return stop();
         if (step.kind === "show") {
-          finished.current = true;
-          stop();
           setEvent(step.event);
-          return;
+          if (endsWatch(step.event)) {
+            finished.current = true;
+            return stop();
+          }
         }
         state = step.state;
       }
-      schedule(ACCESS_POLL_INTERVAL_MS);
+      schedule(pollDelay(Date.now() - startedAt, retryAfter));
     };
 
     function onVisibility() {
@@ -124,13 +133,34 @@ function buzz(pattern: number[]) {
 /**
  * Full-screen result of the door scan: the welcome (granted) or the denial. Transform-only
  * entrance animations (off under reduced motion), announced as a status, focus on the heading.
+ * On close, focus goes back to where it was, or to `returnFocus` (the QR screen's title).
  */
-export function AccessResultOverlay({ event, welcome, onClose }: { event: WatchedAccessEvent; welcome: WelcomeInfo; onClose: () => void }) {
+export function AccessResultOverlay({
+  event,
+  welcome,
+  onClose,
+  returnFocus,
+}: {
+  event: WatchedAccessEvent;
+  welcome: WelcomeInfo;
+  onClose: () => void;
+  returnFocus?: RefObject<HTMLElement | null>;
+}) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const granted = event.outcome === "granted";
+  const copy = welcomeCopy(welcome.firstName);
 
   useEffect(() => {
+    const previous = document.activeElement;
+    const fallback = returnFocus?.current;
     headingRef.current?.focus({ preventScroll: true });
+    return () => {
+      const target = previous instanceof HTMLElement && previous !== document.body && previous.isConnected ? previous : fallback;
+      target?.focus({ preventScroll: true });
+    };
+  }, [returnFocus]);
+
+  useEffect(() => {
     buzz(granted ? [40, 60, 90] : [180, 90, 180]);
   }, [granted]);
 
@@ -181,10 +211,10 @@ export function AccessResultOverlay({ event, welcome, onClose }: { event: Watche
             {/* The denial never wears brand red: the eyebrow goes neutral there. */}
             {event.gymName && <p className={granted ? "t-eyebrow" : "text-eyebrow font-semibold text-muted uppercase"}>{event.gymName}</p>}
             <h2 id="acceso-resultado" ref={headingRef} tabIndex={-1} className="t-display text-balance outline-none">
-              {granted ? (welcome.firstName ? `¡Bienvenido, ${welcome.firstName}!` : "¡Bienvenido!") : "No se pudo abrir la puerta"}
+              {granted ? copy.heading : "No se pudo abrir la puerta"}
             </h2>
             <p className={`t-headline max-w-[32ch] text-balance ${granted ? "text-ink-2" : "font-normal text-muted"}`}>
-              {granted ? "Es hora de entrenar" : (event.reason ?? "Acércate a recepción para ayudarte.")}
+              {granted ? copy.line : (event.reason ?? "Acércate a recepción para ayudarte.")}
             </p>
           </div>
 

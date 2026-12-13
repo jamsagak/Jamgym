@@ -9,7 +9,7 @@
 import type { DevAccessScenario, DevFakeTntGateway } from "./devFakeGateway";
 import { getTntGateway } from "./gateway";
 import { getActiveLink } from "./links";
-import { isTntError, type TntAccessEvent } from "./port";
+import { isTntError, type TntAccessEvent, type TntGateway } from "./port";
 
 export type AccessEvent = TntAccessEvent;
 
@@ -40,17 +40,48 @@ export function parseDevAccessScenario(value: string | null | undefined): DevAcc
   return value === "denegado" || value === "denied" ? "denied" : undefined;
 }
 
-export async function getLatestAccessEvent(userId: string, options: { devScenario?: DevAccessScenario } = {}): Promise<AccessEventCheck> {
-  const gateway = getTntGateway();
-  if (gateway.kind === "disabled") return UNSUPPORTED;
-  const link = await getActiveLink(userId);
-  if (!link) return UNSUPPORTED;
+/**
+ * One TNT answer per member is shared for this long after it arrives (and while it is in
+ * flight), however many requests ask: every Jamgym call shares TNT's single rate limit,
+ * so a loop or several open /acceso tabs must not use it up for everyone else.
+ */
+export const ACCESS_EVENT_REUSE_MS = 2_000;
+
+interface SharedCheck {
+  promise: Promise<AccessEventCheck>;
+  /** null while TNT is still answering. */
+  settledAt: number | null;
+}
+
+/** Per gateway instance (a new adapter, e.g. a config change or a test, starts empty). Never logged or persisted. */
+const sharedChecks = new WeakMap<TntGateway, Map<string, SharedCheck>>();
+
+function shared(gateway: TntGateway, key: string, load: () => Promise<AccessEventCheck>): Promise<AccessEventCheck> {
+  let checks = sharedChecks.get(gateway);
+  if (!checks) {
+    checks = new Map();
+    sharedChecks.set(gateway, checks);
+  }
+  const now = Date.now();
+  const fresh = (check: SharedCheck) => check.settledAt === null || now - check.settledAt < ACCESS_EVENT_REUSE_MS;
+  const hit = checks.get(key);
+  if (hit && fresh(hit)) return hit.promise;
+  for (const [k, check] of checks) if (!fresh(check)) checks.delete(k);
+  const check: SharedCheck = { promise: load(), settledAt: null };
+  checks.set(key, check);
+  void check.promise.finally(() => {
+    check.settledAt = Date.now();
+  });
+  return check.promise;
+}
+
+async function askTnt(gateway: TntGateway, tntMemberId: string, devScenario: DevAccessScenario | undefined): Promise<AccessEventCheck> {
   try {
     // The demo scenario only ever reaches the development fake (it refuses to run in production).
     const result =
-      gateway.kind === "dev-fake" && options.devScenario
-        ? await (gateway as DevFakeTntGateway).latestAccessEvent(link.tntMemberId, options.devScenario)
-        : await gateway.latestAccessEvent(link.tntMemberId);
+      gateway.kind === "dev-fake" && devScenario
+        ? await (gateway as DevFakeTntGateway).latestAccessEvent(tntMemberId, devScenario)
+        : await gateway.latestAccessEvent(tntMemberId);
     if (!result.supported) return UNSUPPORTED;
     return { kind: "answer", body: { supported: true, event: result.event ? pickEvent(result.event) : null } };
   } catch (error) {
@@ -58,4 +89,16 @@ export async function getLatestAccessEvent(userId: string, options: { devScenari
     if (isTntError(error, "not_found") || isTntError(error, "disabled") || isTntError(error, "unsupported")) return UNSUPPORTED;
     return { kind: "retry" };
   }
+}
+
+export async function getLatestAccessEvent(userId: string, options: { devScenario?: DevAccessScenario } = {}): Promise<AccessEventCheck> {
+  const gateway = getTntGateway();
+  if (gateway.kind === "disabled") return UNSUPPORTED;
+  // A database hiccup reading the link: the page polls again instead of giving up.
+  const link = await getActiveLink(userId).catch(() => "error" as const);
+  if (link === "error") return { kind: "retry" };
+  if (!link) return UNSUPPORTED;
+  const { tntMemberId } = link;
+  const devScenario = gateway.kind === "dev-fake" ? options.devScenario : undefined;
+  return shared(gateway, `${tntMemberId}|${devScenario ?? ""}`, () => askTnt(gateway, tntMemberId, devScenario));
 }

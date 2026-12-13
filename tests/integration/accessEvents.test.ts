@@ -6,7 +6,8 @@
  * Covers: the member comes from the session user's own active link (never the request),
  * the response carries only the contract's fields, unlinked / revoked / TNT off / older TNT
  * (plain 404) / unknown member are "unsupported", TNT down is a 503 to poll again, an older
- * TNT never opens the circuit breaker, and events are never stored or logged.
+ * TNT never opens the circuit breaker, back-to-back polls share one TNT call per member,
+ * and events are never stored or logged.
  */
 import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
@@ -81,6 +82,7 @@ describe.skipIf(!TEST_URL)("access events: /acceso welcome endpoint (real databa
   let httpGateway: typeof import("@/server/tnt/httpGateway");
   let breaker: typeof import("@/server/tnt/circuitBreaker");
   let route: typeof import("@/app/api/access-events/latest/route");
+  let reuseMs: number;
   let gateway: import("@/server/tnt/httpGateway").HttpTntGateway;
   const consoleLines: string[] = [];
 
@@ -107,7 +109,11 @@ describe.skipIf(!TEST_URL)("access events: /acceso welcome endpoint (real databa
     httpGateway = await import("@/server/tnt/httpGateway");
     breaker = await import("@/server/tnt/circuitBreaker");
     route = await import("@/app/api/access-events/latest/route");
+    reuseMs = (await import("@/server/tnt/accessEvents")).ACCESS_EVENT_REUSE_MS;
   });
+
+  /** Moves the clock past the window in which the server reuses a member's last TNT answer. */
+  const nextWindow = () => vi.advanceTimersByTime(reuseMs);
 
   afterAll(async () => {
     gatewayModule?.setTntGatewayForTests(null);
@@ -115,6 +121,7 @@ describe.skipIf(!TEST_URL)("access events: /acceso welcome endpoint (real databa
   });
 
   beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
     tnt.reset();
     session.user = null;
     consoleLines.length = 0;
@@ -138,10 +145,11 @@ describe.skipIf(!TEST_URL)("access events: /acceso welcome endpoint (real databa
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
-  it("the linked member's latest event, only the contract's fields, never cached; the request cannot pick another member", async () => {
+  it("the linked member's latest event, only the contract's fields, never HTTP-cached; the request cannot pick another member", async () => {
     const ana = await createTestUser("ana@example.com");
     await createTestUser("beto@example.com").then((beto) => link(beto, "m-beto"));
     await link(ana, "m-ana");
@@ -152,6 +160,7 @@ describe.skipIf(!TEST_URL)("access events: /acceso welcome endpoint (real databa
     const granted: FakeEvent = { id: "att_100", occurredAt: "2026-12-12T07:42:10-05:00", outcome: "granted", reason: null, gymName: "Sede Uno" };
     tnt.members.set("m-ana", granted);
     tnt.members.set("m-beto", { id: "den_200", occurredAt: "2026-12-12T07:43:00-05:00", outcome: "denied", reason: "Tu membresía está congelada.", gymName: "Sede Dos" });
+    nextWindow();
     const res = await poll("?memberId=m-beto");
     expect(res).toMatchObject({ status: 200, body: { supported: true, event: granted } });
     expect(JSON.stringify(res.body)).not.toMatch(/TNT0001|40404040|Recepción|den_200/);
@@ -192,7 +201,10 @@ describe.skipIf(!TEST_URL)("access events: /acceso welcome endpoint (real databa
     await link(ana, "m-ana");
     await signInAs(ana);
     tnt.withoutRoute = true;
-    for (let i = 0; i < 4; i += 1) expect((await poll()).body).toEqual({ supported: false, event: null });
+    for (let i = 0; i < 4; i += 1) {
+      expect((await poll()).body).toEqual({ supported: false, event: null });
+      nextWindow();
+    }
     expect(gateway.breaker.state()).toBe("closed");
     // No retries on that answer: one call per poll.
     expect(tnt.calls).toHaveLength(4);
@@ -212,12 +224,37 @@ describe.skipIf(!TEST_URL)("access events: /acceso welcome endpoint (real databa
     expect(tnt.calls).toHaveLength(calls);
   });
 
+  it("back-to-back polls (extra tabs, a loop) share one TNT call per member until the window passes", async () => {
+    const ana = await createTestUser("ana@example.com");
+    const beto = await createTestUser("beto@example.com");
+    await link(ana, "m-ana");
+    await link(beto, "m-beto");
+    await signInAs(ana);
+    const granted: FakeEvent = { id: "att_1", occurredAt: "2026-12-12T07:42:10-05:00", outcome: "granted", reason: null, gymName: null };
+    tnt.members.set("m-ana", granted);
+    const answers = await Promise.all(Array.from({ length: 5 }, () => poll()));
+    for (let i = 0; i < 5; i += 1) answers.push(await poll());
+    for (const a of answers) expect(a).toMatchObject({ status: 200, body: { supported: true, event: granted } });
+    expect(tnt.calls).toEqual(["GET members/m-ana/access-events/latest"]);
+
+    // Another member is asked separately and never sees Ana's answer.
+    await signInAs(beto);
+    expect((await poll()).body).toEqual({ supported: true, event: null });
+    expect(tnt.calls).toHaveLength(2);
+
+    await signInAs(ana);
+    nextWindow();
+    await poll();
+    expect(tnt.calls).toHaveLength(3);
+  });
+
   it("events are never stored in the database nor written to the logs", async () => {
     const ana = await createTestUser("ana@example.com");
     await link(ana, "m-ana");
     await signInAs(ana);
     tnt.members.set("m-ana", { id: "den_secret_77", occurredAt: "2026-12-12T07:43:00-05:00", outcome: "denied", reason: "Tu membresía está congelada.", gymName: "Sede Uno" });
     await poll();
+    nextWindow();
     tnt.members.set("m-ana", { id: "att_secret_78", occurredAt: "not-a-date", outcome: "granted", reason: null, gymName: null });
     expect((await poll()).status).toBe(503);
 

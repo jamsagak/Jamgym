@@ -7,8 +7,14 @@
  * clock, so a phone with the wrong time still works.
  */
 
-/** Poll interval while the QR is visible. */
+/** Poll interval while the QR is visible, for the first {@link ACCESS_FAST_POLL_MS}. */
 export const ACCESS_POLL_INTERVAL_MS = 2_500;
+/** Most members scan within a couple of minutes of opening the QR: after that the poll slows down. */
+export const ACCESS_FAST_POLL_MS = 2 * 60_000;
+/** Poll interval after {@link ACCESS_FAST_POLL_MS}. */
+export const ACCESS_SLOW_POLL_INTERVAL_MS = 6_000;
+/** The longest wait a Retry-After answer can impose (the welcome must still feel live). */
+export const ACCESS_MAX_RETRY_AFTER_MS = 30_000;
 /** The poll gives up after this long. */
 export const ACCESS_WATCH_LIMIT_MS = 10 * 60_000;
 
@@ -29,7 +35,8 @@ export type WatchState = { baselineSet: false } | { baselineSet: true; baseline:
 
 export const INITIAL_WATCH_STATE: WatchState = { baselineSet: false };
 
-export type WatchStep = { kind: "continue"; state: WatchState } | { kind: "stop" } | { kind: "show"; event: WatchedAccessEvent };
+/** `show` carries the state to keep watching with (the shown event is the new baseline). */
+export type WatchStep = { kind: "continue"; state: WatchState } | { kind: "stop" } | { kind: "show"; event: WatchedAccessEvent; state: WatchState };
 
 const optionalText = (value: unknown): string | null | undefined =>
   value === null || value === undefined ? null : typeof value === "string" ? value : undefined;
@@ -59,11 +66,38 @@ export function nextWatchStep(state: WatchState, answer: AccessAnswer): WatchSte
   if (!event || event.id === state.baseline?.id) return { kind: "continue", state };
   // A different but older event (e.g. the baseline check-in was voided): not a new arrival.
   if (state.baseline && Date.parse(event.occurredAt) < Date.parse(state.baseline.occurredAt)) return { kind: "continue", state };
-  return { kind: "show", event };
+  return { kind: "show", event, state: { baselineSet: true, baseline: { id: event.id, occurredAt: event.occurredAt } } };
 }
 
-/** HTTP statuses after which the poll keeps trying (TNT or the network is having a moment). */
-export const isRetryableStatus = (status: number): boolean => status === 429 || status === 502 || status === 503 || status === 504;
+/**
+ * A granted event ends the watch; a denial keeps it going, because the member usually
+ * sorts it out at reception and scans again.
+ */
+export const endsWatch = (event: WatchedAccessEvent): boolean => event.outcome === "granted";
+
+/** HTTP statuses that end the poll: the session is gone or blocked. Anything else is tried again. */
+export const isTerminalStatus = (status: number): boolean => status === 401 || status === 403;
+
+/**
+ * Wait before the next poll: 2.5 s at first, slower after two minutes, and never sooner
+ * than a Retry-After (in seconds) from a 429/503, up to 30 s.
+ */
+export function pollDelay(elapsedMs: number, retryAfter: string | null = null): number {
+  const base = elapsedMs < ACCESS_FAST_POLL_MS ? ACCESS_POLL_INTERVAL_MS : ACCESS_SLOW_POLL_INTERVAL_MS;
+  const seconds = retryAfter !== null && /^\d+$/.test(retryAfter.trim()) ? Number(retryAfter.trim()) : 0;
+  return Math.max(base, Math.min(seconds * 1_000, ACCESS_MAX_RETRY_AFTER_MS));
+}
+
+/**
+ * The welcome's words. Neutral on purpose: the profile's sex is biological and only feeds
+ * the formulas, so it never picks "Bienvenido" or "Bienvenida".
+ */
+export function welcomeCopy(firstName: string | null): { heading: string; line: string } {
+  return {
+    heading: firstName ? `¡Hola, ${firstName}!` : "¡Hola!",
+    line: "Te damos la bienvenida. Es hora de entrenar.",
+  };
+}
 
 /** "Ana María Pérez" → "Ana"; blank → null. */
 export function firstNameOf(name: string | null | undefined): string | null {

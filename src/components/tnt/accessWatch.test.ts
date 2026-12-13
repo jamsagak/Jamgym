@@ -1,15 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
+  ACCESS_FAST_POLL_MS,
   ACCESS_POLL_INTERVAL_MS,
+  ACCESS_SLOW_POLL_INTERVAL_MS,
   ACCESS_WATCH_LIMIT_MS,
+  endsWatch,
   firstNameOf,
   INITIAL_WATCH_STATE,
-  isRetryableStatus,
+  isTerminalStatus,
   nextWatchStep,
   parseAccessAnswer,
+  pollDelay,
   type AccessAnswer,
   type WatchedAccessEvent,
   type WatchState,
+  welcomeCopy,
 } from "./accessWatch";
 
 const event = (id: string, occurredAt: string, extra: Partial<WatchedAccessEvent> = {}): WatchedAccessEvent => ({
@@ -34,9 +39,23 @@ function run(answers: AccessAnswer[]) {
 }
 
 describe("access welcome poll", () => {
-  it("polls every 2.5 s for at most 10 minutes", () => {
+  it("polls every 2.5 s for two minutes, then every 6 s, for at most 10 minutes", () => {
     expect(ACCESS_POLL_INTERVAL_MS).toBe(2_500);
     expect(ACCESS_WATCH_LIMIT_MS).toBe(600_000);
+    expect(pollDelay(0)).toBe(2_500);
+    expect(pollDelay(ACCESS_FAST_POLL_MS - 1)).toBe(2_500);
+    expect(pollDelay(ACCESS_FAST_POLL_MS)).toBe(ACCESS_SLOW_POLL_INTERVAL_MS);
+    expect(ACCESS_SLOW_POLL_INTERVAL_MS).toBe(6_000);
+  });
+
+  it("honours Retry-After seconds (never sooner than the interval, at most 30 s); ignores dates and junk", () => {
+    expect(pollDelay(0, "3")).toBe(3_000);
+    expect(pollDelay(0, "1")).toBe(2_500);
+    expect(pollDelay(ACCESS_FAST_POLL_MS, "10")).toBe(10_000);
+    expect(pollDelay(0, "3600")).toBe(30_000);
+    expect(pollDelay(0, "Wed, 21 Oct 2026 07:28:00 GMT")).toBe(2_500);
+    expect(pollDelay(0, "-5")).toBe(2_500);
+    expect(pollDelay(0, null)).toBe(2_500);
   });
 
   it("the first answer is the baseline: an event already there never opens the welcome", () => {
@@ -49,11 +68,12 @@ describe("access welcome poll", () => {
   it("a different, newer event id opens it (granted or denied)", () => {
     const old = event("att_1", "2026-12-12T07:00:00-05:00");
     const fresh = event("att_2", "2026-12-12T07:42:00-05:00");
-    expect(run([answer(old), answer(old), answer(fresh)])).toEqual({ kind: "show", event: fresh });
+    const baselineOf = (e: WatchedAccessEvent) => ({ baselineSet: true, baseline: { id: e.id, occurredAt: e.occurredAt } });
+    expect(run([answer(old), answer(old), answer(fresh)])).toEqual({ kind: "show", event: fresh, state: baselineOf(fresh) });
     const denied = event("den_9", "2026-12-12T12:42:30Z", { outcome: "denied", reason: "Tu membresía está congelada." });
-    expect(run([answer(old), answer(denied)])).toEqual({ kind: "show", event: denied });
+    expect(run([answer(old), answer(denied)])).toEqual({ kind: "show", event: denied, state: baselineOf(denied) });
     // No event at first, then one: it is new.
-    expect(run([answer(null), answer(fresh)])).toEqual({ kind: "show", event: fresh });
+    expect(run([answer(null), answer(fresh)])).toEqual({ kind: "show", event: fresh, state: baselineOf(fresh) });
   });
 
   it("an older event with another id (the baseline was voided) is not a new arrival; offsets are compared as instants", () => {
@@ -63,14 +83,30 @@ describe("access welcome poll", () => {
     expect(run([answer(base), answer(event("den_6", "2026-12-12T07:40:00-05:00", { outcome: "denied" }))]).kind).toBe("show");
   });
 
+  it("a denial keeps the watch going: the same denial again shows nothing, a later check-in shows the welcome", () => {
+    const old = event("att_1", "2026-12-12T07:00:00-05:00");
+    const denied = event("den_2", "2026-12-12T07:41:00-05:00", { outcome: "denied", reason: "Tienes un pago pendiente. Acércate a recepción." });
+    const granted = event("att_3", "2026-12-12T07:44:00-05:00");
+    const base = run([answer(old)]);
+    if (base.kind !== "continue") throw new Error("expected a baseline");
+    const shown = nextWatchStep(base.state, answer(denied));
+    expect(shown.kind).toBe("show");
+    if (shown.kind !== "show") return;
+    expect(endsWatch(shown.event)).toBe(false);
+    expect(nextWatchStep(shown.state, answer(denied))).toEqual({ kind: "continue", state: shown.state });
+    const welcome = nextWatchStep(shown.state, answer(granted));
+    expect(welcome).toMatchObject({ kind: "show", event: granted });
+    if (welcome.kind === "show") expect(endsWatch(welcome.event)).toBe(true);
+  });
+
   it("unsupported stops at once, even before a baseline", () => {
     expect(run([answer(null, false)])).toEqual({ kind: "stop" });
     expect(run([answer(event("att_1", "2026-12-12T07:00:00-05:00")), answer(null, false)])).toEqual({ kind: "stop" });
   });
 
-  it("keeps polling through 429/502/503/504 and stops on anything else (401, 403, 404, 500)", () => {
-    for (const status of [429, 502, 503, 504]) expect(isRetryableStatus(status)).toBe(true);
-    for (const status of [400, 401, 403, 404, 500]) expect(isRetryableStatus(status)).toBe(false);
+  it("stops only on 401/403 and keeps polling through anything else (a 500 is a passing hiccup)", () => {
+    for (const status of [401, 403]) expect(isTerminalStatus(status)).toBe(true);
+    for (const status of [400, 404, 429, 500, 502, 503, 504]) expect(isTerminalStatus(status)).toBe(false);
   });
 });
 
@@ -105,6 +141,14 @@ describe("parseAccessAnswer", () => {
     ]) {
       expect(parseAccessAnswer(body)).toBeNull();
     }
+  });
+});
+
+describe("welcomeCopy", () => {
+  it("greets by first name in neutral words (never assumes Bienvenido / Bienvenida)", () => {
+    expect(welcomeCopy("Ana")).toEqual({ heading: "¡Hola, Ana!", line: "Te damos la bienvenida. Es hora de entrenar." });
+    expect(welcomeCopy(null).heading).toBe("¡Hola!");
+    expect(JSON.stringify([welcomeCopy("Ana"), welcomeCopy(null)])).not.toMatch(/Bienvenid[oa]/);
   });
 });
 

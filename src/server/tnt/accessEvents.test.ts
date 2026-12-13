@@ -5,7 +5,7 @@ import type { TntGateway } from "./port";
 const link = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("@/server/tnt/links", () => ({ getActiveLink: link.get }));
 
-const { getLatestAccessEvent, parseDevAccessScenario } = await import("./accessEvents");
+const { ACCESS_EVENT_REUSE_MS, getLatestAccessEvent, parseDevAccessScenario } = await import("./accessEvents");
 const { setTntGatewayForTests } = await import("./gateway");
 const { DevFakeTntGateway } = await import("./devFakeGateway");
 const { DisabledTntGateway, TntError } = await import("./port");
@@ -74,6 +74,52 @@ describe("getLatestAccessEvent", () => {
     }
     setTntGatewayForTests(gatewayWith(() => Promise.reject(new TypeError("boom"))));
     expect(await getLatestAccessEvent(USER)).toEqual({ kind: "retry" });
+  });
+
+  it("a database error reading the link → retry later (the poll never gives up on it)", async () => {
+    const gateway = gatewayWith(async () => ({ supported: true, event: null }));
+    setTntGatewayForTests(gateway);
+    link.get.mockRejectedValue(new Error("connection reset"));
+    expect(await getLatestAccessEvent(USER)).toEqual({ kind: "retry" });
+    expect(gateway.latestAccessEvent).not.toHaveBeenCalled();
+  });
+
+  it("shares one TNT call per member: concurrent requests and those within the reuse window cost one call", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      let answer!: (value: { supported: true; event: typeof EVENT }) => void;
+      const gateway = gatewayWith(() => new Promise((resolve) => (answer = resolve)));
+      setTntGatewayForTests(gateway);
+      const first = getLatestAccessEvent(USER);
+      const second = getLatestAccessEvent(USER);
+      await vi.waitFor(() => expect(gateway.latestAccessEvent).toHaveBeenCalledTimes(1));
+      // Still in flight after a slow TNT: later requests wait for the same answer.
+      vi.advanceTimersByTime(ACCESS_EVENT_REUSE_MS + 1_000);
+      const third = getLatestAccessEvent(USER);
+      answer({ supported: true, event: EVENT });
+      const expected = { kind: "answer", body: { supported: true, event: EVENT } };
+      expect(await Promise.all([first, second, third])).toEqual([expected, expected, expected]);
+      expect(gateway.latestAccessEvent).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(ACCESS_EVENT_REUSE_MS - 1);
+      expect(await getLatestAccessEvent(USER)).toEqual(expected);
+      expect(gateway.latestAccessEvent).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(1);
+      const next = getLatestAccessEvent(USER);
+      await vi.waitFor(() => expect(gateway.latestAccessEvent).toHaveBeenCalledTimes(2));
+      answer({ supported: true, event: EVENT });
+      expect(await next).toEqual(expected);
+
+      // Another member is never served this member's answer.
+      link.get.mockResolvedValue({ userId: "u-2", tntMemberId: "m-bruno", memberCode: "TNT0002" });
+      const other = getLatestAccessEvent("u-2");
+      await vi.waitFor(() => expect(gateway.latestAccessEvent).toHaveBeenLastCalledWith("m-bruno"));
+      answer({ supported: true, event: null } as never);
+      expect(await other).toEqual({ kind: "answer", body: { supported: true, event: null } });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("the demo scenario reaches only the development fake", async () => {
