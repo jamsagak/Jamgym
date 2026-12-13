@@ -1,11 +1,19 @@
 "use client";
 
 import { Mail, MailCheck } from "lucide-react";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { FormError } from "@/components/ui/FormError";
 import { cancelEmailLoginAction, resendEmailLoginAction, startEmailLoginAction, verifyEmailLoginAction, type EmailCodeSent } from "./actions";
 
 type Step = "closed" | "email" | "code";
+/** Which action the running transition belongs to, so only the clicked button shows it. */
+type Busy = "send" | "verify" | "resend" | "cancel";
+
+/** The resend deadline (epoch ms) and the client time it was set at. */
+interface Deadline {
+  at: number;
+  from: number;
+}
 
 export interface OpenEmailLogin {
   maskedDestination: string;
@@ -13,18 +21,22 @@ export interface OpenEmailLogin {
   notice: string;
 }
 
-/** Seconds left until `at` (epoch ms), ticking every second while positive. */
-function useSecondsUntil(at: number): number {
-  const [now, setNow] = useState(() => Date.now());
+/**
+ * Seconds left until `deadline.at`, ticking every second while positive. The last tick can
+ * be older than the deadline itself (a previous countdown, or the mount), so the count
+ * starts from when the deadline was set: a new deadline never flashes an inflated time.
+ */
+function useSecondsUntil({ at, from }: Deadline): number {
+  const [tick, setTick] = useState(from);
   useEffect(() => {
     if (at <= Date.now()) return;
     const timer = setInterval(() => {
-      setNow(Date.now());
+      setTick(Date.now());
       if (Date.now() >= at) clearInterval(timer);
     }, 1000);
     return () => clearInterval(timer);
   }, [at]);
-  return Math.max(0, Math.ceil((at - now) / 1000));
+  return Math.max(0, Math.ceil((at - Math.max(tick, from)) / 1000));
 }
 
 const formatWait = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
@@ -40,13 +52,22 @@ export function EmailLoginFlow({ next, open }: { next: string; open: OpenEmailLo
   const [email, setEmail] = useState("");
   const [masked, setMasked] = useState(open?.maskedDestination ?? "");
   const [notice, setNotice] = useState<string | null>(open?.notice ?? null);
-  const [resendAt, setResendAt] = useState(() => (open ? Date.parse(open.resendAt) : 0));
+  const [resendAt, setResendAt] = useState<Deadline>(() => ({ at: open ? Date.parse(open.resendAt) : 0, from: Date.now() }));
   const [otp, setOtp] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [busy, setBusy] = useState<Busy | null>(null);
   const emailInput = useRef<HTMLInputElement>(null);
   const codeInput = useRef<HTMLInputElement>(null);
+  const openButton = useRef<HTMLButtonElement>(null);
   const resendIn = useSecondsUntil(resendAt);
+  const noticeId = useId();
+  const destinationId = useId();
+  const isBusy = (action: Busy) => pending && busy === action;
+  const run = (action: Busy, task: () => Promise<void>) => {
+    setBusy(action);
+    startTransition(task);
+  };
   // Focus follows the step, but not on the first render of a reopened code step (no surprise scroll).
   const firstRender = useRef(true);
 
@@ -55,6 +76,7 @@ export function EmailLoginFlow({ next, open }: { next: string; open: OpenEmailLo
       firstRender.current = false;
       return;
     }
+    if (step === "closed") openButton.current?.focus();
     if (step === "email") emailInput.current?.focus();
     if (step === "code") codeInput.current?.focus();
   }, [step]);
@@ -62,7 +84,7 @@ export function EmailLoginFlow({ next, open }: { next: string; open: OpenEmailLo
   const codeSent = (data: EmailCodeSent) => {
     setMasked(data.maskedDestination);
     setNotice(data.notice);
-    setResendAt(Date.parse(data.resendAt));
+    setResendAt({ at: Date.parse(data.resendAt), from: Date.now() });
     setOtp("");
     setStep("code");
   };
@@ -82,7 +104,7 @@ export function EmailLoginFlow({ next, open }: { next: string; open: OpenEmailLo
           <span className="t-meta text-dim">o</span>
           <span className="h-px flex-1 bg-hairline" />
         </div>
-        <button type="button" className="btn-secondary btn-lg w-full" onClick={() => setStep("email")}>
+        <button ref={openButton} type="button" className="btn-secondary btn-lg w-full" onClick={() => setStep("email")}>
           <Mail className="size-5" aria-hidden="true" /> Entrar con mi correo
         </button>
       </>
@@ -96,7 +118,7 @@ export function EmailLoginFlow({ next, open }: { next: string; open: OpenEmailLo
         aria-labelledby="email-login-title"
         onSubmit={(e) => {
           e.preventDefault();
-          startTransition(async () => {
+          run("send", async () => {
             setError(null);
             const result = await startEmailLoginAction(email);
             if (!result.ok) return setError(result.error);
@@ -130,7 +152,7 @@ export function EmailLoginFlow({ next, open }: { next: string; open: OpenEmailLo
         </label>
         {error && <FormError>{error}</FormError>}
         <button type="submit" className="btn-primary btn-lg w-full" disabled={pending || !email.trim()}>
-          {pending ? "Enviando…" : "Enviar código"}
+          {isBusy("send") ? "Enviando…" : "Enviar código"}
         </button>
         <button
           type="button"
@@ -153,7 +175,7 @@ export function EmailLoginFlow({ next, open }: { next: string; open: OpenEmailLo
       aria-labelledby="email-code-title"
       onSubmit={(e) => {
         e.preventDefault();
-        startTransition(async () => {
+        run("verify", async () => {
           setError(null);
           const result = await verifyEmailLoginAction({ otp, next });
           // Success redirects (the action never returns ok).
@@ -173,13 +195,15 @@ export function EmailLoginFlow({ next, open }: { next: string; open: OpenEmailLo
           Escribe el código de 6 dígitos
         </h2>
       </div>
+      {/* Mounted already filled, so a live region alone may stay silent: the code input,
+          which takes focus, names the notice and the address through aria-describedby. */}
       {notice && (
-        <p className="t-body text-muted" role="status">
+        <p id={noticeId} className="t-body text-muted" role="status">
           {notice}
         </p>
       )}
       {masked && (
-        <p className="t-meta">
+        <p id={destinationId} className="t-meta">
           Correo: <span className="font-semibold text-ink">{masked}</span>
         </p>
       )}
@@ -190,18 +214,20 @@ export function EmailLoginFlow({ next, open }: { next: string; open: OpenEmailLo
           className="input num h-14 text-center text-2xl tracking-[0.5em]"
           name="otp"
           value={otp}
+          // No maxLength: the browser would cut a pasted " 123456" or "Tu código es 123456"
+          // before the digits are picked out here.
           onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
           inputMode="numeric"
           autoComplete="one-time-code"
           pattern="[0-9]{6}"
-          maxLength={6}
           aria-label="Código de 6 dígitos"
+          aria-describedby={[notice ? noticeId : null, masked ? destinationId : null].filter(Boolean).join(" ") || undefined}
           aria-invalid={error ? true : undefined}
         />
       </label>
       {error && <FormError>{error}</FormError>}
       <button type="submit" className="btn-primary btn-lg w-full" disabled={pending || otp.length !== 6}>
-        {pending ? "Comprobando…" : "Entrar"}
+        {isBusy("verify") ? "Comprobando…" : "Entrar"}
       </button>
       <div className="-mt-1 flex flex-col gap-1">
         <button
@@ -209,7 +235,7 @@ export function EmailLoginFlow({ next, open }: { next: string; open: OpenEmailLo
           className="btn-ghost w-full"
           disabled={pending || resendIn > 0}
           onClick={() =>
-            startTransition(async () => {
+            run("resend", async () => {
               setError(null);
               const result = await resendEmailLoginAction();
               if (!result.ok) return result.restart ? backToEmail(result.error) : setError(result.error);
@@ -218,14 +244,14 @@ export function EmailLoginFlow({ next, open }: { next: string; open: OpenEmailLo
             })
           }
         >
-          {resendIn > 0 ? `Reenviar código en ${formatWait(resendIn)}` : "Reenviar código"}
+          {isBusy("resend") ? "Enviando…" : resendIn > 0 ? `Reenviar código en ${formatWait(resendIn)}` : "Reenviar código"}
         </button>
         <button
           type="button"
           className="btn-ghost w-full"
           disabled={pending}
           onClick={() =>
-            startTransition(async () => {
+            run("cancel", async () => {
               await cancelEmailLoginAction();
               backToEmail(null);
             })

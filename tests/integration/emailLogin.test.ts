@@ -7,7 +7,8 @@
  *
  * Covers: member email → code → signed in and linked; a non-member gets the same answer
  * and can never sign in; wrong codes (row deleted after 5); expiry; a consumed id cannot
- * be replayed; forged proofs; a member already linked to a Google account signs into it;
+ * be replayed; forged proofs; a member already linked to a Google account signs into it
+ * only when that account's email received the code (otherwise refused);
  * case-insensitive email matching; an account linked to a different member is refused;
  * the database rate limits; an older TNT without the route; cookie flags; and that emails
  * and codes are never logged or kept.
@@ -358,14 +359,27 @@ describe.skipIf(!TEST_URL)("email sign-in (real database, mocked TNT)", () => {
     expect(await emailLogin.completeEmailLogin({ challengeId: again.challengeId, proof: verified.proof }, tooLate)).toBeNull();
   });
 
-  it("a member already linked to a Google account signs into THAT account (even with a different email)", async () => {
-    const googleUser = await createTestUser("ana.google@example.com");
-    await links.createLink(googleUser, { id: "m-ana", code: "TNT0001" }, "email");
+  it("a member already linked to a Google account with the SAME email signs into that account", async () => {
+    const googleUser = await createTestUser("Ana@Example.com");
+    await links.createLink(googleUser, { id: "m-ana", code: "TNT0001" }, "otp");
     await actions.startEmailLoginAction("ana@example.com");
     expect(await enterCode(CODE)).toEqual({ redirected: "/" });
     expect(fake.signedIn!.id).toBe(googleUser);
     expect(await userCount()).toBe(1);
     expect(await rowCount("tnt_member_links")).toBe(1);
+  });
+
+  it("a member linked to an account with a DIFFERENT email is refused: TNT's (unverified) email never opens it", async () => {
+    // e.g. TNT staff changed the member's email to a mailbox they control.
+    const googleUser = await createTestUser("ana.google@example.com");
+    await links.createLink(googleUser, { id: "m-ana", code: "TNT0001" }, "otp");
+    await actions.startEmailLoginAction("ana@example.com");
+    expect(await enterCode(CODE)).toEqual({ ok: false, error: emailLogin.EMAIL_LOGIN_MESSAGES.refused, restart: true });
+    expect(fake.signedIn).toBeNull();
+    expect(await userCount()).toBe(1);
+    expect(await activeLinkOf(googleUser)).toMatchObject({ tntMemberId: "m-ana" });
+    expect(await rowCount("tnt_member_links")).toBe(1);
+    expect(await rowCount("login_challenges")).toBe(0);
   });
 
   it("matches the existing account by lower(email): no duplicate through case differences", async () => {
@@ -397,14 +411,15 @@ describe.skipIf(!TEST_URL)("email sign-in (real database, mocked TNT)", () => {
       await emailLogin.startEmailLogin({ email, ip: null }, at(0));
       await expect(emailLogin.startEmailLogin({ email, ip: null }, at(30))).rejects.toThrow(emailLogin.EMAIL_LOGIN_MESSAGES.resendTooSoon);
       for (let i = 1; i <= 4; i += 1) await emailLogin.startEmailLogin({ email, ip: null }, at(i * 61));
-      await expect(emailLogin.startEmailLogin({ email, ip: null }, at(6 * 61))).rejects.toThrow(emailLogin.EMAIL_LOGIN_MESSAGES.wait);
+      // The wait is the real one: the oldest code leaves the hour window 54 minutes later.
+      await expect(emailLogin.startEmailLogin({ email, ip: null }, at(6 * 61))).rejects.toThrow(emailLogin.EMAIL_LOGIN_MESSAGES.waitMinutes(54));
       // The window rolls: an hour after the first one, a new code is possible again.
       await emailLogin.startEmailLogin({ email, ip: null }, at(3601));
     }
 
     await truncateTables("rate_limit_events, login_challenges");
     for (let i = 0; i < 20; i += 1) await emailLogin.startEmailLogin({ email: `persona${i}@example.com`, ip: "198.51.100.9" }, at(i));
-    await expect(emailLogin.startEmailLogin({ email: "otra@example.com", ip: "198.51.100.9" }, at(30))).rejects.toThrow(emailLogin.EMAIL_LOGIN_MESSAGES.wait);
+    await expect(emailLogin.startEmailLogin({ email: "otra@example.com", ip: "198.51.100.9" }, at(30))).rejects.toThrow(emailLogin.EMAIL_LOGIN_MESSAGES.waitMinutes(60));
     await emailLogin.startEmailLogin({ email: "otra@example.com", ip: "198.51.100.10" }, at(31));
 
     // The buckets are HMACs: no email or IP in the table.
@@ -416,7 +431,7 @@ describe.skipIf(!TEST_URL)("email sign-in (real database, mocked TNT)", () => {
   it("the action limits per client IP from X-Real-IP (not the forgeable X-Forwarded-For)", async () => {
     fake.ip = "192.0.2.50";
     for (let i = 0; i < 20; i += 1) expect((await actions.startEmailLoginAction(`p${i}@example.com`)).ok).toBe(true);
-    expect(await actions.startEmailLoginAction("p20@example.com")).toEqual({ ok: false, error: emailLogin.EMAIL_LOGIN_MESSAGES.wait });
+    expect(await actions.startEmailLoginAction("p20@example.com")).toEqual({ ok: false, error: expect.stringMatching(/^Pediste varios códigos seguidos\. Vuelve a intentarlo en \d+ minutos\.$/) });
     fake.ip = "192.0.2.51";
     expect((await actions.startEmailLoginAction("p20@example.com")).ok).toBe(true);
   });

@@ -12,8 +12,11 @@
  *    link/verify, and on success stores the member and the hash of a one-time proof. The
  *    proof never leaves the server: the server action hands it straight to signIn().
  * 3. completeEmailLogin (the "email-code" Credentials provider's authorize): consumes the
- *    row (single use) and resolves the account: the member's linked account, else the
- *    account with that email (case-insensitive), else a new one; then links the member.
+ *    row (single use) and resolves the account: the member's linked account when its own
+ *    email is the one that received the code, else the account with that email
+ *    (case-insensitive), else a new one; then links the member. A member linked to an
+ *    account with a different email is refused: TNT staff can change a member's email
+ *    without verifying it, so that mailbox must never open someone else's account.
  *
  * Privacy: emails and codes are never logged, put in URLs, or returned to the client
  * (the masked destination is all the page shows). Rows are deleted on success, after too
@@ -47,7 +50,10 @@ export const EMAIL_LOGIN_MESSAGES = {
   invalidEmail: "Escribe un correo válido.",
   sent: "Si ese correo es de un socio de TNT, te enviamos un código. Revisa tu bandeja (y la carpeta de spam).",
   unavailable: "No pudimos enviar el código ahora. Inténtalo más tarde o entra con Google.",
-  wait: "Pediste varios códigos seguidos. Espera unos minutos y vuelve a intentarlo.",
+  /** When the wait is unknown (TNT answered 429): its per-email limit is 5 per rolling hour. */
+  wait: "Pediste varios códigos seguidos. Espera un rato (hasta una hora) y vuelve a intentarlo.",
+  waitMinutes: (minutes: number) =>
+    `Pediste varios códigos seguidos. Vuelve a intentarlo en ${minutes} ${minutes === 1 ? "minuto" : "minutos"}.`,
   resendTooSoon: "Espera un minuto antes de pedir otro código.",
   codeFormat: "El código tiene 6 dígitos.",
   wrongCode: "El código no es correcto. Revísalo e inténtalo de nuevo.",
@@ -58,7 +64,7 @@ export const EMAIL_LOGIN_MESSAGES = {
   refused: "No pudimos iniciar sesión con ese correo. Entra con Google o acércate a recepción.",
 } as const;
 
-/** The account exists but belongs to a different TNT member: refused (neutral message, no details). */
+/** The member and the account do not belong together (another member, or another email): refused (neutral message, no details). */
 export class EmailLoginRefusedError extends Error {
   constructor() {
     super("email login refused");
@@ -95,7 +101,11 @@ async function rateLimit(email: string, ip: string | null, now: Date): Promise<v
   ];
   const result = await hitDbRateLimits(rules, now);
   if (!result.allowed) {
-    throw new UserFacingError(result.retryAfterMs <= EMAIL_LOGIN_RESEND_AFTER_MS ? EMAIL_LOGIN_MESSAGES.resendTooSoon : EMAIL_LOGIN_MESSAGES.wait);
+    throw new UserFacingError(
+      result.retryAfterMs <= EMAIL_LOGIN_RESEND_AFTER_MS
+        ? EMAIL_LOGIN_MESSAGES.resendTooSoon
+        : EMAIL_LOGIN_MESSAGES.waitMinutes(Math.ceil(result.retryAfterMs / 60_000)),
+    );
   }
 }
 
@@ -297,7 +307,8 @@ async function findOrCreateMemberUser(email: string, memberName: string | null, 
  * authorize() of the "email-code" provider. Consumes the verified pre-login row (single
  * use: one DELETE … RETURNING) and returns the account to sign in, or null when the id
  * or proof is not valid (unknown, already used, expired, unverified). Throws
- * EmailLoginRefusedError when that account is linked to a different TNT member.
+ * EmailLoginRefusedError when the member is linked to an account with a different email,
+ * or when the account with this email is linked to a different TNT member.
  */
 export async function completeEmailLogin(input: { challengeId: unknown; proof: unknown }, now: Date = new Date()): Promise<UserRow | null> {
   const { challengeId, proof } = input;
@@ -320,14 +331,19 @@ export async function completeEmailLogin(input: { challengeId: unknown; proof: u
   if (!timingSafeEqual(Buffer.from(row.proofHash), Buffer.from(proofHash))) return null;
   const member = { id: row.tntMemberId, code: row.memberCode };
 
-  // 1. The member's account (even one created with Google and a different email).
+  // 1. The member's linked account, only when its own email received the code. TNT staff
+  // can change a member's email without verifying it, so a different mailbox (one that
+  // could belong to anyone) never opens a linked account, least of all an owner or admin.
   const [linked] = await getDb()
     .select({ user: users })
     .from(tntMemberLinks)
     .innerJoin(users, eq(users.id, tntMemberLinks.userId))
     .where(and(eq(tntMemberLinks.tntMemberId, member.id), isNull(tntMemberLinks.revokedAt)))
     .limit(1);
-  if (linked) return linked.user;
+  if (linked) {
+    if (normalizeLoginEmail(linked.user.email) === row.email) return linked.user;
+    throw new EmailLoginRefusedError();
+  }
 
   // 2. The account with this email, else 3. a new one; then link the member to it.
   const user = await findOrCreateMemberUser(row.email, row.memberName, now);

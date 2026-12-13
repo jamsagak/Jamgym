@@ -18,7 +18,7 @@ export const metadata = { title: "Entrar" };
 const ERRORS: Record<string, string> = {
   AccessDenied: `Esta cuenta no tiene acceso a ${brand.name}.`,
   Configuration: "El inicio de sesión no está bien configurado en el servidor.",
-  OAuthAccountNotLinked: "Ese correo ya tiene una cuenta en la app. Entra con tu correo y el código que te enviamos, o con la cuenta de Google que usaste antes.",
+  OAuthAccountNotLinked: "Ese correo ya tiene una cuenta en la app. Elige «Entrar con mi correo» y te enviaremos un código, o entra con la cuenta de Google que usaste antes.",
   CredentialsSignin: "No pudimos completar el ingreso. Pide un código nuevo e inténtalo otra vez.",
   Verification: "El enlace o el código ya no es válido. Inténtalo de nuevo.",
 };
