@@ -82,6 +82,7 @@ export function AvatarEditor({
   const [preview, setPreview] = useState<string | null>(null);
   const [upload, setUpload] = useState<Upload>({ state: "idle" });
   const [removing, setRemoving] = useState(false);
+  const [confirmingRemove, setConfirmingRemove] = useState(false);
   const busy = upload.state === "uploading" || removing;
 
   useEffect(() => {
@@ -93,6 +94,7 @@ export function AvatarEditor({
 
   const reset = () => {
     setFile(null);
+    setConfirmingRemove(false);
     setUpload({ state: "idle" });
     if (inputRef.current) inputRef.current.value = "";
   };
@@ -100,6 +102,10 @@ export function AvatarEditor({
     if (busy) return;
     reset();
     setOpen(false);
+  };
+
+  const openPicker = () => {
+    if (!busy) inputRef.current?.click();
   };
 
   const pick = (picked: File | undefined) => {
@@ -181,8 +187,11 @@ export function AvatarEditor({
               ref={inputRef}
               id={inputId}
               type="file"
-              accept="image/*"
+              accept={ACCEPTED.join(",")}
               className="sr-only"
+              // The visible buttons below open the picker; keyboard focus stays on them.
+              tabIndex={-1}
+              aria-hidden="true"
               disabled={busy}
               onChange={(e) => pick(e.target.files?.[0])}
             />
@@ -193,17 +202,29 @@ export function AvatarEditor({
                   <button type="button" className="btn-primary w-full" disabled={busy} onClick={save}>
                     Usar esta foto
                   </button>
-                  <label htmlFor={inputId} className={`btn-neutral w-full cursor-pointer ${busy ? "pointer-events-none opacity-50" : ""}`}>
+                  <button type="button" className="btn-neutral w-full" disabled={busy} onClick={openPicker}>
                     <ImagePlus className="size-4" aria-hidden="true" /> Elegir otra
-                  </label>
+                  </button>
                 </>
+              ) : confirmingRemove ? (
+                <div className="flex w-full flex-col gap-2" role="group" aria-labelledby={`${inputId}-remove`}>
+                  <p id={`${inputId}-remove`} className="t-body text-center">
+                    {hasGooglePhoto ? "¿Quitar tu foto? Volverás a tu foto de Google." : "¿Quitar tu foto? Tus amigos verán tu inicial."}
+                  </p>
+                  <button type="button" className="btn-danger w-full" disabled={busy} onClick={remove}>
+                    <Trash2 className="size-4" aria-hidden="true" /> {removing ? "Quitando…" : "Quitar"}
+                  </button>
+                  <button type="button" className="btn-neutral w-full" disabled={busy} onClick={() => setConfirmingRemove(false)}>
+                    Cancelar
+                  </button>
+                </div>
               ) : (
-                <label htmlFor={inputId} className="btn-secondary w-full cursor-pointer">
+                <button type="button" className="btn-secondary w-full" disabled={busy} onClick={openPicker}>
                   <ImagePlus className="size-4" aria-hidden="true" /> Cambiar foto
-                </label>
+                </button>
               )}
-              {hasCustom && !file && (
-                <button type="button" className="btn-danger-quiet w-full" disabled={busy} onClick={remove}>
+              {hasCustom && !file && !confirmingRemove && (
+                <button type="button" className="btn-danger-quiet w-full" disabled={busy} onClick={() => setConfirmingRemove(true)}>
                   <Trash2 className="size-4" aria-hidden="true" /> {hasGooglePhoto ? "Quitar foto y usar la de Google" : "Quitar foto"}
                 </button>
               )}

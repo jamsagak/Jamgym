@@ -245,6 +245,11 @@ describe.skipIf(!TEST_URL)("TNT photo: own photo route and Perfil status (real d
     await link(beto, "m-beto");
     expect(await photoService.getMemberPhotoCard(ana)).toEqual(tnt.members.get("m-ana")!.status);
     expect(await photoService.getMemberPhotoCard(beto)).toEqual(tnt.members.get("m-beto")!.status);
+    // A cached "current" whose expiry has passed (stale snapshot) reads expired, never valid.
+    expect(await photoService.getMemberPhotoCard(ana, { now: new Date("2027-07-01T12:00:00.000Z") })).toEqual({
+      ...tnt.members.get("m-ana")!.status,
+      status: "expired",
+    });
     // The dev preview only applies with the development fake TNT.
     expect(await photoService.getMemberPhotoCard(ana, { devScenario: "missing" })).toEqual(tnt.members.get("m-ana")!.status);
 

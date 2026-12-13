@@ -42,15 +42,40 @@ export function memberPhotoLine(photo: TntPhotoInfo, timeZone?: string): { text:
     }
     case "grace": {
       const until = shortDate(photo.graceUntil, timeZone);
+      const deadline = until ? `Tienes plazo hasta el ${until}` : "Tienes un plazo";
+      // Grace covers an expired photo and no photo at all (no expiry date): say which one.
       return {
-        text: until ? `Tienes plazo hasta el ${until} para actualizarla en recepción.` : "Tienes un plazo para actualizarla en recepción.",
+        text: photo.expiresAt
+          ? `Tu foto venció. ${deadline} para renovarla en recepción.`
+          : `Aún no tienes foto en TNT. ${deadline} para tomártela en recepción.`,
         tone: "warning",
       };
     }
     case "missing":
-      return { text: "Aún no tienes foto en TNT. Pídela en recepción para poder ingresar.", tone: "warning" };
+      return { text: "Aún no tienes foto en TNT. Tómatela en recepción para poder ingresar.", tone: "danger" };
   }
 }
 
-/** Whether TNT has photo bytes to show (a missing photo has none). */
-export const hasPhotoBytes = (photo: TntPhotoInfo): boolean => photo.status !== "missing";
+const isPast = (iso: string | null, now: Date): boolean => {
+  if (!iso) return false;
+  const at = new Date(iso).getTime();
+  return !Number.isNaN(at) && at <= now.getTime();
+};
+
+/**
+ * The status as of `now`. Perfil reads it from the cached membership snapshot, which may be
+ * stale (TNT unreachable, refresh pending): a "current" photo whose expiry already passed is
+ * expired, and a grace whose deadline already passed falls back to expired (there was a
+ * photo) or missing (there was none), as the door would decide.
+ */
+export function photoInfoAt(photo: TntPhotoInfo, now: Date): TntPhotoInfo {
+  if (photo.status === "current" && isPast(photo.expiresAt, now)) return { ...photo, status: "expired" };
+  if (photo.status === "grace" && isPast(photo.graceUntil, now)) {
+    return { status: photo.expiresAt ? "expired" : "missing", expiresAt: photo.expiresAt, graceUntil: null };
+  }
+  return photo;
+}
+
+/** Whether TNT has photo bytes to show (a missing photo, or a grace without one, has none). */
+export const hasPhotoBytes = (photo: TntPhotoInfo): boolean =>
+  photo.status !== "missing" && !(photo.status === "grace" && photo.expiresAt === null);

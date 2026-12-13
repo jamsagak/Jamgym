@@ -7,7 +7,7 @@
  * - nothing here is ever given to friends, trainers, notifications or the coach.
  * Only the photo STATUS travels in the cached membership snapshot (membership.ts).
  */
-import type { TntPhotoInfo, TntPhotoStatus } from "@/domain/tntPhoto";
+import { photoInfoAt, type TntPhotoInfo, type TntPhotoStatus } from "@/domain/tntPhoto";
 import { getTntGateway } from "./gateway";
 import { getActiveLink } from "./links";
 import { getMembership } from "./membership";
@@ -75,6 +75,8 @@ export async function getMemberPhotoCard(
 ): Promise<TntPhotoInfo | null> {
   const view = await getMembership(userId, { now: options.now, schedule: options.schedule });
   if (view.state !== "ok" || !view.snapshot.photo) return null;
-  if (options.devScenario && getTntGateway().kind === "dev-fake") return devPhotoInfo(options.devScenario, options.now ?? new Date());
-  return view.snapshot.photo;
+  const now = options.now ?? new Date();
+  if (options.devScenario && getTntGateway().kind === "dev-fake") return devPhotoInfo(options.devScenario, now);
+  // The snapshot may be stale: re-check its dates against now so an expiry never reads valid.
+  return photoInfoAt(view.snapshot.photo, now);
 }

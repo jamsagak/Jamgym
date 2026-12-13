@@ -46,7 +46,7 @@ export function MemberPhotoRow({ line, tone, showPhoto }: { line: string; tone: 
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="t-headline text-[15px]">Tu foto de socio</span>
         <span className={`t-meta ${LINE_TONES[tone]}`}>{line}</span>
-        <span className="t-meta text-faint">Solo tú la ves en la app.</span>
+        {showPhoto && <span className="t-meta text-faint">Solo tú la ves en la app.</span>}
       </span>
     </div>
   );
