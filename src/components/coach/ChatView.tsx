@@ -7,6 +7,7 @@ import { AchievementBadge } from "@/components/game/AchievementBadge";
 import { IconTile } from "@/components/ui/IconTile";
 import { useToast } from "@/components/ui/Toast";
 import { useReducedMotion } from "@/components/ui/useReducedMotion";
+import { coachQuotaLabel } from "@/domain/coachQuota";
 import { Markdown } from "./Markdown";
 import { brand } from "@/brand";
 
@@ -33,16 +34,20 @@ const SUGGESTIONS = [
 export function ChatView({
   initialMessages,
   autoSend,
+  quota: initialQuota = null,
 }: {
   initialMessages: ChatMessage[];
   /** Message sent automatically once on mount (e.g. after onboarding). */
   autoSend?: string;
+  /** Messages left today and the daily limit (members only; null = unlimited, no counter). */
+  quota?: { remaining: number; limit: number } | null;
 }) {
   const router = useRouter();
   const { showAchievements } = useToast();
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
+  const [quota, setQuota] = useState(initialQuota);
   const bottomRef = useRef<HTMLDivElement>(null);
   const autoSent = useRef(false);
   const reducedMotion = useReducedMotion();
@@ -73,7 +78,15 @@ export function ChatView({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message }),
       });
-      const data = (await res.json()) as { reply?: string; error?: string | boolean; achievements?: ChatAchievement[]; changed?: boolean };
+      const data = (await res.json()) as {
+        reply?: string;
+        error?: string | boolean;
+        achievements?: ChatAchievement[];
+        changed?: boolean;
+        remaining?: number | null;
+      };
+      const left = data.remaining;
+      if (typeof left === "number") setQuota((q) => (q ? { ...q, remaining: left } : q));
       const reply = data.reply ?? (typeof data.error === "string" ? data.error : "No se pudo contactar con el coach.");
       const achievements = data.achievements ?? [];
       setMessages((m) => [...m, { id: `reply-${Date.now()}`, role: "assistant", content: reply, achievements }]);
@@ -210,6 +223,11 @@ export function ChatView({
             )}
           </button>
         </form>
+        {quota && (
+          <p className={`mx-auto mt-1.5 max-w-xl px-3 text-center text-xs ${quota.remaining <= 0 ? "text-warning" : "text-muted"}`} aria-live="polite">
+            {coachQuotaLabel(quota.remaining, quota.limit)}
+          </p>
+        )}
       </div>
     </div>
   );

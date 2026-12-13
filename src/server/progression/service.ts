@@ -26,7 +26,7 @@ import { today } from "../clock";
 import { UserFacingError } from "../errors";
 import { requireExercise } from "../exercises/service";
 import { exerciseVisibleTo } from "../exercises/visibility";
-import { getActiveRoutineRow } from "../routines/repository";
+import { getActiveRoutineRow, routineStartedOn } from "../routines/repository";
 import {
   getCardioSessions,
   getCardioSessionsByExercise,
@@ -105,7 +105,7 @@ export function cycleContextOf(
 export async function getCycleContext(userId: string, db: DbExecutor = getDb()): Promise<CycleContext> {
   const [routine, profile] = await Promise.all([getActiveRoutineRow(db, userId), ensureProfileRow(db, userId)]);
   if (!routine) return cycleContextOf(profile, null);
-  const startedOn = today(routine.createdAt);
+  const startedOn = routineStartedOn(routine);
   return cycleContextOf(profile, {
     cycleAnchor: mesocycleAnchor({ cycleStartDate: routine.cycleStartDate, routineStartedOn: startedOn }),
     startedOn,
@@ -122,8 +122,9 @@ export interface RecommendationOptions {
 /**
  * Next prescription for an exercise: the progression engine's result with this week's
  * mesocycle phase applied on top. A routine can override the rep range / sets.
- * Sessions done during planned deload weeks are ignored, so the lighter deload work
- * never reads as a stall and the week after a deload resumes from pre-deload numbers.
+ * Sessions done during planned deload weeks are ignored (this routine's cycle, and sessions
+ * marked as deload under a routine replaced since), so the lighter deload work never reads as
+ * a stall and the week after a deload, or a new routine, resumes from pre-deload numbers.
  */
 export async function getRecommendation(
   userId: string,
@@ -136,7 +137,7 @@ export async function getRecommendation(
     requireExercise(userId, exerciseId),
     options.cycle ?? getCycleContext(userId, db),
   ]);
-  const query = { skipDeloadWeeksOf: cycle.anchorDate };
+  const query = { skipDeloadWeeksOf: cycle.anchorDate, skipDeloadSessions: true };
   const sessions =
     exercise.type === "cardio"
       ? { cardio: await getCardioSessions(db, userId, exercise.id, CARDIO_SESSIONS, query), strength: [] }
@@ -172,7 +173,7 @@ export async function getRecommendations(
   // Same error as requireExercise.
   if (ids.some((id) => !byId.has(id))) throw new UserFacingError("No encontré ese ejercicio.");
 
-  const query = { skipDeloadWeeksOf: cycle.anchorDate };
+  const query = { skipDeloadWeeksOf: cycle.anchorDate, skipDeloadSessions: true };
   const [cardio, strength] = await Promise.all([
     getCardioSessionsByExercise(db, userId, rows.filter((r) => r.type === "cardio").map((r) => r.id), CARDIO_SESSIONS, query),
     getStrengthSessionsByExercise(db, userId, rows.filter((r) => r.type !== "cardio").map((r) => r.id), STRENGTH_SESSIONS, query),

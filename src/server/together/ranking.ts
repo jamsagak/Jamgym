@@ -6,8 +6,8 @@
  * Known gaps (accepted for v1):
  * - `planned` comes from the routine's scheduled weekdays (like the training streak), while
  *   the `train_days` mission still uses the athlete profile's `daysPerWeek`.
- * - There is no routine history: a routine switched mid-week starts counting on the day it
- *   was created, so that week's earlier sessions drop out of `done`.
+ * - A routine switched mid-week starts counting on the day it became active, so that week's
+ *   earlier sessions drop out of `done`.
  */
 import { getDb, type DbExecutor } from "@/db/client";
 import type { RoutineRow } from "@/db/schema";
@@ -16,7 +16,7 @@ import { decideProfileAccess } from "@/domain/privacy";
 import { planStartDate } from "@/domain/routineWeek";
 import { planAdherence, rankAdherence } from "@/domain/together";
 import { today } from "../clock";
-import { getActiveRoutineRow, getActiveRoutineRows } from "../routines/repository";
+import { getActiveRoutineRow, getActiveRoutineRows, routineStartedOn } from "../routines/repository";
 import { listFriendIds } from "../social/access";
 import { getPrivacySettingsMap } from "../social/privacy";
 import { getTrainedDatesForUsers } from "../workouts/repository";
@@ -55,7 +55,7 @@ function adherenceOf(routine: RoutineRow, trainedDates: readonly string[], week:
     trainedDates,
     weekStart: week.start,
     weekEnd: week.end,
-    routineStartedOn: today(routine.createdAt),
+    routineStartedOn: routineStartedOn(routine),
   });
 }
 
@@ -74,7 +74,7 @@ export async function getMyWeekProgress(userId: string, weekOf: string = today()
   const { planned, done } = adherenceOf(routine, dates.get(userId) ?? [], week);
   const startsOn = planStartDate({
     scheduledDays: routine.days.map((d) => d.dayOfWeek),
-    routineStartedOn: today(routine.createdAt),
+    routineStartedOn: routineStartedOn(routine),
     today: weekOf,
   });
   return { planned, done, startsOn };

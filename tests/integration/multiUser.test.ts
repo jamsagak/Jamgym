@@ -113,6 +113,14 @@ describe.skipIf(!TEST_URL)("multi-user isolation (services + coach tools, real d
     await expect(exercises.updateExerciseGuide(b, { exerciseId: ids.bench!, tips: ["hack"] })).rejects.toThrow(/compartida/);
     const edited = await exercises.updateExerciseGuide(a, { exerciseId: ids.bench!, tips: ["Escápulas atrás."] }, { canEditGlobal: true });
     expect(edited.tips).toEqual(["Escápulas atrás."]);
+    // Through the coach, an admin's shared-library edit needs their explicit confirmation (BHC-10).
+    const coach = { canEditGlobal: true, confirmGlobal: true };
+    await expect(exercises.updateExerciseGuide(a, { exerciseId: ids.bench!, tips: ["Sin confirmar."] }, coach)).rejects.toThrow(/todos los socios/);
+    expect((await exercises.getExerciseGuide(a, ids.bench!)).tips).toEqual(["Escápulas atrás."]);
+    const confirmed = await exercises.updateExerciseGuide(a, { exerciseId: ids.bench!, tips: ["Pies firmes."], confirmGlobalEdit: true }, coach);
+    expect(confirmed.tips).toEqual(["Pies firmes."]);
+    // Their own exercises need no confirmation.
+    expect((await exercises.updateExerciseGuide(a, { exerciseId: ids.custom!, tips: ["Codos pegados."] }, coach)).tips).toEqual(["Codos pegados."]);
 
     // Both users can create an exercise with the same name: two rows, one each.
     const mine = await exercises.createExercise(b, { name: "Remo secreto de A", type: "strength", muscleGroup: "back" }, "manual");

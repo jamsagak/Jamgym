@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coachQuotaMessage, evaluateCoachQuota, type CoachCaps, type CoachQuotaUsage } from "./coachQuota";
+import { coachQuotaLabel, coachQuotaMessage, evaluateCoachQuota, type CoachCaps, type CoachQuotaUsage } from "./coachQuota";
 
 const CAPS: CoachCaps = { dailyMessages: 40, dailyUsd: 0.5, monthlyUsd: 5, includeAdmins: false };
 const IDLE: CoachQuotaUsage = { messagesToday: 0, spentTodayUsd: 0, spentMonthUsd: 0, turnInFlight: false };
@@ -47,5 +47,13 @@ describe("coachQuotaMessage", () => {
     }
     expect(coachQuotaMessage("limit", CAPS, "Coach TNT")).toContain("40 mensajes");
     expect(coachQuotaMessage("monthly_cost", CAPS, "Coach TNT")).toContain("Coach TNT");
+  });
+});
+
+describe("coachQuotaLabel (BHC-13)", () => {
+  it("says how many messages are left today", () => {
+    expect(coachQuotaLabel(38, 40)).toBe("Te quedan 38 de 40 mensajes hoy.");
+    expect(coachQuotaLabel(1, 40)).toBe("Te queda 1 mensaje hoy.");
+    expect(coachQuotaLabel(0, 40)).toBe("Ya usaste tus 40 mensajes de hoy. Mañana tienes 40 más.");
   });
 });

@@ -16,6 +16,8 @@ import {
 } from "recharts";
 import { chartColors as C } from "@/brand";
 import { useReducedMotion } from "@/components/ui/useReducedMotion";
+import { formatDayLabel } from "@/domain/dates";
+import { formatDecimal } from "@/lib/formatNumber";
 
 const AXIS = {
   stroke: C.axis,
@@ -47,10 +49,21 @@ interface DotProps {
   index?: number;
 }
 
+const DAY_MS = 86_400_000;
+const dayTime = (date: string) => Date.parse(`${date}T00:00:00Z`);
+
+/** Up to `count` evenly spaced whole-day ticks from `min` to `max` (timestamps), ends included. */
+function dayTicks(min: number, max: number, count = 4): number[] {
+  const days = Math.round((max - min) / DAY_MS);
+  if (days <= 0) return [min];
+  const steps = Math.min(count - 1, days);
+  return [...new Set(Array.from({ length: steps + 1 }, (_, i) => min + Math.round((days * i) / steps) * DAY_MS))];
+}
+
 /**
  * Weight over time: a line with a soft gradient area, the recommended band as a faint wash
  * with its upper edge labelled, and the target as a dashed line. The last weigh-in gets a
- * larger ringed dot.
+ * larger ringed dot. The x axis is a time axis: weigh-ins are spaced by their dates (BHC-12).
  */
 export function WeightChart({
   points,
@@ -76,6 +89,11 @@ export function WeightChart({
   // An even span gives three evenly spaced ticks (e.g. 75 / 80 / 85).
   const max = (rawMax - min) % 2 === 0 ? rawMax : rawMax + 1;
   const last = points.length - 1;
+  const data = points.map((p) => ({ ...p, t: dayTime(p.date) }));
+  const tMin = data[0]?.t ?? 0;
+  const tMax = data.at(-1)?.t ?? 0;
+  const ticks = dayTicks(tMin, tMax);
+  const tickLabel = (t: number) => formatDayLabel(new Date(t).toISOString().slice(0, 10), "short");
 
   const dot = ({ cx, cy, index }: DotProps) => {
     if (cx === undefined || cy === undefined) return <g key={`dot-${index}`} />;
@@ -86,7 +104,7 @@ export function WeightChart({
   return (
     <div className="h-56 w-full" role="img" aria-label="Evolución del peso">
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={points} margin={{ top: 12, right: 12, left: -20, bottom: 0 }}>
+        <AreaChart data={data} margin={{ top: 12, right: 12, left: -20, bottom: 0 }}>
           <defs>
             <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor={C.area} stopOpacity={0.28} />
@@ -101,7 +119,7 @@ export function WeightChart({
               stroke={C.axis}
               strokeOpacity={0.6}
               label={{
-                value: `máx. ${band.max.toLocaleString("es")} kg`,
+                value: `máx. ${formatDecimal(band.max)} kg`,
                 fill: C.axis,
                 fontSize: 11,
                 position: "insideBottomRight",
@@ -114,19 +132,29 @@ export function WeightChart({
               stroke={C.tooltipLabel}
               strokeDasharray="4 4"
               label={{
-                value: `Objetivo ${targetKg} kg`,
+                value: `Objetivo ${formatDecimal(targetKg)} kg`,
                 fill: C.tooltipLabel,
                 fontSize: 11,
                 position: "insideTopRight",
               }}
             />
           )}
-          <XAxis dataKey="label" {...AXIS} minTickGap={16} tickMargin={8} />
+          <XAxis
+            dataKey="t"
+            type="number"
+            scale="time"
+            domain={tMin === tMax ? [tMin - DAY_MS, tMax + DAY_MS] : [tMin, tMax]}
+            ticks={ticks}
+            tickFormatter={tickLabel}
+            {...AXIS}
+            minTickGap={16}
+            tickMargin={8}
+          />
           <YAxis {...AXIS} domain={[min, max]} tickCount={3} allowDecimals={false} allowDataOverflow />
           <Tooltip
             {...TOOLTIP}
             cursor={{ stroke: C.tooltipBorder }}
-            formatter={(v) => [`${Number(v).toLocaleString("es")} kg`, "Peso"]}
+            formatter={(v) => [`${formatDecimal(Number(v))} kg`, "Peso"]}
             labelFormatter={(_, p) => p?.[0]?.payload?.label ?? ""}
           />
           <Area
@@ -184,7 +212,7 @@ export function DayBars({ days, unit, goal, goalLabel }: { days: DayBar[]; unit:
           <Tooltip
             {...TOOLTIP}
             cursor={{ fill: C.grid }}
-            formatter={(v) => [v === null || v === undefined ? "Sin datos" : `${Number(v).toLocaleString("es")} ${unit}`, ""]}
+            formatter={(v) => [v === null || v === undefined ? "Sin datos" : `${formatDecimal(Number(v))} ${unit}`, ""]}
             labelFormatter={(_, p) => p?.[0]?.payload?.date ?? ""}
           />
           <Bar dataKey="value" fill={C.bar} radius={[6, 6, 0, 0]} maxBarSize={28} isAnimationActive={!reducedMotion} />

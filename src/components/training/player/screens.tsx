@@ -10,11 +10,13 @@ import {
   Medal,
   MoreHorizontal,
   Pause,
+  Pencil,
   Play,
   Plus,
   RotateCcw,
   SkipForward,
   Timer,
+  Trash2,
   Trophy,
   Volume2,
   VolumeX,
@@ -22,6 +24,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { ExerciseThumb } from "@/components/exercises/ExerciseThumb";
+import { BottomSheet } from "@/components/routine/BottomSheet";
 import { IconTile } from "@/components/ui/IconTile";
 import { ProgressRing } from "@/components/ui/ProgressRing";
 import { StatTile } from "@/components/ui/StatTile";
@@ -29,11 +32,12 @@ import type { PhaseTarget } from "@/domain/periodization";
 import { formatCardioSession } from "@/domain/cardio";
 import { LOAD_LABEL_TEXT, loadLabel, repUnit, repWord } from "@/domain/exerciseMetrics";
 import { MAX_HOLD_SECONDS, MAX_REPS, MAX_SET_WEIGHT_KG, MAX_SETS_PER_EXERCISE_PER_DAY, strengthSetError } from "@/domain/logRules";
+import { streakUnit } from "@/domain/streak";
 import { MUSCLE_GROUP_LABELS } from "@/domain/types";
 import type { SessionSummary, TrainingItem, TrainingPlan } from "@/server/training/service";
 import { useNow } from "./hooks";
 import { OFFLINE_MESSAGE } from "./sync";
-import { fmtKg, formatClock, type CardioEntry, type ExerciseProgress, type SessionTotals, type TrainingSession } from "./session";
+import { fmtKg, formatClock, type CardioEntry, type ExerciseProgress, type SessionTotals, type SetEntry, type TrainingSession } from "./session";
 import { ExerciseMenu, ReplacedNote, SkippedList, type TodayChangesApi } from "./TodayChanges";
 import { BottomBar, CompactGuide, EffortChips, GhostButton, PrimaryButton, Stepper } from "./ui";
 
@@ -302,17 +306,104 @@ function ExerciseHeader({ item, position, total }: ExerciseHeaderProps) {
   );
 }
 
-function DoneSets({ progress, timed = false }: { progress: ExerciseProgress; timed?: boolean }) {
+const setLabel = (s: SetEntry, timed: boolean) =>
+  s.weightKg > 0 ? `${fmtKg(s.weightKg)} × ${s.reps}${timed ? " s" : ""}` : `${s.reps} ${repUnit(timed)}`;
+
+/** The sets logged so far; tapping one opens it to fix a typo or delete it (TR-13). */
+function DoneSets({ progress, timed = false, onOpen }: { progress: ExerciseProgress; timed?: boolean; onOpen?: (index: number) => void }) {
   if (!progress.sets.length) return null;
   return (
-    <ul className="flex flex-wrap gap-1.5" aria-label="Series hechas">
-      {progress.sets.map((s, i) => (
-        <li key={i} className="chip-success anim-pop h-7 font-semibold">
-          <Check className="size-3.5" strokeWidth={3} aria-hidden="true" />{" "}
-          <span className="num">{s.weightKg > 0 ? `${fmtKg(s.weightKg)} × ${s.reps}${timed ? " s" : ""}` : `${s.reps} ${repUnit(timed)}`}</span>
-        </li>
-      ))}
-    </ul>
+    <div className="flex flex-col gap-1.5">
+      <ul className="flex flex-wrap gap-1.5" aria-label="Series hechas">
+        {progress.sets.map((s, i) => (
+          <li key={s.key ?? i}>
+            <button
+              type="button"
+              onClick={() => onOpen?.(i)}
+              disabled={!onOpen}
+              aria-label={`Serie ${i + 1}: ${setLabel(s, timed)}. Toca para corregirla o borrarla`}
+              className="chip-success anim-pop h-9 font-semibold transition active:scale-95 disabled:active:scale-100 motion-reduce:active:scale-100"
+            >
+              <Check className="size-3.5" strokeWidth={3} aria-hidden="true" /> <span className="num">{setLabel(s, timed)}</span>
+              {onOpen && <Pencil className="size-3 opacity-70" aria-hidden="true" />}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {onOpen && <p className="t-meta text-xs">¿Te equivocaste? Toca una serie para corregirla o borrarla.</p>}
+    </div>
+  );
+}
+
+/** Fix a logged set: weight, reps and effort, or delete it (asks once before deleting). */
+function EditSetSheet({
+  item,
+  set,
+  number,
+  onSave,
+  onDelete,
+  onClose,
+}: {
+  item: TrainingItem;
+  set: SetEntry;
+  number: number;
+  onSave: (values: Pick<SetEntry, "weightKg" | "reps" | "rpe">) => void;
+  onDelete: () => void;
+  onClose: () => void;
+}) {
+  const s = item.strength!;
+  const [draft, setDraft] = useState({ weightKg: set.weightKg, reps: set.reps, rpe: set.rpe });
+  const [confirming, setConfirming] = useState(false);
+  const implausible = strengthSetError(draft, s.bests ?? { maxWeightKg: null, maxE1rm: null }, { exerciseName: item.name, timed: s.timed });
+  return (
+    <BottomSheet
+      title={`Corregir serie ${number}`}
+      subtitle={item.name}
+      onClose={onClose}
+      footer={
+        <div className="flex flex-col gap-2">
+          <PrimaryButton onClick={() => onSave(draft)} disabled={draft.reps < 1 || !!implausible}>
+            <Check className="size-5" strokeWidth={3} /> Guardar cambios
+          </PrimaryButton>
+          {confirming ? (
+            <button type="button" onClick={onDelete} className="btn-secondary h-12 w-full text-base text-danger">
+              <Trash2 className="size-4" aria-hidden="true" /> Sí, borrar la serie {number}
+            </button>
+          ) : (
+            <button type="button" onClick={() => setConfirming(true)} className="btn-ghost h-12 w-full text-base text-danger">
+              <Trash2 className="size-4" aria-hidden="true" /> Borrar serie
+            </button>
+          )}
+        </div>
+      }
+    >
+      <div className="flex flex-col gap-4 pb-2">
+        <Stepper
+          label={s.bodyweight ? "Lastre (kg)" : "Peso (kg)"}
+          value={draft.weightKg}
+          step={item.incrementKg > 0 ? item.incrementKg : 2.5}
+          max={MAX_SET_WEIGHT_KG}
+          unit="kg"
+          onChange={(weightKg) => setDraft((d) => ({ ...d, weightKg }))}
+        />
+        <Stepper
+          label={s.timed ? "Segundos" : "Repeticiones"}
+          value={draft.reps}
+          step={s.timed ? 5 : 1}
+          min={1}
+          max={s.timed ? MAX_HOLD_SECONDS : MAX_REPS}
+          unit={s.timed ? "s" : undefined}
+          onChange={(reps) => setDraft((d) => ({ ...d, reps }))}
+        />
+        {implausible && (
+          <p role="alert" className="rounded-control border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger">
+            {implausible}
+          </p>
+        )}
+        <EffortChips value={draft.rpe} onChange={(rpe) => setDraft((d) => ({ ...d, rpe }))} />
+        {confirming && <p className="t-meta">Si ya estaba guardada, se borra también de tu historial y se descuenta lo que sumó.</p>}
+      </div>
+    </BottomSheet>
   );
 }
 
@@ -331,6 +422,8 @@ export function StrengthScreen({
   onExtraSet,
   onNext,
   onRedo,
+  onEditSet,
+  onDeleteSet,
 }: ExerciseHeaderProps & {
   phase: PhaseTarget;
   progress: ExerciseProgress;
@@ -343,7 +436,27 @@ export function StrengthScreen({
   onExtraSet: () => void;
   onNext: () => void;
   onRedo: () => void;
+  onEditSet: (index: number, values: Pick<SetEntry, "weightKg" | "reps" | "rpe">) => void;
+  onDeleteSet: (index: number) => void;
 }) {
+  const [editing, setEditing] = useState<number | null>(null);
+  const editingSet = editing !== null ? progress.sets[editing] : undefined;
+  const editSheet = editingSet && editing !== null && (
+    <EditSetSheet
+      item={item}
+      set={editingSet}
+      number={editing + 1}
+      onClose={() => setEditing(null)}
+      onSave={(values) => {
+        onEditSet(editing, values);
+        setEditing(null);
+      }}
+      onDelete={() => {
+        onDeleteSet(editing);
+        setEditing(null);
+      }}
+    />
+  );
   const s = item.strength!;
   const step = item.incrementKg > 0 ? item.incrementKg : 2.5;
   const { draft } = progress;
@@ -364,9 +477,10 @@ export function StrengthScreen({
               {skipped ? <SkipForward className="size-5 text-muted" /> : <CheckCircle2 className="size-5 text-success" />}
               {skipped ? "Ejercicio saltado" : `Hecho: ${progress.sets.length} series`}
             </p>
-            <DoneSets progress={progress} timed={s.timed} />
+            <DoneSets progress={progress} timed={s.timed} onOpen={setEditing} />
           </div>
         </div>
+        {editSheet}
         <BottomBar>
           <PrimaryButton onClick={onNext}>Siguiente</PrimaryButton>
           <div className="grid grid-cols-2 gap-2">
@@ -396,7 +510,8 @@ export function StrengthScreen({
             {repUnit(s.timed)}
           </p>
         </div>
-        <DoneSets progress={progress} timed={s.timed} />
+        <DoneSets progress={progress} timed={s.timed} onOpen={setEditing} />
+        {editSheet}
         {s.weightKg === null && !s.bodyweight ? (
           <p className="rounded-control border border-info/30 bg-info/10 px-4 py-3 text-sm text-info-soft">
             Primera vez: elige un peso que te deje unas {s.targetReps} {repWord(s.timed)} con 2–3 en reserva.
@@ -686,7 +801,7 @@ export function FinishScreen({
         <div className="grid grid-cols-2 gap-3">
           <StatTile label="Tiempo" value={formatClock(elapsed)} />
           <StatTile label="Series" value={summary?.totalSets ?? totals.sets} />
-          <StatTile label="Volumen" value={Number((summary?.volumeKg ?? totals.volumeKg).toFixed(2))} unit="kg" />
+          <StatTile label="Volumen" value={Math.round((summary?.volumeKg ?? totals.volumeKg) * 100) / 100} unit="kg" />
           <StatTile label="XP ganada" value={summary ? `+${summary.xpGained}` : loading ? "…" : "—"} />
         </div>
 
@@ -694,7 +809,7 @@ export function FinishScreen({
           <p className="flex items-center gap-3 rounded-card border border-reward/30 bg-reward/12 px-4 py-3 text-reward-soft">
             <Flame className="size-6 shrink-0 text-reward" aria-hidden="true" />
             <span>
-              Racha de <span className="font-bold">{streak}</span> {streak === 1 ? "entrenamiento" : "entrenamientos"} seguidos
+              Racha de <span className="font-bold">{streak}</span> {streakUnit(streak)} {streak === 1 ? "seguido" : "seguidos"}
             </span>
           </p>
         )}

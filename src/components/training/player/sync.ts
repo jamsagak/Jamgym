@@ -1,8 +1,18 @@
 "use client";
 
-import { finishWorkoutSessionAction, logSessionExerciseAction } from "@/app/actions";
+import { finishWorkoutSessionAction, logSessionExerciseAction, reviseSessionSetsAction } from "@/app/actions";
 import type { UnlockedAchievement } from "@/server/gamification/service";
-import { closePartialExercises, outboxSessions, removeFromOutbox, saveOutbox, unsyncedEntries, type TrainingSession } from "./session";
+import {
+  closePartialExercises,
+  markSetsSaved,
+  outboxSessions,
+  pendingSetOps,
+  removeFromOutbox,
+  saveOutbox,
+  unsyncedEntries,
+  type SetOp,
+  type TrainingSession,
+} from "./session";
 
 export const OFFLINE_MESSAGE = "Guardaremos tu sesión cuando vuelvas a tener conexión.";
 
@@ -18,10 +28,12 @@ const isOffline = () => typeof navigator !== "undefined" && navigator.onLine ===
 
 /**
  * Saves every finished-but-unsaved exercise, one at a time and in order: the first
- * call creates the session's workout and the rest append to it. `get` must return the
- * latest session (it changes while requests are in flight); `update` applies a change.
+ * call creates the session's workout and the rest append to it. Then sends the corrections of
+ * saved sets (edits and deletes by key). `get` must return the latest session (it changes
+ * while requests are in flight); `update` applies a change.
  * Never throws: a network failure returns `offline` and keeps the entries for a retry.
- * Retrying is safe: the session id and entry keys make the server skip what it already has.
+ * Retrying is safe: the session id and entry keys make the server skip what it already has,
+ * and a correction by key applied twice changes nothing more.
  */
 export async function syncSession(
   get: () => TrainingSession | null,
@@ -32,7 +44,14 @@ export async function syncSession(
     const session = get();
     if (!session) break;
     const [entry] = unsyncedEntries(session);
-    if (!entry) break;
+    if (!entry) {
+      const ops = pendingSetOps(session);
+      if (!ops.length) break;
+      const revised = await sendSetOps(session, ops, update);
+      unlocked.push(...revised.unlocked);
+      if (revised.error) return { unlocked, error: revised.error, offline: revised.offline };
+      continue;
+    }
     if (isOffline()) return { unlocked, error: OFFLINE_MESSAGE, offline: true };
     let result: Awaited<ReturnType<typeof logSessionExerciseAction>>;
     try {
@@ -51,19 +70,45 @@ export async function syncSession(
     }
     if (!result.ok) return { unlocked, error: result.error, offline: false };
     unlocked.push(...result.data.unlocked);
-    update((s) => ({
-      ...s,
-      workoutId: result.data.workoutId,
-      progress: s.progress.map((p, i) =>
-        i !== entry.index
-          ? p
-          : entry.cardio
-            ? { ...p, cardioPersisted: true }
-            : { ...p, persisted: p.persisted + entry.sets.length },
-      ),
-    }));
+    update((s) => {
+      const next = { ...s, workoutId: result.data.workoutId };
+      return entry.cardio
+        ? { ...next, progress: next.progress.map((p, i) => (i === entry.index ? { ...p, cardioPersisted: true } : p)) }
+        : markSetsSaved(next, entry.index, { keys: entry.keys, sets: entry.sets });
+    });
   }
   return { unlocked, error: null, offline: false };
+}
+
+/**
+ * Sends the queued corrections of saved sets in one request. Sent ops leave the queue (a newer
+ * one queued meanwhile for the same key stays). Without a workout there is nothing to correct.
+ */
+async function sendSetOps(
+  session: TrainingSession,
+  ops: SetOp[],
+  update: (fn: (s: TrainingSession) => TrainingSession) => void,
+): Promise<SyncResult> {
+  const drop = (s: TrainingSession) => ({ ...s, setOps: (s.setOps ?? []).filter((o) => !ops.includes(o)) });
+  if (!session.workoutId) {
+    update(drop);
+    return { unlocked: [], error: null, offline: false };
+  }
+  if (isOffline()) return { unlocked: [], error: OFFLINE_MESSAGE, offline: true };
+  let result: Awaited<ReturnType<typeof reviseSessionSetsAction>>;
+  try {
+    result = await reviseSessionSetsAction({
+      workoutId: session.workoutId,
+      edits: ops.flatMap((o) => (o.kind === "edit" ? [{ key: o.key, weightKg: o.weightKg, reps: o.reps, rpe: o.rpe }] : [])),
+      deletes: ops.flatMap((o) => (o.kind === "delete" ? [o.key] : [])),
+    });
+  } catch {
+    return { unlocked: [], error: OFFLINE_MESSAGE, offline: true };
+  }
+  if (!result.ok) return { unlocked: [], error: result.error, offline: false };
+  // A workout left empty was removed: the next saved set starts a new one for this session.
+  update((s) => ({ ...drop(s), workoutId: result.data.workoutId }));
+  return { unlocked: result.data.unlocked, error: null, offline: false };
 }
 
 export type FinishResult =

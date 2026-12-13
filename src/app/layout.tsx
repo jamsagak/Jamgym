@@ -18,7 +18,14 @@ export const metadata: Metadata = {
   applicationName: brand.name,
   // iOS "Add to Home Screen": full-screen app with its own icon.
   appleWebApp: { capable: true, title: brand.shortName, statusBarStyle: "black" },
-  icons: { apple: "/icons/apple-touch-icon.png" },
+  // Browser tab icon (CC-12): declaring `icons` replaces the file-based app/icon.svg link, so list it here.
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "48x48" },
+      { url: "/icon.svg", type: "image/svg+xml" },
+    ],
+    apple: "/icons/apple-touch-icon.png",
+  },
 };
 
 export const viewport: Viewport = {

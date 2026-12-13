@@ -4,6 +4,7 @@ import { Avatar } from "@/components/social/Avatar";
 import { ProgressRing } from "@/components/ui/ProgressRing";
 import type { LevelProgress } from "@/domain/xp";
 import { ProgressBar } from "./ProgressBar";
+import { STREAK_EXPLANATION, streakUnit } from "@/domain/streak";
 
 export interface HeroStat {
   label: string;
@@ -11,19 +12,17 @@ export interface HeroStat {
   unit?: string;
 }
 
-const STREAK_TITLE = "Días de entrenamiento seguidos según tu rutina";
-
-/** The training streak chip of the strip: "N días" in reward gold, or a quiet invitation at 0. */
+/** The training streak chip of the strip: "N entrenamientos" in reward gold, or a quiet invitation at 0. */
 function StreakChip({ streak }: { streak: number }) {
   return streak > 0 ? (
-    <p className="chip-reward shrink-0 whitespace-nowrap" title={STREAK_TITLE}>
+    <p className="chip-reward shrink-0 whitespace-nowrap" title={STREAK_EXPLANATION}>
       <Flame className="size-3.5 text-reward" aria-hidden="true" />
       <span>
-        <span className="num">{streak}</span> {streak === 1 ? "día" : "días"}
+        <span className="num">{streak}</span> {streakUnit(streak)}
       </span>
     </p>
   ) : (
-    <p className="chip shrink-0 border border-hairline bg-transparent whitespace-nowrap" title={STREAK_TITLE}>
+    <p className="chip shrink-0 border border-hairline bg-transparent whitespace-nowrap" title={STREAK_EXPLANATION}>
       <Flame className="size-3.5 text-accent" aria-hidden="true" /> Empieza tu racha
     </p>
   );

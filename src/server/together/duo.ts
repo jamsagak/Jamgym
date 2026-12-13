@@ -100,7 +100,7 @@ export async function evaluateDuoSessions(
     for (const p of participants) {
       const { weekKey, missions } = await getWeeklyMissions(p.id, date, tx);
       const together = missions.filter((m) => m.id === "train_together");
-      const awarded = await awardAchievements(tx, p.id, missionAchievements(weekKey, together), p.workoutId, p.unlockedAt);
+      const awarded = await awardAchievements(tx, p.id, missionAchievements(weekKey, together, date), p.workoutId, p.unlockedAt);
       if (p.id === userId) unlocked.push(...awarded);
     }
   }

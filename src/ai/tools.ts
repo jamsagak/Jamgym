@@ -149,9 +149,10 @@ export function createCoachTools(ctx: CoachTurnContext) {
     betaZodTool({
       name: "update_exercise_guide",
       description:
-        "Add or replace the how-to guide of an existing exercise: guideRef + guideImages from find_exercise_guide and Spanish instructions (3-6 steps), tips (2-3) and commonMistakes (2-3). Send only the fields you change; null clears a field. The athlete sees it on the exercise screen.",
+        "Add or replace the how-to guide of an existing exercise: guideRef + guideImages from find_exercise_guide and Spanish instructions (3-6 steps), tips (2-3) and commonMistakes (2-3). Send only the fields you change; null clears a field. The athlete sees it on the exercise screen. A shared library exercise (admins only) changes for every member: ask first and set confirmGlobalEdit only after an explicit yes.",
       inputSchema: updateExerciseGuideSchema,
-      run: (input) => mutating("update_exercise_guide", () => updateExerciseGuide(userId, input, { canEditGlobal: ctx.isAdmin })),
+      run: (input) =>
+        mutating("update_exercise_guide", () => updateExerciseGuide(userId, input, { canEditGlobal: ctx.isAdmin, confirmGlobal: true })),
     }),
     betaZodTool({
       name: "log_workout",

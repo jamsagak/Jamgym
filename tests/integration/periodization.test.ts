@@ -150,4 +150,19 @@ describe.skipIf(!TEST_URL)("mesocycle periodization (service layer, real databas
     expect(summary.mesocycle?.effort).toMatch(/^esfuerzo /);
     expect(summary.mesocycle?.nextPhaseDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
+
+  it("after switching routines, a deload session is not the new working weight (TR-08)", async () => {
+    // The 10-27 bench session (2×6 at 47.5 kg) was logged in a deload week and marked so.
+    const [marked] = await db.execute<{ deload: boolean }>(sql`select deload from workouts where performed_on = '2026-10-27'`);
+    expect(marked?.deload).toBe(true);
+
+    // A new routine has another cycle: its anchor no longer covers 10-27.
+    await s.createRoutine(uid, {
+      name: "Rutina nueva",
+      days: [2, 4].map((dayOfWeek) => ({ dayOfWeek, title: "Torso", exercises: [{ exerciseId: ids.bench!, sets: 3, repMin: 6, repMax: 10 }] })),
+    });
+    const rec = await s.getRecommendation(uid, ids.bench!, {}, { date: "2026-11-03" });
+    expect(rec.lastSession?.performedOn).toBe("2026-10-19");
+    expect(rec.recommendation).toMatchObject({ reasonCode: "increase", weightKg: 52.5, targetReps: 6 });
+  });
 });

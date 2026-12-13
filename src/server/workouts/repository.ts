@@ -3,7 +3,7 @@
  * executor (so it can run inside a transaction) and the user whose data it reads:
  * sets and cardio logs are scoped through their workout (`workouts.user_id`).
  */
-import { and, asc, between, count, countDistinct, desc, eq, gte, inArray, lte, sql, type SQL } from "drizzle-orm";
+import { and, asc, between, count, countDistinct, desc, eq, gte, inArray, lte, ne, sql, type SQL } from "drizzle-orm";
 import type { DbExecutor } from "@/db/client";
 import { cardioLogs, exercises, strengthSets, workouts } from "@/db/schema";
 import type { PreviousBests } from "@/domain/achievements";
@@ -36,12 +36,21 @@ export interface SessionQueryOptions {
    * Mirrors `isDeloadDate` in domain/periodization.ts.
    */
   skipDeloadWeeksOf?: string | null;
+  /**
+   * Also skip sessions marked as deload when they were logged (`workouts.deload`): deloads of a
+   * routine the athlete has since replaced, whose cycle the active anchor no longer describes.
+   */
+  skipDeloadSessions?: boolean;
 }
 
-function outsideDeloadWeeks(anchor: string | null | undefined): SQL | undefined {
-  if (!anchor) return undefined;
+function outsideDeloadWeeks({ skipDeloadWeeksOf: anchor, skipDeloadSessions }: SessionQueryOptions): SQL | undefined {
+  const marked = skipDeloadSessions ? sql`not ${workouts.deload}` : undefined;
+  if (!anchor) return marked;
   const days = sql`(${workouts.performedOn} - ${anchor}::date)`;
-  return sql`not (${days} >= 0 and (${days} / 7) % ${sql.raw(String(CYCLE_WEEKS))} = ${sql.raw(String(DELOAD_WEEK_INDEX))})`;
+  return and(
+    marked,
+    sql`not (${days} >= 0 and (${days} / 7) % ${sql.raw(String(CYCLE_WEEKS))} = ${sql.raw(String(DELOAD_WEEK_INDEX))})`,
+  );
 }
 
 /**
@@ -62,7 +71,7 @@ export async function getStrengthSessions(
     .from(workouts)
     .innerJoin(strengthSets, eq(strengthSets.workoutId, workouts.id))
     .where(
-      and(eq(workouts.userId, userId), eq(strengthSets.exerciseId, exerciseId), outsideDeloadWeeks(options.skipDeloadWeeksOf)),
+      and(eq(workouts.userId, userId), eq(strengthSets.exerciseId, exerciseId), outsideDeloadWeeks(options)),
     )
     .orderBy(desc(workouts.performedOn))
     .limit(limit);
@@ -123,7 +132,7 @@ export async function getCardioSessions(
     })
     .from(cardioLogs)
     .innerJoin(workouts, eq(workouts.id, cardioLogs.workoutId))
-    .where(and(eq(workouts.userId, userId), eq(cardioLogs.exerciseId, exerciseId), outsideDeloadWeeks(options.skipDeloadWeeksOf)))
+    .where(and(eq(workouts.userId, userId), eq(cardioLogs.exerciseId, exerciseId), outsideDeloadWeeks(options)))
     .orderBy(desc(workouts.performedOn), desc(workouts.createdAt), desc(cardioLogs.id))
     .limit(limit);
   return rows;
@@ -158,7 +167,7 @@ export async function getStrengthSessionsByExercise(
     })
     .from(strengthSets)
     .innerJoin(workouts, eq(workouts.id, strengthSets.workoutId))
-    .where(and(eq(workouts.userId, userId), inArray(strengthSets.exerciseId, ids), outsideDeloadWeeks(options.skipDeloadWeeksOf)))
+    .where(and(eq(workouts.userId, userId), inArray(strengthSets.exerciseId, ids), outsideDeloadWeeks(options)))
     .as("ranked");
   const sets = await db.select().from(ranked).where(lte(ranked.dayRank, limit)).orderBy(asc(ranked.createdAt), asc(ranked.setNumber));
 
@@ -216,7 +225,7 @@ export async function getCardioSessionsByExercise(
     })
     .from(cardioLogs)
     .innerJoin(workouts, eq(workouts.id, cardioLogs.workoutId))
-    .where(and(eq(workouts.userId, userId), inArray(cardioLogs.exerciseId, ids), outsideDeloadWeeks(options.skipDeloadWeeksOf)))
+    .where(and(eq(workouts.userId, userId), inArray(cardioLogs.exerciseId, ids), outsideDeloadWeeks(options)))
     .as("ranked");
   const rows = await db.select().from(ranked).where(lte(ranked.rowRank, limit)).orderBy(asc(ranked.rowRank));
   for (const r of rows) {
@@ -238,12 +247,17 @@ export async function getCardioSessionsByExercise(
   return result;
 }
 
-/** Best marks per exercise across all history (computed with the domain formulas). */
+/**
+ * Best marks per exercise across all history (computed with the domain formulas).
+ * `exceptWorkoutId`: leave one workout out (the bests a session is judged against when it is edited).
+ */
 export async function getPreviousBests(
   db: DbExecutor,
   userId: string,
   exerciseIds: string[],
+  exceptWorkoutId?: string,
 ): Promise<Record<string, PreviousBests>> {
+  const others = exceptWorkoutId ? ne(workouts.id, exceptWorkoutId) : undefined;
   const result: Record<string, PreviousBests> = {};
   if (exerciseIds.length === 0) return result;
   for (const id of exerciseIds) result[id] = { maxWeightKg: null, maxE1rm: null, maxDurationMin: null, maxSpeedKmh: null };
@@ -252,7 +266,7 @@ export async function getPreviousBests(
     .select({ exerciseId: strengthSets.exerciseId, weightKg: strengthSets.weightKg, reps: strengthSets.reps })
     .from(strengthSets)
     .innerJoin(workouts, eq(workouts.id, strengthSets.workoutId))
-    .where(and(eq(workouts.userId, userId), inArray(strengthSets.exerciseId, exerciseIds)));
+    .where(and(eq(workouts.userId, userId), inArray(strengthSets.exerciseId, exerciseIds), others));
   for (const s of sets) {
     const best = result[s.exerciseId]!;
     if (s.weightKg > 0) best.maxWeightKg = Math.max(best.maxWeightKg ?? 0, s.weightKg);
@@ -264,7 +278,7 @@ export async function getPreviousBests(
     .select({ exerciseId: cardioLogs.exerciseId, durationMin: cardioLogs.durationMin, speedKmh: cardioLogs.speedKmh })
     .from(cardioLogs)
     .innerJoin(workouts, eq(workouts.id, cardioLogs.workoutId))
-    .where(and(eq(workouts.userId, userId), inArray(cardioLogs.exerciseId, exerciseIds)));
+    .where(and(eq(workouts.userId, userId), inArray(cardioLogs.exerciseId, exerciseIds), others));
   for (const l of logs) {
     const best = result[l.exerciseId]!;
     best.maxDurationMin = Math.max(best.maxDurationMin ?? 0, l.durationMin);

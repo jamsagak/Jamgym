@@ -40,12 +40,12 @@ import {
 } from "../schemas";
 import { exerciseVisibleTo } from "../exercises/visibility";
 import { getExerciseIdsLoggedBetween, getExerciseIdsLoggedOn } from "../workouts/repository";
-import { getActiveRoutineRow } from "./repository";
+import { activation, deactivation, getActiveRoutineRow, routineStartedOn } from "./repository";
 
 export interface RoutineView {
   id: string;
   name: string;
-  /** Calendar date the routine was created (app time zone). */
+  /** Calendar date the routine became the active one (app time zone): created, or activated again. */
   startedOn: string;
   /** Monday the current run of 4-week mesocycles is counted from. */
   cycleAnchor: string;
@@ -80,7 +80,7 @@ export async function createRoutine(userId: string, raw: CreateRoutineInput): Pr
     if (input.activate) {
       await tx
         .update(routines)
-        .set({ active: false })
+        .set(deactivation())
         .where(and(eq(routines.userId, userId), eq(routines.active, true)));
     }
     const [row] = await tx.insert(routines).values({ userId, name: input.name, active: input.activate, days }).returning();
@@ -95,12 +95,14 @@ async function toView({
   name,
   days,
   cycleStartDate,
+  activatedAt,
   createdAt,
 }: {
   id: string;
   name: string;
   days: RoutineDay[];
   cycleStartDate: string | null;
+  activatedAt: Date | null;
   createdAt: Date;
 }): Promise<RoutineView> {
   const db = getDb();
@@ -112,14 +114,43 @@ async function toView({
   return {
     id,
     name,
-    startedOn: today(createdAt),
-    cycleAnchor: mesocycleAnchor({ cycleStartDate, routineStartedOn: today(createdAt) }),
+    startedOn: routineStartedOn({ activatedAt, createdAt }),
+    cycleAnchor: mesocycleAnchor({ cycleStartDate, routineStartedOn: routineStartedOn({ activatedAt, createdAt }) }),
     days: days.map((d) => ({
       ...d,
       dayName: DAY_NAMES_ES[d.dayOfWeek] ?? "",
       exercises: d.exercises.map((e) => ({ ...e, exerciseName: names.get(e.exerciseId) ?? "Ejercicio eliminado" })),
     })),
   };
+}
+
+/** Where an exercise sits in the active routine, with the prescription the routine gives it. */
+export interface RoutineExercisePlace {
+  sets: number;
+  repMin: number;
+  repMax: number;
+  dayOfWeek: number;
+  dayName: string;
+  /** The next date it is trained (today when today's day has it). */
+  date: string;
+}
+
+/**
+ * The routine day that trains `exerciseId` next: today's day first, else the next one in the
+ * coming week. Null without an active routine or when the routine does not include it.
+ */
+export async function findRoutineExercise(userId: string, exerciseId: string, date: string = today()): Promise<RoutineExercisePlace | null> {
+  const routine = await getActiveRoutine(userId);
+  if (!routine) return null;
+  for (let i = 0; i < 7; i++) {
+    const on = addDays(date, i);
+    const day = routine.days.find((d) => d.dayOfWeek === isoDayOfWeek(on));
+    const found = day?.exercises.find((e) => e.exerciseId === exerciseId);
+    if (day && found) {
+      return { sets: found.sets, repMin: found.repMin, repMax: found.repMax, dayOfWeek: day.dayOfWeek, dayName: day.dayName, date: on };
+    }
+  }
+  return null;
 }
 
 /** Memoised per page render (React cache()): Hoy's plan, routine card and the week plan share one load. */
@@ -258,7 +289,7 @@ export async function getCycleStatus(userId: string, date: string = today()): Pr
   const db = getDb();
   const [routine, profile] = await Promise.all([getActiveRoutineRow(db, userId), ensureProfileRow(db, userId)]);
   if (!routine) return null;
-  const startedOn = today(routine.createdAt);
+  const startedOn = routineStartedOn(routine);
   const anchor = mesocycleAnchor({ cycleStartDate: routine.cycleStartDate, routineStartedOn: startedOn });
   return cycleStatus(cycleContextOf(profile, { cycleAnchor: anchor, startedOn }, date), anchor, date);
 }
@@ -274,7 +305,7 @@ export async function restartCycle(userId: string, date: string = today()): Prom
     .set({ cycleStartDate: anchor })
     .where(and(eq(routines.id, routine.id), eq(routines.userId, userId)));
   const profile = await ensureProfileRow(db, userId);
-  return cycleStatus(cycleContextOf(profile, { cycleAnchor: anchor, startedOn: today(routine.createdAt) }, date), anchor, date);
+  return cycleStatus(cycleContextOf(profile, { cycleAnchor: anchor, startedOn: routineStartedOn(routine) }, date), anchor, date);
 }
 
 async function cycleContextFor(userId: string, routine: RoutineView): Promise<CycleContext> {
@@ -529,11 +560,11 @@ export async function activateSavedRoutine(userId: string, routineId: string, da
     if (!target) throw new UserFacingError("Rutina no encontrada.");
     await tx
       .update(routines)
-      .set({ active: false })
+      .set(deactivation())
       .where(and(eq(routines.userId, userId), eq(routines.active, true)));
     const [updated] = await tx
       .update(routines)
-      .set({ active: true, cycleStartDate: restartedCycleAnchor(date) })
+      .set({ ...activation(), cycleStartDate: restartedCycleAnchor(date) })
       .where(and(eq(routines.id, routineId), eq(routines.userId, userId)))
       .returning();
     if (!updated) throw new Error("Routine update returned no row");

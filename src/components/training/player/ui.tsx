@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useId, useState } from "react";
 import { guideImageUrl } from "@/domain/exerciseGuide";
 import { EFFORT_CHIPS } from "@/domain/training";
+import { formatDecimal } from "@/lib/formatNumber";
 
 const clean = (n: number) => Math.round(n * 100) / 100;
 
@@ -64,10 +65,10 @@ export function Stepper({
             id={id}
             type="button"
             onClick={() => setEditing(true)}
-            aria-label={`${label}: ${value}${unit ? ` ${unit}` : ""}. Toca para escribir`}
+            aria-label={`${label}: ${formatDecimal(value)}${unit ? ` ${unit}` : ""}. Toca para escribir`}
             className="flex h-14 min-w-0 flex-1 items-center justify-center gap-1 rounded-control text-ink"
           >
-            <span className="num-display text-[40px] leading-none">{value}</span>
+            <span className="num-display text-[40px] leading-none">{formatDecimal(value)}</span>
             {unit && <span className="t-meta self-end pb-1.5 font-medium">{unit}</span>}
           </button>
         )}

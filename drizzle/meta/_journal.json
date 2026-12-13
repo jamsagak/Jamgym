@@ -155,6 +155,13 @@
       "when": 1797154410660,
       "tag": "0021_client_idempotency_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797187919755,
+      "tag": "0022_routine_history_and_deload_sessions",
+      "breakpoints": true
     }
   ]
 }

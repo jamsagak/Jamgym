@@ -170,12 +170,21 @@ export async function getExerciseGuide(userId: string, exerciseId: string): Prom
 export async function updateExerciseGuide(
   userId: string,
   raw: UpdateExerciseGuideInput,
-  opts: { canEditGlobal?: boolean } = {},
+  opts: {
+    canEditGlobal?: boolean;
+    /** The coach: a shared exercise's guide changes only with `confirmGlobalEdit` (the admin said yes). */
+    confirmGlobal?: boolean;
+  } = {},
 ): Promise<ExerciseGuideView> {
   const input = updateExerciseGuideSchema.parse(raw);
   const existing = await requireExercise(userId, input.exerciseId);
   if (existing.ownerUserId === null && !opts.canEditGlobal) {
     throw new UserFacingError("Ese ejercicio es de la biblioteca compartida: solo un administrador puede cambiar su guía.");
+  }
+  if (existing.ownerUserId === null && opts.confirmGlobal && input.confirmGlobalEdit !== true) {
+    throw new UserFacingError(
+      `"${existing.name}" es de la biblioteca compartida: su guía la ven todos los socios. Pregunta si quiere cambiarla para todos y repite el cambio con confirmGlobalEdit solo después de un sí explícito.`,
+    );
   }
 
   const emptyToNull = (list: string[] | null | undefined) => (list === undefined ? undefined : list?.length ? list : null);

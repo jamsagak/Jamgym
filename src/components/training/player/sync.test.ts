@@ -4,13 +4,29 @@ import type { TrainingItem, TrainingPlan } from "@/server/training/service";
 const actions = vi.hoisted(() => ({
   logSessionExerciseAction: vi.fn(),
   finishWorkoutSessionAction: vi.fn(),
+  reviseSessionSetsAction: vi.fn(),
 }));
 vi.mock("@/app/actions", () => actions);
 
-const { createSession, describeUnsaved, loadSession, moveToOutbox, outboxSessions, saveSession, storageKey, unsavedCount, unsyncedEntries } =
-  await import("./session");
+const {
+  appendSet,
+  createSession,
+  deleteLoggedSet,
+  describeUnsaved,
+  editLoggedSet,
+  loadSession,
+  markSetsSaved,
+  moveToOutbox,
+  needsSync,
+  outboxSessions,
+  saveSession,
+  storageKey,
+  unsavedCount,
+  unsyncedEntries,
+} = await import("./session");
 const { finishStoredSession, flushOutbox, OFFLINE_MESSAGE, syncSession } = await import("./sync");
 type TrainingSession = import("./session").TrainingSession;
+type ExerciseProgress = import("./session").ExerciseProgress;
 
 /** In-memory localStorage and an `online` flag, enough for session.ts and sync.ts. */
 function installBrowser() {
@@ -156,7 +172,7 @@ describe("guided session sync (TR-03, TR-04)", () => {
     expect(actions.logSessionExerciseAction).toHaveBeenCalledWith(
       expect.objectContaining({ performedOn: "2026-12-11", strength: { exerciseId: "squat", sets: [set, set] } }),
     );
-    expect(unsavedCount(stored.at(-1)!)).toEqual({ sets: 0, cardio: 0 });
+    expect(unsavedCount(stored.at(-1)!)).toEqual({ sets: 0, cardio: 0, changes: 0 });
   });
 
   it("a session with nothing saved and nothing pending closes without a request", async () => {
@@ -217,5 +233,116 @@ describe("outbox: sessions ended offline (TR-03)", () => {
     const loaded = loadSession(legacy.date)!;
     expect(loaded.clientId).toMatch(/^[0-9a-f-]{36}$/);
     expect(loadSession(legacy.date)!.clientId).toBe(loaded.clientId);
+  });
+});
+
+describe("correcting logged sets in the player (TR-13)", () => {
+  let store: Map<string, string>;
+  beforeEach(() => {
+    vi.resetAllMocks();
+    ({ store } = installBrowser());
+  });
+
+  const tracked = (initial: TrainingSession) => {
+    let session: TrainingSession | null = initial;
+    return {
+      get: () => session,
+      update: (fn: (s: TrainingSession) => TrainingSession) => {
+        session = session && fn(session);
+      },
+      current: () => session!,
+    };
+  };
+
+  it("new sets get stable keys that are never reused, even after a delete", () => {
+    const base = sessionWithDoneSets();
+    let p: ExerciseProgress = { ...base.progress[0]!, sets: [], status: "pending" };
+    p = appendSet(p, 0, { weightKg: 40, reps: 10, rpe: null });
+    p = appendSet(p, 0, { weightKg: 40, reps: 9, rpe: null });
+    expect(p.sets.map((x) => x.key)).toEqual(["0:0", "0:1"]);
+    const afterDelete = deleteLoggedSet({ ...base, progress: [p, base.progress[1]!] }, 0, 0);
+    const again = appendSet(afterDelete.progress[0]!, 0, { weightKg: 42.5, reps: 8, rpe: null });
+    expect(again.sets.map((x) => x.key)).toEqual(["0:1", "0:2"]);
+  });
+
+  it("sets stored before keys existed are keyed by position when loaded (the keys they were saved with)", () => {
+    const legacy = sessionWithDoneSets();
+    store.set(storageKey(legacy.date), JSON.stringify({ ...legacy, progress: [{ ...legacy.progress[0]!, persisted: 2 }, legacy.progress[1]!] }));
+    const loaded = loadSession(legacy.date)!;
+    expect(loaded.progress[0]!.sets.map((x) => x.key)).toEqual(["0:0", "0:1"]);
+    // Deleting the first one addresses the saved set "0:0", not the one that moves into its place.
+    const deleted = deleteLoggedSet(loaded, 0, 0);
+    expect(deleted.setOps).toEqual([{ kind: "delete", key: "0:0" }]);
+    expect(deleted.progress[0]).toMatchObject({ persisted: 1, sets: [{ key: "0:1" }] });
+  });
+
+  it("an unsaved set is corrected on the phone only; a saved one queues an edit by key", () => {
+    const session = sessionWithDoneSets();
+    const local = editLoggedSet(session, 0, 1, { weightKg: 45, reps: 10, rpe: 8 });
+    expect(local.setOps).toBeUndefined();
+    expect(unsyncedEntries(local)[0]).toMatchObject({ keys: ["0:0", "0:1"], sets: [{ weightKg: 40 }, { weightKg: 45, rpe: 8 }] });
+
+    const saved = { ...session, workoutId: "w1", progress: [{ ...session.progress[0]!, persisted: 2 }, { ...session.progress[1]!, cardioPersisted: true }] };
+    const once = editLoggedSet(saved, 0, 1, { weightKg: 45, reps: 10, rpe: null });
+    const twice = editLoggedSet(once, 0, 1, { weightKg: 42.5, reps: 10, rpe: null });
+    // One op per key: the latest correction wins.
+    expect(twice.setOps).toEqual([{ kind: "edit", key: "0:1", weightKg: 42.5, reps: 10, rpe: null }]);
+    expect(needsSync(twice)).toBe(true);
+    expect(describeUnsaved(unsavedCount(twice))).toBe("1 corrección");
+    // Deleting it replaces the pending edit with a delete.
+    expect(deleteLoggedSet(twice, 0, 1).setOps).toEqual([{ kind: "delete", key: "0:1" }]);
+  });
+
+  it("an exercise left without sets is pending again", () => {
+    const session = sessionWithDoneSets();
+    const one = deleteLoggedSet(session, 0, 0);
+    expect(one.progress[0]!.status).toBe("done");
+    expect(deleteLoggedSet(one, 0, 0).progress[0]).toMatchObject({ status: "pending", sets: [] });
+  });
+
+  it("sync sends the corrections after the new sets, then drops them; an emptied workout is forgotten", async () => {
+    const session = sessionWithDoneSets();
+    const saved = { ...session, workoutId: "w1", progress: [{ ...session.progress[0]!, persisted: 2 }, { ...session.progress[1]!, cardioPersisted: true }] };
+    const t = tracked(deleteLoggedSet(editLoggedSet(saved, 0, 0, { weightKg: 45, reps: 10, rpe: null }), 0, 1));
+    actions.reviseSessionSetsAction.mockResolvedValue(ok({ workoutId: "w1", unlocked: [{ code: "pr", title: "R", description: "", xp: 25 }], revoked: 0 }));
+
+    const result = await syncSession(t.get, t.update);
+    expect(result).toEqual({ unlocked: [expect.objectContaining({ code: "pr" })], error: null, offline: false });
+    expect(actions.reviseSessionSetsAction).toHaveBeenCalledWith({
+      workoutId: "w1",
+      edits: [{ key: "0:0", weightKg: 45, reps: 10, rpe: null }],
+      deletes: ["0:1"],
+    });
+    expect(t.current().setOps).toEqual([]);
+    expect(needsSync(t.current())).toBe(false);
+
+    // The server removed a workout left empty: the session forgets it.
+    actions.reviseSessionSetsAction.mockResolvedValue(ok({ workoutId: null, unlocked: [], revoked: 3 }));
+    const emptied = tracked(deleteLoggedSet(t.current(), 0, 0));
+    await syncSession(emptied.get, emptied.update);
+    expect(emptied.current().workoutId).toBeNull();
+  });
+
+  it("a correction that cannot reach the server stays queued for the retry", async () => {
+    const session = sessionWithDoneSets();
+    const saved = { ...session, workoutId: "w1", progress: [{ ...session.progress[0]!, persisted: 2 }, { ...session.progress[1]!, cardioPersisted: true }] };
+    const t = tracked(deleteLoggedSet(saved, 0, 1));
+    actions.reviseSessionSetsAction.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    expect((await syncSession(t.get, t.update)).offline).toBe(true);
+    expect(t.current().setOps).toEqual([{ kind: "delete", key: "0:1" }]);
+  });
+
+  it("a set changed while its save was in flight is corrected right after (no lost edit)", () => {
+    const session = sessionWithDoneSets();
+    const keyed = { ...session, progress: [appendSet(appendSet({ ...session.progress[0]!, sets: [] }, 0, { weightKg: 40, reps: 10, rpe: null }), 0, { weightKg: 40, reps: 10, rpe: null }), session.progress[1]!] };
+    const [entry] = unsyncedEntries(keyed);
+    // While the request is out, the athlete fixes set 1 and deletes set 2.
+    const changed = deleteLoggedSet(editLoggedSet(keyed, 0, 0, { weightKg: 42.5, reps: 10, rpe: null }), 0, 1);
+    const after = markSetsSaved(changed, 0, { keys: entry!.keys, sets: entry!.sets });
+    expect(after.progress[0]!.persisted).toBe(1);
+    expect(after.setOps).toEqual([
+      { kind: "edit", key: "0:0", weightKg: 42.5, reps: 10, rpe: null },
+      { kind: "delete", key: "0:1" },
+    ]);
   });
 });

@@ -5,6 +5,7 @@
  */
 import type { CardioType } from "./cardio";
 import type { Experience } from "./types";
+import { formatDecimal } from "@/lib/formatNumber";
 
 // ---------------------------------------------------------------------------
 // Shared helpers
@@ -80,7 +81,7 @@ function totalReps(sets: SetPerformance[]): number {
 }
 
 function kg(value: number): string {
-  return `${Number(value.toFixed(2))} kg`;
+  return `${formatDecimal(value)} kg`;
 }
 
 /** "40 kg", or "peso corporal" when there is no load (never "0 kg"). */
@@ -100,9 +101,10 @@ const TIMED_STEP_S = 5;
  * 2. W = top weight of the last session; working sets = sets at W. If there are at least
  *    `targetSets` working sets, all reached `repMax`, and every RPE is null or ≤ 9 →
  *    `increase`: W + increment, target reps = repMin.
- * 3. If the last 3 sessions all used the same W > 0 and total reps at W did not increase
- *    (newest total ≤ oldest total of the three) → `deload`: W × 0.9 rounded DOWN to the
- *    increment, target repMax.
+ * 3. If the last 3 sessions all used the same W > 0 and reps at W did not increase → `deload`:
+ *    W × 0.9 rounded DOWN to the increment, target repMax. Like with like: the newest and the
+ *    oldest of the three are compared over the same number of sets (the first N of each), so a
+ *    newest session with fewer sets is not read as a stall.
  * 4. If in each of the last 2 sessions the majority of working sets fell below repMin →
  *    `decrease` one increment (never below 0), target repMin.
  * 5. Otherwise → `add_reps`: keep W, target = min(repMax, best reps at W + 1).
@@ -155,9 +157,12 @@ export function recommendStrength(
   // Rule 3 — stalled for 3 sessions at the same weight (nothing to unload at bodyweight).
   const lastThree = history.slice(0, 3);
   if (w > 0 && lastThree.length === 3 && lastThree.every((s) => topWeight(s) === w)) {
-    const newestTotal = totalReps(workingSets(lastThree[0]!, w));
-    const oldestTotal = totalReps(workingSets(lastThree[2]!, w));
-    if (newestTotal <= oldestTotal) {
+    const newest = workingSets(lastThree[0]!, w);
+    const oldest = workingSets(lastThree[2]!, w);
+    const compared = Math.min(newest.length, oldest.length);
+    const newestTotal = totalReps(newest.slice(0, compared));
+    const oldestTotal = totalReps(oldest.slice(0, compared));
+    if (compared > 0 && newestTotal <= oldestTotal) {
       const deload = floorToIncrement(w * 0.9, incrementKg);
       return {
         kind: "deload",
@@ -404,7 +409,7 @@ export function recommendCardio(
       reasonCode: "speed",
       ...same,
       speedKmh: next,
-      reason: `Duración objetivo alcanzada: sube la velocidad a ${next} km/h.`,
+      reason: `Duración objetivo alcanzada: sube la velocidad a ${formatDecimal(next)} km/h.`,
     };
   }
 
@@ -415,7 +420,7 @@ export function recommendCardio(
       reasonCode: "incline",
       ...same,
       inclinePct: next,
-      reason: `Velocidad al tope de caminata: sube la inclinación a ${next} %.`,
+      reason: `Velocidad al tope de caminata: sube la inclinación a ${formatDecimal(next)} %.`,
     };
   }
 

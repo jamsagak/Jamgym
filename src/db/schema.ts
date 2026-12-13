@@ -292,6 +292,11 @@ export const workouts = pgTable(
      * a retried request finds this workout instead of creating a second one.
      */
     clientSessionId: uuid("client_session_id"),
+    /**
+     * Logged during a planned deload week of the routine active at the time. Progression skips
+     * these sessions, also after switching routines (the new routine has another cycle).
+     */
+    deload: boolean("deload").notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [
@@ -434,6 +439,10 @@ export const routines = pgTable(
     templateId: uuid("template_id"),
     /** When the person accepted or rejected a proposed routine. */
     respondedAt: timestamp("responded_at", { withTimezone: true }),
+    /** Last time the routine became the active one (null = active since it was created). */
+    activatedAt: timestamp("activated_at", { withTimezone: true }),
+    /** Last time another routine replaced it (null = never active, or replaced before this was recorded). */
+    deactivatedAt: timestamp("deactivated_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   // At most one active routine per user.

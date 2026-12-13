@@ -91,6 +91,23 @@ describe("recommendStrength", () => {
     expect(rec).toMatchObject({ kind: "add_reps", weightKg: 50, targetReps: 11 });
   });
 
+  it("rule 3 compares like with like: a shorter newest session is not a stall (TR-06)", () => {
+    // Newest session cut short (2 sets) but each set beat the oldest one's: no false deload.
+    const shorter = recommendStrength(config, [
+      session("2026-12-05", [[50, 10], [50, 10]]),
+      session("2026-12-03", [[50, 9], [50, 9], [50, 9]]),
+      session("2026-12-01", [[50, 9], [50, 9], [50, 9]]),
+    ]);
+    expect(shorter).toMatchObject({ kind: "add_reps", weightKg: 50, targetReps: 11 });
+    // Same first sets and nothing more: still a stall, whatever the set count.
+    const stalled = recommendStrength(config, [
+      session("2026-12-05", [[50, 9], [50, 9]]),
+      session("2026-12-03", [[50, 9], [50, 9], [50, 9]]),
+      session("2026-12-01", [[50, 9], [50, 9], [50, 9]]),
+    ]);
+    expect(stalled).toMatchObject({ kind: "deload", weightKg: 45 });
+  });
+
   it("rule 3 does not trigger when the weight changed", () => {
     const rec = recommendStrength(config, [
       session("2026-12-05", [[50, 9], [50, 9], [50, 9]]),

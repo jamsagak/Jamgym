@@ -31,6 +31,7 @@ import { getTrainerContext } from "@/server/trainer/profiles";
 import { requestMeta } from "@/server/trainer/requestMeta";
 import { listTemplates } from "@/server/trainer/templates";
 import { requireUser } from "@/server/users/currentUser";
+import { formatDecimal } from "@/lib/formatNumber";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Ficha del socio" };
@@ -174,13 +175,13 @@ export default async function TrainerMemberPage({ params }: { params: Promise<{ 
                   value={
                     p.weightKg ? (
                       <>
-                        <span className="num">{p.weightKg}</span> kg
+                        <span className="num">{formatDecimal(p.weightKg)}</span> kg
                         {p.weightTrend.changeKg !== null && (
                           <span className="t-meta ml-1">
                             (
                             <span className="num">
                               {p.weightTrend.changeKg > 0 ? "+" : ""}
-                              {p.weightTrend.changeKg}
+                              {formatDecimal(p.weightTrend.changeKg)}
                             </span>{" "}
                             kg en 90 días)
                           </span>
@@ -196,7 +197,7 @@ export default async function TrainerMemberPage({ params }: { params: Promise<{ 
                   value={
                     p.bodyFatPct ? (
                       <>
-                        <span className="num">{p.bodyFatPct}</span> %
+                        <span className="num">{formatDecimal(p.bodyFatPct)}</span> %
                       </>
                     ) : (
                       "—"
@@ -302,7 +303,7 @@ export default async function TrainerMemberPage({ params }: { params: Promise<{ 
                     <li key={pr.exerciseName} className="flex min-h-12 items-center gap-3 px-4 py-2.5">
                       <Trophy className="size-4 shrink-0 text-reward" strokeWidth={1.75} aria-hidden="true" />
                       <span className="min-w-0 flex-1 truncate text-body text-ink">{pr.exerciseName}</span>
-                      <span className="num font-bold text-ink">{pr.weightKg} kg</span>
+                      <span className="num font-bold text-ink">{formatDecimal(pr.weightKg)} kg</span>
                     </li>
                   ))}
                 </ul>

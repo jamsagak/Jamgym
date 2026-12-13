@@ -97,6 +97,12 @@ export const updateExerciseGuideSchema = z
   .object({
     exerciseId,
     ...guideFields,
+    confirmGlobalEdit: z
+      .boolean()
+      .optional()
+      .describe(
+        "Shared library exercises only (admins): true only after the admin explicitly confirmed, in this conversation, changing the guide every member sees",
+      ),
   })
   .refine((v) => v.guideRef === undefined || v.guideImages === undefined || imagesMatchRef(v), imagesMatchRefError);
 export type UpdateExerciseGuideInput = z.input<typeof updateExerciseGuideSchema>;
@@ -173,6 +179,30 @@ export const sessionExerciseSchema = z
     path: ["entryKeys"],
   });
 export type SessionExerciseInput = z.input<typeof sessionExerciseSchema>;
+
+/**
+ * Guided training mode: corrections to sets already saved in the session's workout, by their
+ * client keys ("<exercise index>:<ordinal>"). Idempotent: a key that is gone is ignored.
+ */
+const entryKey = z.string().trim().min(1).max(40);
+export const reviseSessionSetsSchema = z
+  .object({
+    workoutId: z.uuid(),
+    edits: z
+      .array(
+        z.object({
+          key: entryKey,
+          weightKg: z.number().min(0).max(MAX_SET_WEIGHT_KG),
+          reps: z.number().int().min(1).max(MAX_HOLD_SECONDS),
+          rpe,
+        }),
+      )
+      .max(30)
+      .default([]),
+    deletes: z.array(entryKey).max(30).default([]),
+  })
+  .refine((v) => v.edits.length + v.deletes.length > 0, { message: "No hay cambios que guardar", path: ["edits"] });
+export type ReviseSessionSetsInput = z.input<typeof reviseSessionSetsSchema>;
 
 export const finishSessionSchema = z.object({
   workoutId: z.uuid(),
@@ -399,6 +429,14 @@ export const logBodyWeightSchema = z.object({
   measuredOn: dateString.optional().describe("Date of the weigh-in (YYYY-MM-DD); defaults to today"),
 });
 export type LogBodyWeightInput = z.input<typeof logBodyWeightSchema>;
+
+/** Corrects a weigh-in of the history (Cuerpo): its weight and date. */
+export const updateBodyWeightSchema = z.object({
+  id: z.uuid(),
+  weightKg: bodyweightKg,
+  measuredOn: realDate,
+});
+export type UpdateBodyWeightInput = z.input<typeof updateBodyWeightSchema>;
 
 // ---------------------------------------------------------------------------
 // Trainers (templates and routines for members). Sets and rep ranges only: never weights.

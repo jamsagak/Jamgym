@@ -17,12 +17,14 @@ import { getFriendProfile, type FriendProfileView } from "@/server/social/profil
 import { getCommonDays } from "@/server/together/commonDays";
 import { requireUser } from "@/server/users/currentUser";
 import { brand } from "@/brand";
+import { formatDecimal } from "@/lib/formatNumber";
+import { streakUnit } from "@/domain/streak";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Amigo" };
 
 /** "12,5" for display (data keeps the dot). */
-const kg = (value: number) => String(value).replace(".", ",");
+const kg = formatDecimal;
 
 /** A quiet locked/notice line with a neutral icon tile. */
 function Notice({ children }: { children: React.ReactNode }) {
@@ -57,7 +59,7 @@ export default async function FriendProfilePage({ params }: { params: Promise<{ 
 
   const stats: HeroStat[] = [];
   if (profile.stats) {
-    stats.push({ label: "Racha", value: profile.stats.streak, unit: profile.stats.streak === 1 ? "día" : "días" });
+    stats.push({ label: "Racha", value: profile.stats.streak, unit: streakUnit(profile.stats.streak) });
   }
   if (profile.achievements) stats.push({ label: "Logros", value: profile.achievements.total });
 

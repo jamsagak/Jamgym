@@ -3,6 +3,7 @@
  * can prescribe; everything else (bike, elliptical, rower, rope, stairs, walking outside...)
  * progresses by time alone. Pure.
  */
+import { formatDecimal } from "@/lib/formatNumber";
 
 export const CARDIO_TYPES = ["treadmill", "bike", "elliptical", "rower", "rope", "stairs", "other"] as const;
 export type CardioType = (typeof CARDIO_TYPES)[number];
@@ -45,6 +46,7 @@ export function tracksSpeedAndIncline(type: CardioType): boolean {
 
 /** "20 min · 6 km/h · 2 %" on the treadmill; "20 min" elsewhere (plus a speed only if one was logged). */
 export function formatCardioSession(c: { durationMin: number; speedKmh: number; inclinePct: number }, tracksSpeed: boolean): string {
-  if (tracksSpeed) return `${c.durationMin} min · ${c.speedKmh} km/h · ${c.inclinePct} %`;
-  return `${c.durationMin} min${c.speedKmh > 0 ? ` · ${c.speedKmh} km/h` : ""}${c.inclinePct > 0 ? ` · ${c.inclinePct} %` : ""}`;
+  const n = formatDecimal;
+  if (tracksSpeed) return `${n(c.durationMin)} min · ${n(c.speedKmh)} km/h · ${n(c.inclinePct)} %`;
+  return `${n(c.durationMin)} min${c.speedKmh > 0 ? ` · ${n(c.speedKmh)} km/h` : ""}${c.inclinePct > 0 ? ` · ${n(c.inclinePct)} %` : ""}`;
 }

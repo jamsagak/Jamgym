@@ -12,7 +12,7 @@ import { exercises, routines, users, type ExerciseRow, type RoutineDay } from "@
 import { hiddenFromViewer, sharesActivity } from "@/domain/privacy";
 import { UserFacingError } from "../errors";
 import { exerciseVisibleTo } from "../exercises/visibility";
-import { getActiveRoutineRow } from "../routines/repository";
+import { deactivation, getActiveRoutineRow } from "../routines/repository";
 import { createRoutineSchema } from "../schemas";
 import { getViewerAccess } from "./access";
 import { createNotification } from "./notifications";
@@ -120,7 +120,7 @@ export async function copyFriendRoutine(viewerId: string, username: string, rawM
     if (input.activate) {
       await tx
         .update(routines)
-        .set({ active: false })
+        .set(deactivation())
         .where(and(eq(routines.userId, viewerId), eq(routines.active, true)));
     }
     const [routine] = await tx

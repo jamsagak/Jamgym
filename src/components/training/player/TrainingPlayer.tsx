@@ -6,26 +6,31 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { finishWorkoutSessionAction, getSessionSummaryAction } from "@/app/actions";
 import { useToast } from "@/components/ui/Toast";
 import { repUnit } from "@/domain/exerciseMetrics";
+import { formatDecimal } from "@/lib/formatNumber";
 import type { ExercisePickerData } from "@/server/routines/editor";
 import type { SessionSummary, TrainingPlan } from "@/server/training/service";
 import { beep, unlockAudio, useNow, useWakeLock, vibrate } from "./hooks";
 import { CardioScreen, FinishScreen, PreviewScreen, RestScreen, StrengthScreen, WarmUpScreen } from "./screens";
 import {
+  appendSet,
   clearSession,
   closePartialExercises,
   createSession,
+  deleteLoggedSet,
+  editLoggedSet,
   fmtKg,
   formatClock,
   isFinished,
   loadSession,
   moveToOutbox,
+  needsSync,
   nextPendingIndex,
   saveSession,
   sessionTotals,
   SOUND_KEY,
-  unsyncedEntries,
   type CardioEntry,
   type ExerciseProgress,
+  type SetEntry,
   type TrainingSession,
 } from "./session";
 import { OFFLINE_MESSAGE, syncSession } from "./sync";
@@ -102,7 +107,7 @@ export function TrainingPlayer({ plan: initialPlan, picker }: { plan: TrainingPl
     if (stored && stored.dayOfWeek === plan.dayOfWeek) {
       sessionRef.current = stored;
       setSession(stored);
-      if (unsyncedEntries(stored).length) void runSync();
+      if (needsSync(stored)) void runSync();
     } else if (stored) {
       setOther(stored);
     }
@@ -115,7 +120,7 @@ export function TrainingPlayer({ plan: initialPlan, picker }: { plan: TrainingPl
     const retry = () => {
       if (document.visibilityState !== "visible") return;
       const current = sessionRef.current;
-      if (current && unsyncedEntries(current).length) void runSync();
+      if (current && needsSync(current)) void runSync();
       setSummaryError(null);
       setSummaryAttempt((n) => n + 1);
     };
@@ -134,7 +139,7 @@ export function TrainingPlayer({ plan: initialPlan, picker }: { plan: TrainingPl
   // Final screen: once everything is saved, load the summary from the server.
   const workoutId = session?.workoutId ?? null;
   const atFinish = session?.phase === "finish";
-  const pendingSaves = session ? unsyncedEntries(session).length : 0;
+  const pendingSaves = session && needsSync(session) ? 1 : 0;
   useEffect(() => {
     if (!atFinish || syncing || !workoutId || syncError || pendingSaves || summary) return;
     let cancelled = false;
@@ -181,11 +186,10 @@ export function TrainingPlayer({ plan: initialPlan, picker }: { plan: TrainingPl
   const setDone = () => {
     unlockAudio();
     update((s) => {
-      const p = s.progress[s.index]!;
+      const p = appendSet(s.progress[s.index]!, s.index, s.progress[s.index]!.draft);
       const item = s.items[s.index]!;
-      const sets = [...p.sets, { ...p.draft }];
-      const finished = sets.length >= p.targetSets;
-      const progress = s.progress.map((x, i) => (i === s.index ? { ...p, sets, status: finished ? ("done" as const) : p.status } : x));
+      const finished = p.sets.length >= p.targetSets;
+      const progress = s.progress.map((x, i) => (i === s.index ? { ...p, status: finished ? ("done" as const) : p.status } : x));
       const updated = { ...s, progress };
       if (!finished) {
         return { ...updated, phase: "rest", restEndsAt: Date.now() + item.restSec * 1000, restTotalSec: item.restSec };
@@ -202,6 +206,16 @@ export function TrainingPlayer({ plan: initialPlan, picker }: { plan: TrainingPl
 
   const skip = () => {
     update((s) => advance({ ...s, progress: s.progress.map((p, i) => (i === s.index ? { ...p, status: "skipped" } : p)) }, null));
+    void runSync();
+  };
+
+  /** Corrects a logged set of the current exercise (saved ones are corrected on the server too). */
+  const editSet = (setIndex: number, values: Pick<SetEntry, "weightKg" | "reps" | "rpe">) => {
+    update((s) => editLoggedSet(s, s.index, setIndex, values));
+    void runSync();
+  };
+  const deleteSet = (setIndex: number) => {
+    update((s) => deleteLoggedSet(s, s.index, setIndex));
     void runSync();
   };
 
@@ -253,7 +267,7 @@ export function TrainingPlayer({ plan: initialPlan, picker }: { plan: TrainingPl
   const terminate = async (notes: string) => {
     const s = sessionRef.current;
     if (!s) return;
-    if (unsyncedEntries(s).length) {
+    if (needsSync(s)) {
       queueAndLeave(s, notes);
       return;
     }
@@ -329,8 +343,8 @@ export function TrainingPlayer({ plan: initialPlan, picker }: { plan: TrainingPl
         nextDetail={
           item.cardio
             ? item.cardio.tracksSpeed
-              ? `${item.cardio.durationMin} min · ${item.cardio.speedKmh} km/h`
-              : `${item.cardio.durationMin} min`
+              ? `${formatDecimal(item.cardio.durationMin)} min · ${formatDecimal(item.cardio.speedKmh)} km/h`
+              : `${formatDecimal(item.cardio.durationMin)} min`
             : `${progress.draft.weightKg > 0 ? `${fmtKg(progress.draft.weightKg)} × ` : ""}${progress.draft.reps} ${repUnit(item.strength?.timed ?? false)}`
         }
         sound={sound}
@@ -376,6 +390,8 @@ export function TrainingPlayer({ plan: initialPlan, picker }: { plan: TrainingPl
         onSetDone={setDone}
         onAddSet={() => patchCurrent((p) => ({ ...p, targetSets: p.targetSets + 1 }))}
         onExtraSet={() => reopen(1)}
+        onEditSet={editSet}
+        onDeleteSet={deleteSet}
       />
     );
   }

@@ -213,8 +213,45 @@ describe("weight trend", () => {
       { measuredOn: "2026-03-10", weightKg: 81 },
       { measuredOn: "2026-03-15", weightKg: 80.6 },
     ]);
-    expect(trend).toEqual({ latestKg: 80, latestOn: "2026-03-20", change7dKg: -1, change30dKg: -3, entries: 4 });
-    expect(weightTrend([{ measuredOn: "2026-03-20", weightKg: 80 }])).toMatchObject({ change7dKg: null, change30dKg: null });
+    // 03-15 is 5 days back (within 7 ± 2); 02-10 is 38 days back (not "30 días").
+    expect(trend).toEqual({
+      latestKg: 80,
+      latestOn: "2026-03-20",
+      change7dKg: -0.6,
+      change30dKg: null,
+      change7d: { kg: -0.6, days: 5, onTarget: true },
+      change30d: { kg: -3, days: 38, onTarget: false },
+      entries: 4,
+    });
+    expect(weightTrend([{ measuredOn: "2026-03-20", weightKg: 80 }])).toMatchObject({ change7dKg: null, change30dKg: null, change7d: null });
     expect(weightTrend([])).toBeNull();
+  });
+
+  it("compares against the weigh-in closest to 7 days ago, and says the real span otherwise (BHC-04)", () => {
+    // Only an 11-day-old weigh-in: not a "7 días" change.
+    const sparse = weightTrend([
+      { measuredOn: "2026-03-09", weightKg: 81 },
+      { measuredOn: "2026-03-20", weightKg: 80 },
+    ]);
+    expect(sparse).toMatchObject({ change7dKg: null, change7d: { kg: -1, days: 11, onTarget: false }, change30d: null });
+
+    // Weekly weigh-ins: exactly 7 and 28 days back.
+    const weekly = weightTrend([
+      { measuredOn: "2026-02-20", weightKg: 84 },
+      { measuredOn: "2026-02-27", weightKg: 83 },
+      { measuredOn: "2026-03-06", weightKg: 82 },
+      { measuredOn: "2026-03-13", weightKg: 81 },
+      { measuredOn: "2026-03-20", weightKg: 80.5 },
+    ]);
+    expect(weekly).toMatchObject({ change7dKg: -0.5, change30dKg: -3.5, change7d: { days: 7 }, change30d: { days: 28, onTarget: true } });
+
+    // Several weigh-ins on one day: the last one of the day counts.
+    expect(
+      weightTrend([
+        { measuredOn: "2026-03-13", weightKg: 90 },
+        { measuredOn: "2026-03-13", weightKg: 81 },
+        { measuredOn: "2026-03-20", weightKg: 80 },
+      ])?.change7dKg,
+    ).toBe(-1);
   });
 });

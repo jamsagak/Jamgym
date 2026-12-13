@@ -178,8 +178,20 @@ describe("computeWeeklyMissions", () => {
   });
 
   it("grants achievements for completed missions", () => {
-    const granted = missionAchievements("2026-W49", computeWeeklyMissions(base));
+    const granted = missionAchievements("2026-W49", computeWeeklyMissions(base), "2026-12-03");
     expect(granted.map((a) => a.code)).toEqual(["mission:2026-W49:cardio_sessions"]);
+  });
+
+  it("'Completa la rutina de hoy' is daily: it pays once per day, not once per week (GAM-3)", () => {
+    const done = computeWeeklyMissions({ ...base, todayRoutineExerciseIds: ["a"], todayLoggedExerciseIds: ["a"] });
+    expect(done[3]).toMatchObject({ id: "routine_today", completed: true, daily: true });
+    const monday = missionAchievements("2026-W49", done, "2026-11-30").map((a) => a.code);
+    const wednesday = missionAchievements("2026-W49", done, "2026-12-02").map((a) => a.code);
+    expect(monday).toContain("mission:2026-11-30:routine_today");
+    expect(wednesday).toContain("mission:2026-12-02:routine_today");
+    // The weekly missions keep one code for the whole week.
+    expect(monday).toContain("mission:2026-W49:cardio_sessions");
+    expect(wednesday).toContain("mission:2026-W49:cardio_sessions");
   });
 });
 

@@ -1,4 +1,5 @@
 import { History } from "lucide-react";
+import type { Metadata } from "next";
 import { isCoachEnabled } from "@/ai/coach";
 import { chartColors } from "@/brand";
 import { notFound } from "next/navigation";
@@ -17,6 +18,8 @@ import { MUSCLE_GROUP_LABELS } from "@/domain/types";
 import { today } from "@/server/clock";
 import { getExercise, guideOf } from "@/server/exercises/service";
 import { getRecommendation } from "@/server/progression/service";
+import { findRoutineExercise } from "@/server/routines/service";
+import { formatDecimal } from "@/lib/formatNumber";
 import { requireUser } from "@/server/users/currentUser";
 import { coachEntitled } from "@/server/users/service";
 import { getExerciseHistory } from "@/server/workouts/service";
@@ -24,10 +27,18 @@ import { WatchBadge } from "@/components/health/WatchBadge";
 
 export const dynamic = "force-dynamic";
 
-/** "40×8", "30 s" or "12 reps" (bodyweight sets never show "0×"). */
+/** "40×8", "17,5×8", "30 s" or "12 reps" (bodyweight sets never show "0×"). */
 function formatSet(weightKg: number, reps: number, timed: boolean): string {
   const count = timed ? `${reps} s` : `${reps}`;
-  return weightKg > 0 ? `${weightKg}×${count}` : timed ? count : `${reps} ${repUnit(false)}`;
+  return weightKg > 0 ? `${formatDecimal(weightKg)}×${count}` : timed ? count : `${reps} ${repUnit(false)}`;
+}
+
+/** The exercise name as the page title (CC-15). */
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { id } = await params;
+  const user = await requireUser();
+  const exercise = await getExercise(user.id, id);
+  return { title: exercise?.name ?? "Ejercicio" };
 }
 
 export default async function ExerciseDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -38,7 +49,15 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
 
   const timed = isTimedExercise(exercise);
   const tracksSpeed = exercise.type === "cardio" && tracksSpeedAndIncline(cardioTypeOf(exercise));
-  const [rec, history] = await Promise.all([getRecommendation(user.id, exercise.id), getExerciseHistory(user.id, exercise.id, 30)]);
+  // Prescribe like the player and the routine: the routine's sets and range, on the day it is trained.
+  const place = await findRoutineExercise(user.id, exercise.id);
+  const [rec, history] = await Promise.all([
+    getRecommendation(user.id, exercise.id, place ? { sets: place.sets, repMin: place.repMin, repMax: place.repMax } : {}, {
+      date: place?.date,
+    }),
+    getExerciseHistory(user.id, exercise.id, 30),
+  ]);
+  const range = place ?? { sets: exercise.targetSets, repMin: exercise.repMin, repMax: exercise.repMax };
 
   const chart: { points: ChartPoint[]; series: { key: string; label: string; color: string }[] } =
     history.type === "strength"
@@ -67,14 +86,14 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
         {exercise.type === "strength" && (
           <span className="chip">
             <span className="num">
-              {exercise.targetSets} × {exercise.repMin}–{exercise.repMax}
+              {range.sets} × {range.repMin}–{range.repMax}
             </span>{" "}
             {repUnit(timed)}
             {/* Loadless: the equipment chip already says "Peso corporal", so no load part here. */}
             {!isLoadlessExercise(exercise) && (
               <>
                 {" "}
-                · +<span className="num">{exercise.incrementKg}</span> kg
+                · +<span className="num">{formatDecimal(exercise.incrementKg)}</span> kg
               </>
             )}
           </span>
@@ -84,7 +103,14 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
       <div className="flex flex-col gap-8">
       <ExerciseGuide name={exercise.name} guide={guideOf(exercise)} coachOn={isCoachEnabled() && coachEntitled(user)} />
 
-      <RecommendationCard rec={rec} />
+      <RecommendationCard
+        rec={rec}
+        context={
+          place
+            ? `Según tu rutina: ${place.dayName.toLowerCase()}${place.date === today() ? " (hoy)" : ""}`
+            : "No está en tu rutina: sugerencia general"
+        }
+      />
 
       <LogForm
         exercise={{ id: exercise.id, name: exercise.name, type: exercise.type, timed, tracksSpeed }}
@@ -135,7 +161,7 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
                     <div className="flex items-baseline justify-between gap-3">
                       <span className="t-headline text-[15px]">{formatDayLabel(s.performedOn, "short")}</span>
                       <span className="t-meta">
-                        1RM est. <span className="num">{s.bestE1rm}</span> kg
+                        1RM est. <span className="num">{formatDecimal(s.bestE1rm)}</span> kg
                       </span>
                     </div>
                     <p className="num mt-1 text-sm text-ink-2">
@@ -158,7 +184,7 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
                     </div>
                     <p className="num mt-1 text-sm text-ink-2">
                       {formatCardioSession(s, tracksSpeed)}
-                      {s.distanceKm ? ` · ${s.distanceKm} km` : ""}
+                      {s.distanceKm ? ` · ${formatDecimal(s.distanceKm)} km` : ""}
                       {s.avgHeartRate ? ` · FC ${s.avgHeartRate} lpm` : ""}
                     </p>
                   </li>

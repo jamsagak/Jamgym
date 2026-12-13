@@ -1,8 +1,8 @@
 import { and, desc, eq, inArray, max, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, type DbExecutor } from "@/db/client";
-import { cardioLogs, exercises, strengthSets, workouts, type ExerciseRow, type WorkoutRow } from "@/db/schema";
-import { detectAchievements } from "@/domain/achievements";
+import { achievements, cardioLogs, exercises, strengthSets, workouts, type ExerciseRow, type WorkoutRow } from "@/db/schema";
+import { detectAchievements, isPersonalRecordCode } from "@/domain/achievements";
 import { cardioTypeOf } from "@/domain/cardio";
 import { isoWeekKey, isoWeekRange } from "@/domain/dates";
 import { isTimedExercise } from "@/domain/exerciseMetrics";
@@ -11,14 +11,16 @@ import {
   earliestLogDate,
   logDateError,
   MAX_BACKDATE_DAYS,
+  strengthSetError,
   strengthSetsError,
   type DayStrengthLoad,
 } from "@/domain/logRules";
-import { missionAchievements } from "@/domain/missions";
+import { missionAchievements, missionCode } from "@/domain/missions";
+import { isDeloadDate, mesocycleAnchor } from "@/domain/periodization";
 import { epley1RM, round1 } from "@/domain/oneRepMax";
 import { streakAchievements } from "@/domain/streak";
 import { MUSCLE_GROUP_LABELS, type MuscleGroup } from "@/domain/types";
-import { accumulateSkillXp, emptySkillXp, strengthSetXp, totalXp } from "@/domain/xp";
+import { accumulateSkillXp, emptySkillXp, levelForXp, strengthSetXp, totalXp } from "@/domain/xp";
 import { today } from "../clock";
 import { UserFacingError } from "../errors";
 import { requireExercise } from "../exercises/service";
@@ -32,10 +34,13 @@ import {
 } from "../gamification/service";
 import {
   logWorkoutSchema,
+  reviseSessionSetsSchema,
   sessionExerciseSchema,
   type LogWorkoutInput,
+  type ReviseSessionSetsInput,
   type SessionExerciseInput,
 } from "../schemas";
+import { getActiveRoutineRow, routineStartedOn } from "../routines/repository";
 import { evaluateChallenges } from "../together/challenges";
 import { evaluateDuoSessions } from "../together/duo";
 import {
@@ -269,7 +274,7 @@ async function writeEntries(
 
   // Weekly missions of the current week (may now be complete).
   const { weekKey, missions } = await getWeeklyMissions(userId, todayStr, tx);
-  unlocked.push(...(await awardAchievements(tx, userId, missionAchievements(weekKey, missions), workout.id)));
+  unlocked.push(...(await awardAchievements(tx, userId, missionAchievements(weekKey, missions, todayStr), workout.id)));
 
   // Training streak milestones.
   const streak = await getTrainingStreak(userId, todayStr, tx);
@@ -344,6 +349,17 @@ async function lockClientWorkout(tx: DbExecutor, userId: string, clientSessionId
   return workout;
 }
 
+/**
+ * Whether `performedOn` falls in a planned deload week of the athlete's active routine. Stored
+ * on the workout, so progression still skips it after the athlete switches routines (TR-08).
+ */
+async function inDeloadWeek(tx: DbExecutor, userId: string, performedOn: string): Promise<boolean> {
+  const routine = await getActiveRoutineRow(tx, userId);
+  if (!routine) return false;
+  const anchor = mesocycleAnchor({ cycleStartDate: routine.cycleStartDate, routineStartedOn: routineStartedOn(routine) });
+  return isDeloadDate(anchor, performedOn);
+}
+
 function requireLogDate(date: string, todayStr: string): void {
   const error = logDateError(date, todayStr);
   if (error) throw new UserFacingError(error);
@@ -383,7 +399,14 @@ export async function logWorkout(
     const snapshot = await snapshotBefore(tx, userId, entries.ids);
     const [workout] = await tx
       .insert(workouts)
-      .values({ userId, performedOn, title: input.title || titleFor(entries), notes: input.notes ?? "", clientSessionId: clientId })
+      .values({
+        userId,
+        performedOn,
+        title: input.title || titleFor(entries),
+        notes: input.notes ?? "",
+        clientSessionId: clientId,
+        deload: await inDeloadWeek(tx, userId, performedOn),
+      })
       .onConflictDoNothing({ target: [workouts.userId, workouts.clientSessionId] })
       .returning();
     if (!workout) {
@@ -448,6 +471,7 @@ export async function logSessionExercise(userId: string, raw: SessionExerciseInp
           title: input.title || titleFor(resolved),
           notes: "",
           clientSessionId: input.clientSessionId ?? null,
+          deload: await inDeloadWeek(tx, userId, performedOn),
         })
         .onConflictDoNothing({ target: [workouts.userId, workouts.clientSessionId] })
         .returning();
@@ -460,6 +484,149 @@ export async function logSessionExercise(userId: string, raw: SessionExerciseInp
     if (entries.strength.length + entries.cardio.length === 0) return alreadySavedResult(workout);
     const snapshot = await snapshotBefore(tx, userId, entries.ids);
     return writeEntries(tx, userId, workout, entries, snapshot);
+  });
+}
+
+export interface RevisedSession {
+  /** Null when the corrections left the workout empty and it was removed. */
+  workoutId: string | null;
+  /** Achievements the corrected sets earn now (e.g. the real weight is a record). */
+  unlocked: UnlockedAchievement[];
+  /** Achievements taken back because the sets that earned them changed or are gone. */
+  revoked: { code: string; title: string; xp: number }[];
+}
+
+/**
+ * Guided training mode: corrects sets already saved in a session ("tap a logged set to edit or
+ * delete it"), addressed by their client keys, so a retry is harmless (an edit sets the same
+ * values again; a set already deleted is ignored). Skill XP follows the sets by itself; the
+ * achievements tied to this workout are brought in line with the sets that remain:
+ * - records of the edited exercises are re-judged against the bests outside this workout
+ *   (stale ones are revoked, new ones awarded);
+ * - skill level-ups the remaining XP no longer reaches are revoked (new ones awarded);
+ * - missions this workout completed that are no longer complete are revoked;
+ * - a workout left without sets or cardio is removed (its achievements cascade).
+ */
+export async function reviseSessionSets(userId: string, raw: ReviseSessionSetsInput): Promise<RevisedSession> {
+  const input = reviseSessionSetsSchema.parse(raw);
+  const db = getDb();
+  const todayStr = today();
+  return db.transaction(async (tx) => {
+    const [workout] = await tx
+      .select()
+      .from(workouts)
+      .where(and(eq(workouts.id, input.workoutId), eq(workouts.userId, userId), eq(workouts.source, "app")))
+      .for("no key update");
+    if (!workout) throw new UserFacingError("Ese entrenamiento ya no existe.");
+    if (workout.performedOn < earliestLogDate(todayStr)) {
+      throw new UserFacingError(`Ese entrenamiento es de hace más de ${MAX_BACKDATE_DAYS} días: ya no se puede corregir.`);
+    }
+
+    const keys = [...new Set([...input.edits.map((e) => e.key), ...input.deletes])];
+    const rows = await tx
+      .select({ id: strengthSets.id, key: strengthSets.clientKey, exerciseId: strengthSets.exerciseId })
+      .from(strengthSets)
+      .where(and(eq(strengthSets.workoutId, workout.id), inArray(strengthSets.clientKey, keys)));
+    const byKey = new Map(rows.map((r) => [r.key!, r]));
+    const deletes = input.deletes.filter((k) => byKey.has(k));
+    const edits = input.edits.filter((e) => byKey.has(e.key) && !deletes.includes(e.key));
+    if (!edits.length && !deletes.length) return { workoutId: workout.id, unlocked: [], revoked: [] };
+
+    const exerciseIds = [...new Set([...edits.map((e) => byKey.get(e.key)!.exerciseId), ...deletes.map((k) => byKey.get(k)!.exerciseId)])];
+    const exerciseRows = await tx.select().from(exercises).where(inArray(exercises.id, exerciseIds));
+    const exerciseById = new Map(exerciseRows.map((e) => [e.id, e]));
+    const bests = await getPreviousBests(tx, userId, exerciseIds, workout.id);
+
+    // A correction is held to the same plausibility rules as the original log.
+    for (const edit of edits) {
+      const exercise = exerciseById.get(byKey.get(edit.key)!.exerciseId)!;
+      const error = strengthSetError(edit, bests[exercise.id] ?? { maxWeightKg: null, maxE1rm: null }, {
+        exerciseName: exercise.name,
+        timed: isTimedExercise(exercise),
+      });
+      if (error) throw new UserFacingError(error);
+    }
+
+    // The day's strength XP cap still holds once the edited sets carry their new values.
+    if (edits.length) {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`log-day:${userId}:${workout.performedOn}`}))`);
+      const changed = new Set([...edits.map((e) => byKey.get(e.key)!.id), ...deletes.map((k) => byKey.get(k)!.id)]);
+      const saved = await tx
+        .select({ id: strengthSets.id, weightKg: strengthSets.weightKg, reps: strengthSets.reps })
+        .from(strengthSets)
+        .innerJoin(workouts, eq(workouts.id, strengthSets.workoutId))
+        .where(and(eq(workouts.userId, userId), eq(workouts.performedOn, workout.performedOn)));
+      const day: DayStrengthLoad = {
+        setsByExercise: {},
+        xp: saved.filter((r) => !changed.has(r.id)).reduce((sum, r) => sum + strengthSetXp(r.weightKg, r.reps), 0),
+      };
+      const error = dailyStrengthError(day, [], edits.reduce((sum, e) => sum + strengthSetXp(e.weightKg, e.reps), 0));
+      if (error) throw new UserFacingError(error);
+    }
+
+    const skillXpBefore = await getSkillXp(userId, tx);
+    for (const edit of edits) {
+      await tx
+        .update(strengthSets)
+        .set({ weightKg: edit.weightKg, reps: edit.reps, rpe: edit.rpe ?? null })
+        .where(eq(strengthSets.id, byKey.get(edit.key)!.id));
+    }
+    if (deletes.length) {
+      await tx.delete(strengthSets).where(inArray(strengthSets.id, deletes.map((k) => byKey.get(k)!.id)));
+    }
+
+    const [left] = await tx.execute<{ n: number }>(sql`
+      select ((select count(*) from ${strengthSets} where ${strengthSets.workoutId} = ${workout.id})
+        + (select count(*) from ${cardioLogs} where ${cardioLogs.workoutId} = ${workout.id}))::int as n
+    `);
+    const mine = and(eq(achievements.userId, userId), eq(achievements.workoutId, workout.id));
+    const summary = { code: achievements.code, title: achievements.title, xp: achievements.xp };
+    if (!left?.n) {
+      // Nothing left: the session never happened (its achievements go with it).
+      const revoked = await tx.select(summary).from(achievements).where(mine);
+      await tx.delete(workouts).where(eq(workouts.id, workout.id));
+      return { workoutId: null, unlocked: [], revoked };
+    }
+
+    // What the corrected sets earn, judged like a fresh log of them.
+    const remaining = await tx
+      .select({ exerciseId: strengthSets.exerciseId, weightKg: strengthSets.weightKg, reps: strengthSets.reps })
+      .from(strengthSets)
+      .where(and(eq(strengthSets.workoutId, workout.id), inArray(strengthSets.exerciseId, exerciseIds)));
+    const skillXpAfter = await getSkillXp(userId, tx);
+    const candidates = detectAchievements({
+      strength: exerciseIds.flatMap((id) => {
+        const sets = remaining.filter((r) => r.exerciseId === id);
+        return sets.length ? [{ exercise: exerciseById.get(id)!, sets }] : [];
+      }),
+      cardio: [],
+      previousBests: bests,
+      trainingDays: 0,
+      trainingDaysThisWeek: 0,
+      weekKey: "",
+      skillXpBefore,
+      skillXpAfter,
+    });
+    const recordCodes = new Set(candidates.filter((c) => isPersonalRecordCode(c.code)).map((c) => c.code));
+
+    // Stale records of the edited exercises, and level-ups the remaining XP no longer reaches.
+    const tied = await tx.select(summary).from(achievements).where(mine);
+    const stale = tied.filter((a) => {
+      const [kind, subject, value] = a.code.split(":");
+      if ((kind === "pr_weight" || kind === "pr_e1rm") && exerciseIds.includes(subject!)) return !recordCodes.has(a.code);
+      return kind === "skill_level" && levelForXp(skillXpAfter[subject as MuscleGroup] ?? 0) < Number(value);
+    });
+    if (stale.length) await tx.delete(achievements).where(and(mine, inArray(achievements.code, stale.map((a) => a.code))));
+    const unlocked = await awardAchievements(tx, userId, candidates, workout.id);
+
+    // Then the missions this workout completed that the corrected week no longer completes.
+    const { weekKey, missions } = await getWeeklyMissions(userId, todayStr, tx);
+    const open = new Set(missions.filter((m) => !m.completed).map((m) => missionCode(weekKey, todayStr, m)));
+    const reopened = tied.filter((a) => open.has(a.code));
+    if (reopened.length) await tx.delete(achievements).where(and(mine, inArray(achievements.code, reopened.map((a) => a.code))));
+    stale.push(...reopened);
+    unlocked.push(...(await awardAchievements(tx, userId, missionAchievements(weekKey, missions, todayStr), workout.id)));
+    return { workoutId: workout.id, unlocked, revoked: stale };
   });
 }
 
@@ -651,6 +818,7 @@ export async function importWatchWorkout(userId: string, input: WatchWorkoutImpo
         notes: input.notes,
         source: "google_health",
         externalId: input.externalId,
+        deload: await inDeloadWeek(tx, userId, input.performedOn),
       })
       .onConflictDoNothing({ target: [workouts.userId, workouts.source, workouts.externalId] })
       .returning();

@@ -48,12 +48,15 @@ export async function POST(request: Request) {
   // parallel requests cannot get past the daily limit or the spend caps.
   const reservation = await reserveCoachTurn(user, message);
   if (!reservation.allowed) {
-    return NextResponse.json({ reply: reservation.message, achievements: [], aiEnabled: true, limited: reservation.reason });
+    const remaining = reservation.reason === "limit" ? 0 : undefined;
+    return NextResponse.json({ reply: reservation.message, achievements: [], aiEnabled: true, limited: reservation.reason, remaining });
   }
+  // Messages left today after this one (null for admins: unlimited), for the chat's quota line.
+  const remaining = reservation.remaining === null ? null : Math.max(0, reservation.remaining - 1);
 
   try {
     const result = await runCoachTurn(user, message, { userMessageId: reservation.messageId });
-    return NextResponse.json({ ...result, aiEnabled: true });
+    return NextResponse.json({ ...result, aiEnabled: true, remaining });
   } catch (error) {
     const reply = coachErrorMessage(error, user);
     // Close the turn (the reserved message gets its reply), so the next message is not
@@ -61,6 +64,6 @@ export async function POST(request: Request) {
     await saveChatMessage(user.id, "assistant", reply).catch((saveError: unknown) => {
       console.error("[coach] could not save the error reply", saveError);
     });
-    return NextResponse.json({ reply, achievements: [], aiEnabled: true, error: true });
+    return NextResponse.json({ reply, achievements: [], aiEnabled: true, error: true, remaining });
   }
 }

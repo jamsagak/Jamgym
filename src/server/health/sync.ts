@@ -315,7 +315,7 @@ export async function syncGoogleHealth(userId: string, trigger: "auto" | "manual
   // Steps can complete this week's steps mission (no workout involved).
   if (summary.steps?.ok) {
     const { weekKey, missions } = await getWeeklyMissions(userId, date);
-    const missionUnlocked = await awardAchievements(getDb(), userId, missionAchievements(weekKey, missions), null);
+    const missionUnlocked = await awardAchievements(getDb(), userId, missionAchievements(weekKey, missions, date), null);
     unlocked.push(...missionUnlocked.map(({ code, title, xp }) => ({ code, title, xp })));
   }
 

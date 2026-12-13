@@ -18,6 +18,7 @@ import type {
   FinishSessionInput,
   LogWorkoutInput,
   OnboardingInput,
+  ReviseSessionSetsInput,
   SaveRoutineDayInput,
   SessionExerciseInput,
   UpdateProfileInput,
@@ -33,7 +34,7 @@ import {
 } from "@/server/training/service";
 import { requireUser } from "@/server/users/currentUser";
 import { coachEntitled } from "@/server/users/service";
-import { deleteLastWorkout, logSessionExercise, logWorkout } from "@/server/workouts/service";
+import { deleteLastWorkout, logSessionExercise, logWorkout, reviseSessionSets } from "@/server/workouts/service";
 
 export type ActionResult<T = undefined> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -81,6 +82,23 @@ export async function logSessionExerciseAction(
     const result = await logSessionExercise(user.id, input);
     refresh();
     return { ok: true, data: { workoutId: result.workoutId, unlocked: result.unlocked, xpGained: result.xpGained } };
+  } catch (error) {
+    return { ok: false, error: toUserMessage(error) };
+  }
+}
+
+/**
+ * Guided training: corrections to sets already saved (edited or deleted in the player), by key.
+ * `workoutId` comes back null when nothing was left and the workout was removed.
+ */
+export async function reviseSessionSetsAction(
+  input: ReviseSessionSetsInput,
+): Promise<ActionResult<{ workoutId: string | null; unlocked: UnlockedAchievement[]; revoked: number }>> {
+  const user = await requireUser();
+  try {
+    const result = await reviseSessionSets(user.id, input);
+    refresh();
+    return { ok: true, data: { workoutId: result.workoutId, unlocked: result.unlocked, revoked: result.revoked.length } };
   } catch (error) {
     return { ok: false, error: toUserMessage(error) };
   }

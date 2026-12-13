@@ -6,6 +6,7 @@ import { logWorkoutAction } from "@/app/actions";
 import { OFFLINE_MESSAGE } from "@/components/training/player/sync";
 import { useToast } from "@/components/ui/Toast";
 import { earliestLogDate } from "@/domain/logRules";
+import { formatDecimal } from "@/lib/formatNumber";
 
 interface SetRow {
   weightKg: string;
@@ -34,15 +35,15 @@ export function LogForm({ exercise, today, strengthDefaults, cardioDefaults }: L
 
   const initialRows = Array.from({ length: strengthDefaults?.sets ?? 3 }, () => ({
     // No extra load (bodyweight): leave the field empty; it saves as 0.
-    weightKg: strengthDefaults?.weightKg ? strengthDefaults.weightKg.toString() : "",
+    weightKg: strengthDefaults?.weightKg ? formatDecimal(strengthDefaults.weightKg) : "",
     reps: strengthDefaults?.reps.toString() ?? "",
     rpe: "",
   }));
   const [rows, setRows] = useState<SetRow[]>(initialRows);
   const [cardio, setCardio] = useState({
-    durationMin: cardioDefaults?.durationMin.toString() ?? "",
-    speedKmh: cardioDefaults?.speedKmh.toString() ?? "",
-    inclinePct: cardioDefaults?.inclinePct.toString() ?? "",
+    durationMin: cardioDefaults ? formatDecimal(cardioDefaults.durationMin) : "",
+    speedKmh: cardioDefaults ? formatDecimal(cardioDefaults.speedKmh) : "",
+    inclinePct: cardioDefaults ? formatDecimal(cardioDefaults.inclinePct) : "",
     distanceKm: "",
     rpe: "",
   });

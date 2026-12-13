@@ -1,6 +1,8 @@
 /**
  * Weekly missions, computed from the current ISO week (nothing is stored except
  * the achievement granted when a mission is completed: `mission:<isoWeek>:<id>`).
+ * "Completa la rutina de hoy" is the one daily mission: it can be completed (and pays)
+ * on each training day, `mission:<date>:routine_today`.
  */
 import type { AchievementCandidate } from "./achievements";
 import { MIN_CARDIO_MINUTES } from "./logRules";
@@ -20,6 +22,8 @@ export interface Mission {
   target: number;
   completed: boolean;
   xp: number;
+  /** Renews every day (its achievement is per date, not per week). */
+  daily?: boolean;
 }
 
 export interface MissionInput {
@@ -86,16 +90,17 @@ export function computeWeeklyMissions(input: MissionInput): Mission[] {
   const planned = [...new Set(input.todayRoutineExerciseIds)];
   if (planned.length > 0) {
     const logged = new Set(input.todayLoggedExerciseIds);
-    missions.push(
-      mission(
+    missions.push({
+      ...mission(
         "routine_today",
         "Completa la rutina de hoy",
-        "Registra todos los ejercicios del día de tu rutina.",
+        "Registra todos los ejercicios de hoy de tu rutina. Se renueva cada día de entrenamiento.",
         planned.filter((id) => logged.has(id)).length,
         planned.length,
         40,
       ),
-    );
+      daily: true,
+    });
   }
 
   if (input.stepsThisWeek) {
@@ -126,12 +131,20 @@ export function computeWeeklyMissions(input: MissionInput): Mission[] {
   return missions;
 }
 
-/** Achievements for every completed mission (idempotent per ISO week and mission id). */
-export function missionAchievements(weekKey: string, missions: Mission[]): AchievementCandidate[] {
+/** Achievement code of a mission: per ISO week, or per date for the daily one. */
+export function missionCode(weekKey: string, date: string, m: Pick<Mission, "id" | "daily">): string {
+  return `mission:${m.daily ? date : weekKey}:${m.id}`;
+}
+
+/**
+ * Achievements for every completed mission (idempotent per ISO week and mission id; the daily
+ * mission per date). `date` is the day the missions were computed for.
+ */
+export function missionAchievements(weekKey: string, missions: Mission[], date: string): AchievementCandidate[] {
   return missions
     .filter((m) => m.completed)
     .map((m) => ({
-      code: `mission:${weekKey}:${m.id}`,
+      code: missionCode(weekKey, date, m),
       title: `Misión cumplida: ${m.title}`,
       description: m.description,
       xp: m.xp,

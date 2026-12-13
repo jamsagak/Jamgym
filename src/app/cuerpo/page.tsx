@@ -2,7 +2,7 @@ import { HeartPulse, Moon, Watch } from "lucide-react";
 import Link from "next/link";
 import { DayBars, WeightChart } from "@/components/body/BodyCharts";
 import { RecoveryCard } from "@/components/body/RecoveryCard";
-import { WeightSheetButton } from "@/components/body/WeightForm";
+import { WeighInRow, WeightSheetButton } from "@/components/body/WeightForm";
 import { WatchBadge } from "@/components/health/WatchBadge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -14,11 +14,12 @@ import { formatSleep } from "@/domain/recovery";
 import { getBodyOverview } from "@/server/body/service";
 import { isHealthEnabled } from "@/server/health/config";
 import { requireUser } from "@/server/users/currentUser";
+import { formatDecimal } from "@/lib/formatNumber";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Cuerpo" };
 
-const kg = (n: number) => n.toLocaleString("es");
+const kg = formatDecimal;
 /** "+0,4" / "−0,7" (true minus sign) / "0". */
 const signed = (n: number) => (n > 0 ? `+${kg(n)}` : n < 0 ? `−${kg(Math.abs(n))}` : "0");
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -33,9 +34,13 @@ export default async function BodyPage() {
   const hasHr = last7.some((d) => d.restingHr !== null);
 
   // Presentation-only derivations from the loaded data.
-  const change7 = trend?.change7dKg ?? null;
+  const change7 = trend?.change7d ?? null;
+  const change30 = trend?.change30d ?? null;
   const goalDirection = trend && body.targetWeightKg !== null ? Math.sign(body.targetWeightKg - trend.latestKg) : null;
-  const towardGoal = change7 !== null && change7 !== 0 && (goalDirection === null || Math.sign(change7) === goalDirection);
+  const towardGoal = change7 !== null && change7.kg !== 0 && (goalDirection === null || Math.sign(change7.kg) === goalDirection);
+  /** "7 días" only when the compared weigh-in is about a week back; else its real span ("11 días"). */
+  const spanLabel = (c: { days: number; onTarget: boolean }, target: number) =>
+    c.onTarget ? `${target} días` : c.days === 1 ? "1 día" : `${c.days} días`;
   const history = [...body.weights].reverse(); // newest first
   const latestSteps = [...last7].reverse().find((d) => d.steps !== null);
   const latestSleep = [...last7].reverse().find((d) => d.sleepMinutes !== null);
@@ -44,13 +49,19 @@ export default async function BodyPage() {
     const older = history[i + 1];
     const delta = older ? Math.round((w.weightKg - older.weightKg) * 10) / 10 : null;
     return (
-      <li key={w.id} className="flex min-h-14 items-center gap-3 px-4 py-3">
-        <span className="t-headline flex-1 text-[15px]">{formatDayLabel(w.measuredOn, "short")}</span>
-        {w.source === "google_health" && <WatchBadge />}
-        {delta !== null && <span className="t-meta num w-16 text-right">{signed(delta)}</span>}
-        <span className="w-20 text-right">
-          <span className="num font-bold text-ink">{kg(w.weightKg)}</span> <span className="t-meta">kg</span>
-        </span>
+      <li key={w.id}>
+        <WeighInRow
+          entry={{ id: w.id, weightKg: w.weightKg, measuredOn: w.measuredOn }}
+          today={body.today}
+          label={`${capitalize(formatDayLabel(w.measuredOn, "header"))}: ${kg(w.weightKg)} kg`}
+        >
+          <span className="t-headline flex-1 text-[15px]">{formatDayLabel(w.measuredOn, "short")}</span>
+          {w.source === "google_health" && <WatchBadge />}
+          {delta !== null && <span className="t-meta num w-16 text-right">{signed(delta)}</span>}
+          <span className="w-20 text-right">
+            <span className="num font-bold text-ink">{kg(w.weightKg)}</span> <span className="t-meta">kg</span>
+          </span>
+        </WeighInRow>
       </li>
     );
   };
@@ -71,16 +82,16 @@ export default async function BodyPage() {
                 <span className="num-display text-stat text-accent">{kg(trend.latestKg)}</span>
                 <span className="t-meta text-base">kg</span>
               </p>
-              {(change7 !== null || trend.change30dKg !== null) && (
+              {(change7 !== null || change30 !== null) && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {change7 !== null && (
                     <span className={towardGoal ? "chip-success" : "chip"}>
-                      <span className="num">{change7 === 0 ? "Sin cambios" : `${signed(change7)} kg`}</span> · 7 días
+                      <span className="num">{change7.kg === 0 ? "Sin cambios" : `${signed(change7.kg)} kg`}</span> · {spanLabel(change7, 7)}
                     </span>
                   )}
-                  {trend.change30dKg !== null && (
+                  {change30 !== null && (
                     <span className="chip">
-                      <span className="num">{signed(trend.change30dKg)} kg</span> · 30 días
+                      <span className="num">{change30.kg === 0 ? "Sin cambios" : `${signed(change30.kg)} kg`}</span> · {spanLabel(change30, 30)}
                     </span>
                   )}
                 </div>
@@ -139,7 +150,7 @@ export default async function BodyPage() {
         {(latestSteps || latestSleep) && (
           <div className="grid grid-cols-2 gap-3">
             {latestSteps && latestSteps.steps !== null && (
-              <StatTile label={`Pasos · ${formatDayLabel(latestSteps.date, "short")}`} value={latestSteps.steps.toLocaleString("es")} />
+              <StatTile label={`Pasos · ${formatDayLabel(latestSteps.date, "short")}`} value={formatDecimal(latestSteps.steps)} />
             )}
             {latestSleep && latestSleep.sleepMinutes !== null && (
               <StatTile
@@ -216,13 +227,13 @@ export default async function BodyPage() {
                     {w.durationMin !== null && (
                       <>
                         {" · "}
-                        <span className="num">{w.durationMin}</span> min
+                        <span className="num">{formatDecimal(w.durationMin)}</span> min
                       </>
                     )}
                     {w.distanceKm ? (
                       <>
                         {" · "}
-                        <span className="num">{w.distanceKm}</span> km
+                        <span className="num">{formatDecimal(w.distanceKm)}</span> km
                       </>
                     ) : null}
                     {w.avgHeartRate ? (

@@ -109,6 +109,34 @@ describe.skipIf(!TEST_URL)("body weight source of truth (real database)", () => 
     expect(summary.guidelines.missing).not.toContain("bodyweightKg");
   });
 
+  it("a weigh-in typo can be corrected or deleted; the profile follows the latest one (BHC-03)", async () => {
+    await body.logBodyWeight(uid, { weightKg: 80, measuredOn: "2026-01-10" });
+    // 118 kg typed instead of 81 kg.
+    const wrong = await body.logBodyWeight(uid, { weightKg: 118, measuredOn: "2026-01-12" });
+    expect((await athlete.getProfile(uid)).bodyweightKg).toBe(118);
+
+    await body.updateBodyWeight(uid, { id: wrong.id, weightKg: 81, measuredOn: "2026-01-12" });
+    expect((await athlete.getProfile(uid)).bodyweightKg).toBe(81);
+    expect(await logsOf(uid)).toEqual([
+      { measuredOn: "2026-01-10", weightKg: 80, source: "manual" },
+      { measuredOn: "2026-01-12", weightKg: 81, source: "manual" },
+    ]);
+
+    // Another person's weigh-in is never touched.
+    const other = await createTestUser("other-weight@example.com");
+    await expect(body.updateBodyWeight(other, { id: wrong.id, weightKg: 60, measuredOn: "2026-01-12" })).rejects.toThrow(/ya no existe/);
+    expect(await body.deleteBodyWeight(other, wrong.id)).toBe(false);
+
+    expect(await body.deleteBodyWeight(uid, wrong.id)).toBe(true);
+    expect((await athlete.getProfile(uid)).bodyweightKg).toBe(80);
+    expect(await body.deleteBodyWeight(uid, wrong.id)).toBe(false);
+
+    // The last weigh-in stays: the plan needs a body weight.
+    const [last] = await db.select({ id: schema.bodyWeightLogs.id }).from(schema.bodyWeightLogs).where(orm.eq(schema.bodyWeightLogs.userId, uid));
+    await expect(body.deleteBodyWeight(uid, last!.id)).rejects.toThrow(/único registro/);
+    await expect(body.updateBodyWeight(uid, { id: last!.id, weightKg: 80, measuredOn: "2999-01-01" })).rejects.toThrow(/futuro/);
+  });
+
   it("falls back to the profile weight when there is no weigh-in", async () => {
     await db.insert(schema.athleteProfile).values({ userId: uid, bodyweightKg: 68 });
     expect((await athlete.getProfile(uid)).bodyweightKg).toBe(68);

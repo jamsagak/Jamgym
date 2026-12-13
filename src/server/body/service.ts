@@ -13,7 +13,7 @@ import { guidelinesForProfile } from "../athlete/service";
 import { ensureProfileRow } from "../athlete/repository";
 import { today } from "../clock";
 import { UserFacingError } from "../errors";
-import { logBodyWeightSchema, type LogBodyWeightInput } from "../schemas";
+import { logBodyWeightSchema, updateBodyWeightSchema, type LogBodyWeightInput, type UpdateBodyWeightInput } from "../schemas";
 import { syncProfileWeight } from "./currentWeight";
 import { getRecentDailyMetrics, getRecoveryHint, type DayMetrics } from "./metrics";
 import { listWeightLogs } from "./repository";
@@ -35,6 +35,45 @@ export async function logBodyWeight(userId: string, raw: LogBodyWeightInput) {
       .returning({ id: bodyWeightLogs.id, measuredOn: bodyWeightLogs.measuredOn, weightKg: bodyWeightLogs.weightKg });
     await syncProfileWeight(tx, userId);
     return row!;
+  });
+}
+
+/**
+ * Corrects a weigh-in (a typo would otherwise drive calories, the trend and the coach). Only the
+ * owner's rows are touched; the profile copy follows the latest weigh-in afterwards.
+ */
+export async function updateBodyWeight(userId: string, raw: UpdateBodyWeightInput) {
+  const input = updateBodyWeightSchema.parse(raw);
+  if (input.measuredOn > today()) throw new UserFacingError("No puedes registrar un peso en el futuro.");
+  return getDb().transaction(async (tx) => {
+    const [row] = await tx
+      .update(bodyWeightLogs)
+      .set({ weightKg: input.weightKg, measuredOn: input.measuredOn })
+      .where(and(eq(bodyWeightLogs.id, input.id), eq(bodyWeightLogs.userId, userId)))
+      .returning({ id: bodyWeightLogs.id, measuredOn: bodyWeightLogs.measuredOn, weightKg: bodyWeightLogs.weightKg });
+    if (!row) throw new UserFacingError("Ese registro de peso ya no existe.");
+    await syncProfileWeight(tx, userId);
+    return row;
+  });
+}
+
+/**
+ * Deletes a weigh-in. The last one left cannot go (the plan needs a body weight): correct it
+ * instead. Returns false when it was already gone.
+ */
+export async function deleteBodyWeight(userId: string, id: string): Promise<boolean> {
+  const weighInId = updateBodyWeightSchema.shape.id.parse(id);
+  return getDb().transaction(async (tx) => {
+    const mine = await tx
+      .select({ id: bodyWeightLogs.id })
+      .from(bodyWeightLogs)
+      .where(eq(bodyWeightLogs.userId, userId))
+      .for("update");
+    if (!mine.some((r) => r.id === weighInId)) return false;
+    if (mine.length === 1) throw new UserFacingError("Es tu único registro de peso: corrígelo en lugar de borrarlo.");
+    await tx.delete(bodyWeightLogs).where(and(eq(bodyWeightLogs.id, weighInId), eq(bodyWeightLogs.userId, userId)));
+    await syncProfileWeight(tx, userId);
+    return true;
   });
 }
 

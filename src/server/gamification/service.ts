@@ -9,7 +9,7 @@ import { trainingStreak } from "@/domain/streak";
 import { MUSCLE_GROUP_LABELS, MUSCLE_GROUPS, type MuscleGroup } from "@/domain/types";
 import { accumulateSkillXp, levelProgress, totalXp, type LevelProgress, type SkillXp } from "@/domain/xp";
 import { appTimeZone, today } from "../clock";
-import { getActiveRoutineRow } from "../routines/repository";
+import { getActiveRoutineRow, getPastRoutinePeriods, routineStartedOn } from "../routines/repository";
 import { getProfileRow } from "../athlete/repository";
 import { getStepsForMissions } from "../body/repository";
 import {
@@ -237,18 +237,24 @@ export async function getWeeklyMissions(
 }
 
 /**
- * Current streak of scheduled training days completed (active routine's weekdays,
- * counted since the routine was created). 0 without an active routine.
+ * Current streak of scheduled training days completed: the active routine's weekdays since it
+ * became active, then the weekdays of the routines it replaced (so a switch keeps the streak).
+ * 0 without an active routine.
  */
 export async function getTrainingStreak(userId: string, date: string = today(), db: DbExecutor = getDb()): Promise<number> {
   const routine = await getActiveRoutineRow(db, userId);
   if (!routine) return 0;
-  const routineStartedOn = today(routine.createdAt);
-  if (routineStartedOn > date) return 0;
+  const startedOn = routineStartedOn(routine);
+  if (startedOn > date) return 0;
+  const previous = (await getPastRoutinePeriods(db, userId)).filter((p) => p.from <= startedOn);
+  // The domain walks back at most ~2 years.
+  const oldest = previous.reduce((min, p) => (p.from < min ? p.from : min), startedOn);
+  const from = oldest > addDays(date, -800) ? oldest : addDays(date, -800);
   return trainingStreak({
     scheduledDays: routine.days.map((d) => d.dayOfWeek),
-    trainedDates: await getTrainedDatesBetween(db, userId, routineStartedOn, date),
+    trainedDates: await getTrainedDatesBetween(db, userId, from, date),
     today: date,
-    routineStartedOn,
+    routineStartedOn: startedOn,
+    previous: previous.map((p) => ({ days: p.days.map((d) => d.dayOfWeek), from: p.from, until: p.until })),
   });
 }

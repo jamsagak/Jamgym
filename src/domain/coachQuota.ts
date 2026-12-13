@@ -59,6 +59,16 @@ export function evaluateCoachQuota(isAdmin: boolean, usage: CoachQuotaUsage, cap
   return isAdmin ? { allowed: true, remaining: null } : { allowed: true, remaining: caps.dailyMessages - usage.messagesToday };
 }
 
+/**
+ * The chat's quota line (BHC-13): messages left today out of the daily limit. Members only:
+ * admins are unlimited (no line). Spend caps are never shown (amounts stay private).
+ */
+export function coachQuotaLabel(remaining: number, limit: number): string {
+  if (remaining <= 0) return `Ya usaste tus ${limit} mensajes de hoy. Mañana tienes ${limit} más.`;
+  if (remaining === 1) return "Te queda 1 mensaje hoy.";
+  return `Te quedan ${remaining} de ${limit} mensajes hoy.`;
+}
+
 /** Friendly Spanish message for each refusal (never shows amounts or configuration). */
 export function coachQuotaMessage(reason: CoachQuotaRefusal, caps: CoachCaps, coachName: string): string {
   switch (reason) {

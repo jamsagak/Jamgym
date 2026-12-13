@@ -5,7 +5,6 @@
  * times as { date: { year, month, day }, time: { hours, minutes, … } } with zero fields
  * omitted. Only the fields the app reads are typed.
  */
-import { addDays } from "./dates";
 
 export const HEALTH_DATA_TYPES = ["exercise", "steps", "activeMinutes", "restingHr", "sleep", "weight"] as const;
 export type HealthDataType = (typeof HEALTH_DATA_TYPES)[number];
@@ -415,13 +414,35 @@ export function currentBodyweightKg(latestWeighInKg: number | null, profileKg: n
   return latestWeighInKg ?? profileKg;
 }
 
+/** Change from an older weigh-in to the latest one. */
+export interface WeightChange {
+  kg: number;
+  /** Real days between the two weigh-ins. */
+  days: number;
+  /** The older weigh-in is close enough to the asked span (7 ± 2 or 30 ± 3 days) to call it that. */
+  onTarget: boolean;
+}
+
 export interface WeightTrend {
   latestKg: number;
   latestOn: string;
-  /** Change against the last weigh-in at least 7 / 30 days older (null without one). */
+  /** Change against the weigh-in closest to 7 / 30 days before the latest, only when it is within tolerance. */
   change7dKg: number | null;
   change30dKg: number | null;
+  /**
+   * Change against the weigh-in closest to 7 days back, whatever its distance (`days` says the real
+   * span: "11 días", never a false "7 días"). Null without an older weigh-in.
+   */
+  change7d: WeightChange | null;
+  /** Same for 30 days, from a different weigh-in than change7d and at least 3 weeks back; else null. */
+  change30d: WeightChange | null;
   entries: number;
+}
+
+const SPAN_TOLERANCE: Record<7 | 30, number> = { 7: 2, 30: 3 };
+
+function daysApart(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 }
 
 /** Trend from weigh-ins (any order). Several entries on one day: the last one wins. */
@@ -429,16 +450,31 @@ export function weightTrend(logs: { measuredOn: string; weightKg: number }[]): W
   if (logs.length === 0) return null;
   const sorted = [...logs].sort((a, b) => (a.measuredOn < b.measuredOn ? -1 : a.measuredOn > b.measuredOn ? 1 : 0));
   const latest = sorted.at(-1)!;
-  const changeSince = (days: number) => {
-    const cutoff = addDays(latest.measuredOn, -days);
-    const older = sorted.filter((l) => l.measuredOn <= cutoff).at(-1);
-    return older ? round2(latest.weightKg - older.weightKg) : null;
+  // One weigh-in per day (the last of the day), older than the latest one.
+  const older = [...new Map(sorted.map((l) => [l.measuredOn, l])).values()].filter((l) => l.measuredOn < latest.measuredOn);
+  const closestTo = (span: 7 | 30, skip?: string) => {
+    let best: { measuredOn: string; weightKg: number; days: number } | null = null;
+    for (const l of older) {
+      if (l.measuredOn === skip) continue;
+      const days = daysApart(l.measuredOn, latest.measuredOn);
+      // Ties go to the older weigh-in (the full span).
+      if (!best || Math.abs(days - span) < Math.abs(best.days - span) || (Math.abs(days - span) === Math.abs(best.days - span) && days > best.days)) {
+        best = { ...l, days };
+      }
+    }
+    return best && { kg: round2(latest.weightKg - best.weightKg), days: best.days, onTarget: Math.abs(best.days - span) <= SPAN_TOLERANCE[span], on: best.measuredOn };
   };
+  const week = closestTo(7);
+  const monthRaw = closestTo(30, week?.on);
+  const month = monthRaw && monthRaw.days >= 21 ? monthRaw : null;
+  const strip = (c: typeof week) => (c ? { kg: c.kg, days: c.days, onTarget: c.onTarget } : null);
   return {
     latestKg: latest.weightKg,
     latestOn: latest.measuredOn,
-    change7dKg: changeSince(7),
-    change30dKg: changeSince(30),
+    change7dKg: week?.onTarget ? week.kg : null,
+    change30dKg: month?.onTarget ? month.kg : null,
+    change7d: strip(week),
+    change30d: strip(month),
     entries: sorted.length,
   };
 }

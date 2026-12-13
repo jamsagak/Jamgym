@@ -1,6 +1,7 @@
 import { Sparkles } from "lucide-react";
 import { tracksSpeedAndIncline } from "@/domain/cardio";
 import { LOAD_LABEL_TEXT, loadLabel } from "@/domain/exerciseMetrics";
+import { formatDecimal } from "@/lib/formatNumber";
 import type { Recommendation } from "@/server/progression/service";
 
 const KIND_LABELS: Record<string, string> = {
@@ -31,13 +32,14 @@ export function RecommendationSummary({ rec, mono = false }: { rec: Recommendati
     if (!tracksSpeedAndIncline(rec.cardioType)) {
       return (
         <span>
-          <span className={num}>{r.durationMin}</span> min
+          <span className={num}>{formatDecimal(r.durationMin)}</span> min
         </span>
       );
     }
     return (
       <span>
-        <span className={num}>{r.durationMin}</span> min · <span className={num}>{r.speedKmh}</span> km/h · <span className={num}>{r.inclinePct}</span> %
+        <span className={num}>{formatDecimal(r.durationMin)}</span> min · <span className={num}>{formatDecimal(r.speedKmh)}</span> km/h ·{" "}
+        <span className={num}>{formatDecimal(r.inclinePct)}</span> %
       </span>
     );
   }
@@ -51,7 +53,7 @@ export function RecommendationSummary({ rec, mono = false }: { rec: Recommendati
       {rec.timed ? " s" : ""} ·{" "}
       {load.kind === "kg" ? (
         <>
-          <span className={num}>{load.kg}</span> kg
+          <span className={num}>{formatDecimal(load.kg)}</span> kg
         </>
       ) : (
         LOAD_LABEL_TEXT[load.kind].toLowerCase()
@@ -60,7 +62,8 @@ export function RecommendationSummary({ rec, mono = false }: { rec: Recommendati
   );
 }
 
-export function RecommendationCard({ rec }: { rec: Recommendation }) {
+/** `context`: where the prescription comes from ("Según tu rutina: lunes"). */
+export function RecommendationCard({ rec, context }: { rec: Recommendation; context?: string }) {
   const kind = rec.recommendation.reasonCode;
   return (
     <section className="card">
@@ -74,6 +77,7 @@ export function RecommendationCard({ rec }: { rec: Recommendation }) {
         <RecommendationSummary rec={rec} mono />
       </p>
       <p className="t-meta mt-1">{rec.recommendation.reason}</p>
+      {context && <p className="t-meta mt-2 border-t border-hairline pt-2">{context}</p>}
     </section>
   );
 }

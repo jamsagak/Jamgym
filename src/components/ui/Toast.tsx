@@ -1,7 +1,9 @@
 "use client";
 
-import { CircleAlert, Trophy, X } from "lucide-react";
-import { createContext, useCallback, useContext, useState } from "react";
+import { ChevronRight, CircleAlert, Trophy, X } from "lucide-react";
+import Link from "next/link";
+import { createContext, useCallback, useContext, useRef, useState } from "react";
+import { planAchievementToasts, type AchievementItem } from "./achievementToasts";
 import { IconTile } from "./IconTile";
 
 interface Toast {
@@ -11,6 +13,10 @@ interface Toast {
   /** Achievement XP, shown as a reward chip. */
   xp?: number;
   variant: "achievement" | "info" | "error";
+  /** Achievements this toast stands for (one, or several in a summary). */
+  items?: AchievementItem[];
+  /** Link shown on the toast ("Ver logros"). */
+  href?: string;
 }
 
 interface ToastApi {
@@ -30,25 +36,41 @@ let nextId = 1;
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
+  // Mirror of `toasts` updated synchronously, so two bursts in a row see each other.
+  const listRef = useRef<Toast[]>([]);
+  const commit = useCallback((next: Toast[]) => {
+    listRef.current = next;
+    setToasts(next);
+  }, []);
 
-  const dismiss = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
+  const dismiss = useCallback((id: number) => commit(listRef.current.filter((x) => x.id !== id)), [commit]);
 
   const show = useCallback(
     (toast: Omit<Toast, "id">) => {
       const id = nextId++;
-      setToasts((t) => [...t, { ...toast, id }]);
+      commit([...listRef.current, { ...toast, id }]);
       setTimeout(() => dismiss(id), toast.variant === "achievement" ? 6000 : 4000);
     },
-    [dismiss],
+    [commit, dismiss],
   );
 
+  /** One toast per achievement while they are few; a burst becomes one summary with a link to Logros. */
   const showAchievements = useCallback(
-    (achievements: { title: string; xp: number }[]) => {
-      for (const a of achievements) {
-        show({ variant: "achievement", title: "¡Nuevo logro!", description: a.title, xp: a.xp });
+    (achievements: AchievementItem[]) => {
+      if (!achievements.length) return;
+      const onScreen = listRef.current.filter((t) => t.variant === "achievement");
+      const plan = planAchievementToasts(
+        onScreen.flatMap((t) => t.items ?? []),
+        achievements.map(({ title, xp }) => ({ title, xp })),
+      );
+      if (plan.kind === "single") {
+        for (const a of plan.items) show({ variant: "achievement", title: "¡Nuevo logro!", description: a.title, xp: a.xp, items: [a] });
+        return;
       }
+      commit(listRef.current.filter((t) => t.variant !== "achievement"));
+      show({ variant: "achievement", title: plan.title, description: plan.description, xp: plan.xp, items: plan.items, href: "/logros" });
     },
-    [show],
+    [commit, show],
   );
 
   return (
@@ -76,6 +98,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                 ) : (
                   <p className="text-sm text-ink-2">{t.description}</p>
                 ))}
+              {t.href && (
+                <Link href={t.href} onClick={() => dismiss(t.id)} className="mt-1.5 inline-flex min-h-8 items-center gap-0.5 text-sm font-semibold text-accent">
+                  Ver logros <ChevronRight className="size-4" aria-hidden="true" />
+                </Link>
+              )}
             </div>
             <button type="button" aria-label="Cerrar" onClick={() => dismiss(t.id)} className="btn-icon">
               <X className="size-4" aria-hidden="true" />

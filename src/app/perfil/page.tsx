@@ -39,6 +39,7 @@ import { getTrainerContext, listTrainers } from "@/server/trainer/profiles";
 import { getAvatarState } from "@/server/users/avatars";
 import { requireUser } from "@/server/users/currentUser";
 import { listInvites, listUninvitedUsers } from "@/server/users/service";
+import { formatDecimal } from "@/lib/formatNumber";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Perfil" };
@@ -261,7 +262,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
                 {profile.bodyweightKg ? (
                   <>
                     {" · "}
-                    <span className="num">{profile.bodyweightKg}</span> kg
+                    <span className="num">{formatDecimal(profile.bodyweightKg)}</span> kg
                   </>
                 ) : (
                   ""

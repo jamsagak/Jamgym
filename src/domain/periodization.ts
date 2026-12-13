@@ -28,6 +28,7 @@
 import { addDays, isoDayOfWeek, isoWeekRange } from "./dates";
 import { roundToIncrement, type CardioRecommendation, type StrengthRecommendation } from "./progression";
 import type { Experience } from "./types";
+import { formatDecimal } from "@/lib/formatNumber";
 
 export const CYCLE_WEEKS = 4;
 /** 0-based week index of the deload inside a cycle (week 4). */
@@ -308,7 +309,7 @@ export function deloadWeight(weightKg: number, incrementKg: number): number {
   return Math.max(0, roundToIncrement(weightKg * DELOAD_LOAD_FACTOR, incrementKg));
 }
 
-const kg = (n: number) => `${Number(n.toFixed(2))} kg`;
+const kg = (n: number) => `${formatDecimal(n)} kg`;
 
 export interface PhasedStrength {
   recommendation: StrengthRecommendation;

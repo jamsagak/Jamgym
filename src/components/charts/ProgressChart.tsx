@@ -3,6 +3,7 @@
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { chartColors as C } from "@/brand";
 import { useReducedMotion } from "@/components/ui/useReducedMotion";
+import { formatDecimal } from "@/lib/formatNumber";
 
 export interface ChartPoint {
   date: string;
@@ -25,7 +26,7 @@ export function ProgressChart({ points, series }: { points: ChartPoint[]; series
         <LineChart data={points} margin={{ top: 12, right: 12, left: -20, bottom: 0 }}>
           <CartesianGrid stroke={C.grid} vertical={false} />
           <XAxis dataKey="date" {...AXIS} minTickGap={16} tickMargin={8} />
-          <YAxis {...AXIS} tickCount={3} domain={["auto", "auto"]} />
+          <YAxis {...AXIS} tickCount={3} domain={["auto", "auto"]} tickFormatter={(v: number) => formatDecimal(v)} />
           <Tooltip
             contentStyle={{
               background: C.tooltipBg,
@@ -36,6 +37,7 @@ export function ProgressChart({ points, series }: { points: ChartPoint[]; series
             labelStyle={{ color: C.tooltipLabel }}
             itemStyle={{ color: C.tooltipText }}
             cursor={{ stroke: C.tooltipBorder }}
+            formatter={(v, name) => [formatDecimal(Number(v)), name]}
           />
           <Legend
             iconType="circle"

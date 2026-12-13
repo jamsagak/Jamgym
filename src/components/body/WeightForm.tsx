@@ -1,18 +1,40 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { logBodyWeightAction } from "@/app/cuerpo/actions";
+import { deleteBodyWeightAction, logBodyWeightAction, updateBodyWeightAction } from "@/app/cuerpo/actions";
 import { BottomSheet } from "@/components/routine/BottomSheet";
 import { useToast } from "@/components/ui/Toast";
+import { formatDecimal } from "@/lib/formatNumber";
 
-/** "Registrar peso": manual weigh-in (kg + date, today by default). */
-export function WeightForm({ today, lastKg, onSaved }: { today: string; lastKg: number | null; onSaved?: () => void }) {
+/** A weigh-in of the history, to correct or delete. */
+export interface WeighInEntry {
+  id: string;
+  weightKg: number;
+  measuredOn: string;
+}
+
+/**
+ * "Registrar peso": manual weigh-in (kg + date, today by default). With `entry` it corrects that
+ * weigh-in instead (BHC-03).
+ */
+export function WeightForm({
+  today,
+  lastKg,
+  onSaved,
+  entry,
+}: {
+  today: string;
+  lastKg: number | null;
+  onSaved?: () => void;
+  entry?: WeighInEntry;
+}) {
   const { show } = useToast();
   const router = useRouter();
-  const [weight, setWeight] = useState(lastKg ? String(lastKg) : "");
-  const [date, setDate] = useState(today);
+  const initial = entry?.weightKg ?? lastKg;
+  const [weight, setWeight] = useState(initial ? formatDecimal(initial).replace(/\./g, "") : "");
+  const [date, setDate] = useState(entry?.measuredOn ?? today);
   const [pending, startTransition] = useTransition();
 
   return (
@@ -22,13 +44,12 @@ export function WeightForm({ today, lastKg, onSaved }: { today: string; lastKg: 
         e.preventDefault();
         const weightKg = Number(weight.replace(",", "."));
         startTransition(async () => {
-          const result = await logBodyWeightAction({
-            weightKg,
-            measuredOn: date,
-          });
+          const result = entry
+            ? await updateBodyWeightAction({ id: entry.id, weightKg, measuredOn: date })
+            : await logBodyWeightAction({ weightKg, measuredOn: date });
           if (result.ok) {
             show({
-              title: `Peso registrado: ${result.data.weightKg} kg`,
+              title: `${entry ? "Peso corregido" : "Peso registrado"}: ${formatDecimal(result.data.weightKg)} kg`,
               variant: "info",
             });
             router.refresh();
@@ -43,11 +64,10 @@ export function WeightForm({ today, lastKg, onSaved }: { today: string; lastKg: 
         <label className="flex min-w-0 flex-1 flex-col gap-1.5">
           <span className="label">Peso (kg)</span>
           <input
-            type="number"
+            type="text"
             inputMode="decimal"
-            step="0.1"
-            min="20"
-            max="400"
+            pattern="[0-9]{2,3}([.,][0-9]{1,2})?"
+            title="Un peso entre 20 y 400 kg, por ejemplo 75,5"
             required
             value={weight}
             onChange={(e) => setWeight(e.target.value)}
@@ -61,9 +81,82 @@ export function WeightForm({ today, lastKg, onSaved }: { today: string; lastKg: 
         </label>
       </div>
       <button type="submit" disabled={pending} className="btn-primary btn-lg w-full">
-        <Plus className="size-5" aria-hidden="true" /> Registrar peso
+        {entry ? (
+          "Guardar cambios"
+        ) : (
+          <>
+            <Plus className="size-5" aria-hidden="true" /> Registrar peso
+          </>
+        )}
       </button>
     </form>
+  );
+}
+
+/**
+ * One row of the weigh-in history as a button: it opens the weigh-in to correct it or, after a
+ * confirmation, delete it (BHC-03). `children` is the row's content.
+ */
+export function WeighInRow({ entry, today, label, children }: { entry: WeighInEntry; today: string; label: string; children: React.ReactNode }) {
+  const { show } = useToast();
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [pending, startTransition] = useTransition();
+  const close = () => {
+    setOpen(false);
+    setConfirming(false);
+  };
+  const remove = () =>
+    startTransition(async () => {
+      const result = await deleteBodyWeightAction(entry.id);
+      if (!result.ok) {
+        show({ title: result.error, variant: "error" });
+        return;
+      }
+      show({ title: "Registro de peso borrado", variant: "info" });
+      router.refresh();
+      close();
+    });
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-haspopup="dialog"
+        aria-label={`${label}. Corregir o borrar`}
+        className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-raised active:bg-raised"
+      >
+        {children}
+        <Pencil className="size-4 shrink-0 text-muted" aria-hidden="true" />
+      </button>
+      {open && (
+        <BottomSheet
+          title="Corregir registro"
+          subtitle={label}
+          onClose={close}
+          footer={
+            confirming ? (
+              <div className="flex flex-col gap-2">
+                <p className="t-meta">Se borra de tu historial y tu peso actual pasa a ser el registro más reciente que quede.</p>
+                <button type="button" onClick={remove} disabled={pending} className="btn-secondary h-12 w-full text-base text-danger">
+                  <Trash2 className="size-4" aria-hidden="true" /> Sí, borrar este registro
+                </button>
+                <button type="button" onClick={() => setConfirming(false)} className="btn-ghost w-full">
+                  Cancelar
+                </button>
+              </div>
+            ) : (
+              <button type="button" onClick={() => setConfirming(true)} className="btn-ghost h-12 w-full text-base text-danger">
+                <Trash2 className="size-4" aria-hidden="true" /> Borrar registro
+              </button>
+            )
+          }
+        >
+          <WeightForm today={today} lastKg={entry.weightKg} entry={entry} onSaved={close} />
+        </BottomSheet>
+      )}
+    </>
   );
 }
 

@@ -13,6 +13,7 @@ import { DAY_NAMES_ES } from "@/domain/dates";
 import { restartedCycleAnchor } from "@/domain/periodization";
 import { today } from "../clock";
 import { UserFacingError } from "../errors";
+import { activation, deactivation } from "../routines/repository";
 import { trainerRoutineSchema, type TrainerRoutineInput } from "../schemas";
 import { createNotification, markRoutineProposalNotificationsRead } from "../social/notifications";
 import type { TrainerContext } from "./profiles";
@@ -243,11 +244,11 @@ export async function acceptRoutineProposal(userId: string, routineId: string, d
     if (!target) throw new UserFacingError("Rutina no encontrada.");
     await tx
       .update(routines)
-      .set({ active: false })
+      .set(deactivation())
       .where(and(eq(routines.userId, userId), eq(routines.active, true)));
     await tx
       .update(routines)
-      .set({ active: true, status: "accepted", respondedAt: new Date(), cycleStartDate: restartedCycleAnchor(date) })
+      .set({ ...activation(), status: "accepted", respondedAt: new Date(), cycleStartDate: restartedCycleAnchor(date) })
       .where(and(eq(routines.id, routineId), eq(routines.userId, userId)));
     await markRoutineProposalNotificationsRead(tx, userId, routineId);
   });
