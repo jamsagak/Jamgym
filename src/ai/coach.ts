@@ -252,7 +252,7 @@ export async function runCoachTurn(
   userMessage: string,
   deps: CoachDeps = {},
 ): Promise<CoachReply> {
-  const config = coachModelConfig(deps.env);
+  const config = coachModelConfig();
   const runTools = deps.runTools ?? claudeToolRunner();
 
   const [messages, signals] = await Promise.all([

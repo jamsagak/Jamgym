@@ -81,10 +81,10 @@ export function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && email.trim().length <= 254;
 }
 
-/** COACH_DAILY_LIMIT: coach messages per user and day (default 40; admins are unlimited). */
+/** COACH_DAILY_LIMIT: coach messages per user and day (default 20; admins are unlimited). */
 export function coachDailyLimit(env: Env = process.env): number {
   const n = Number.parseInt(env.COACH_DAILY_LIMIT ?? "", 10);
-  return Number.isFinite(n) && n >= 0 ? n : 40;
+  return Number.isFinite(n) && n >= 0 ? n : 20;
 }
 
 /** Default spend caps per member (estimated USD): about 25 coach turns a day, a few dollars a month. */

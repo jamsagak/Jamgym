@@ -24,7 +24,8 @@ type CoachToolRunner = import("./coach").CoachToolRunner;
 
 const USER = { id: "00000000-0000-4000-8000-000000000001", isAdmin: false };
 const HAIKU = "claude-haiku-5-5";
-const SONNET = "claude-sonnet-5-5";
+/** The smart tier runs on Haiku too (owner decision: always Haiku). */
+const SONNET = "claude-haiku-5-5";
 const AUTO_ENV = {} as NodeJS.ProcessEnv;
 
 interface FakeMessage {
@@ -114,21 +115,17 @@ describe("runCoachTurn routing and request params", () => {
     expect(recorded()).toEqual([expect.objectContaining({ model: HAIKU, tier: "fast", routeReason: "routine", escalated: false, outcome: "ok" })]);
   });
 
-  it("routes a pain report to Sonnet with the server-side fallback", async () => {
+  it("routes a pain report to the smart tier, still on Haiku", async () => {
     const { runTools, calls } = fakeRunner([{ text: "Para y descansa." }]);
     await runCoachTurn(USER, "me duele un poco la pierna después del entreno", { runTools, env: AUTO_ENV });
 
     expect(calls).toHaveLength(1);
-    expect(calls[0]).toMatchObject({
-      model: SONNET,
-      output_config: { effort: "medium" },
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-    });
-    expect(recorded()).toEqual([expect.objectContaining({ model: SONNET, tier: "smart", routeReason: "health_risk" })]);
+    expect(calls[0]).toMatchObject({ model: HAIKU, output_config: { effort: "medium" }, max_tokens: 16000 });
+    expect(calls[0]).not.toHaveProperty("fallbacks");
+    expect(recorded()).toEqual([expect.objectContaining({ model: HAIKU, tier: "smart", routeReason: "health_risk" })]);
   });
 
-  it("uses the routing signals: a failed previous turn sends the next one to Sonnet", async () => {
+  it("uses the routing signals: a failed previous turn sends the next one to the smart tier", async () => {
     usage.signals.mockResolvedValue({ recentFailures: 1, previousTier: "fast", previousReason: "routine" });
     const { runTools, calls } = fakeRunner([{ text: "Vamos de nuevo." }]);
     await runCoachTurn(USER, "hola", { runTools, env: AUTO_ENV });
@@ -136,12 +133,12 @@ describe("runCoachTurn routing and request params", () => {
     expect(recorded()[0]).toMatchObject({ routeReason: "previous_failure" });
   });
 
-  it("honours COACH_MODEL_MODE and custom model ids", async () => {
+  it("ignores COACH_MODEL_MODE and custom model ids: always Haiku", async () => {
     const { runTools, calls } = fakeRunner([{ text: "ok" }]);
     const env = { COACH_MODEL_MODE: "smart", COACH_SMART_MODEL: "claude-opus-5-5" } as unknown as NodeJS.ProcessEnv;
     await runCoachTurn(USER, "hola", { runTools, env });
-    expect(calls[0]).toMatchObject({ model: "claude-opus-5-5", fallbacks: "default" });
-    expect(recorded()[0]).toMatchObject({ routeReason: "forced_smart" });
+    expect(calls[0]).toMatchObject({ model: HAIKU });
+    expect(recorded()[0]).toMatchObject({ routeReason: "routine" });
   });
 });
 
@@ -168,7 +165,7 @@ describe("runCoachTurn with a reserved message", () => {
 });
 
 describe("runCoachTurn escalation", () => {
-  it("retries an empty fast reply once on Sonnet without saving the user message twice", async () => {
+  it("retries an empty fast reply once on the smart tier without saving the user message twice", async () => {
     const { runTools, calls } = fakeRunner([{ text: "" }], [{ text: "Aquí tienes tu respuesta." }]);
     const result = await runCoachTurn(USER, "¿qué me toca hoy?", { runTools, env: AUTO_ENV });
 
@@ -222,7 +219,7 @@ describe("runCoachTurn escalation", () => {
     expect(recorded()[1]).toMatchObject({ routeReason: "escalation_max_iterations" });
   });
 
-  it("treats a reply cut off by max_tokens as a failure and retries it on Sonnet", async () => {
+  it("treats a reply cut off by max_tokens as a failure and retries it on the smart tier", async () => {
     const { runTools, calls } = fakeRunner(
       [{ text: "Voy a crear tu rutina de 4 días...", stop: "max_tokens" }],
       [{ text: "Rutina creada." }],
@@ -282,12 +279,8 @@ describe("runCoachTurn escalation", () => {
     expect(recorded()).toEqual([expect.objectContaining({ outcome: "unavailable" })]);
   });
 
-  it("never escalates a forced fast mode or a turn that was already smart", async () => {
-    const forced = fakeRunner([{ stop: "refusal" }]);
-    const env = { COACH_MODEL_MODE: "fast" } as unknown as NodeJS.ProcessEnv;
-    expect((await runCoachTurn(USER, "hola", { runTools: forced.runTools, env })).reply).toBe(COACH_REFUSAL_MESSAGE);
-    expect(forced.calls).toHaveLength(1);
-
+  it("never escalates a turn that was already smart", async () => {
+    // COACH_MODEL_MODE is ignored now (always Haiku), so only the already-smart case applies.
     const smart = fakeRunner([{ stop: "refusal" }]);
     expect((await runCoachTurn(USER, "me duele la rodilla", { runTools: smart.runTools, env: AUTO_ENV })).reply).toBe(
       COACH_REFUSAL_MESSAGE,
@@ -333,7 +326,7 @@ describe("usage tracking", () => {
   it("reads per-attempt usage from usage.iterations when a server-side fallback ran", () => {
     const msg = message("claude-sonnet-5", { text: "ok", tokens: [50, 10] });
     msg.usage.iterations = [
-      { type: "message", model: SONNET, input_tokens: 1_000, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, cache_creation: null },
+      { type: "message", model: "claude-sonnet-5-5", input_tokens: 1_000, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, cache_creation: null },
       { type: "fallback_message", model: "claude-sonnet-5", input_tokens: 1_000, output_tokens: 200, cache_read_input_tokens: 500, cache_creation_input_tokens: 0, cache_creation: null },
     ] as unknown as Anthropic.Beta.BetaIterationsUsage;
     const { usage: total, costUsd } = messageUsage(msg);

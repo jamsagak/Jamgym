@@ -1,18 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { coachModelConfig, coachRequestParams, SERVER_SIDE_FALLBACK_BETA } from "./models";
 
-const env = (vars: Record<string, string>) => vars as unknown as NodeJS.ProcessEnv;
-
 describe("coachModelConfig", () => {
-  it("defaults to auto routing between Claude Haiku 5.5 and Claude Sonnet 5.5", () => {
-    expect(coachModelConfig(env({}))).toEqual({ mode: "auto", models: { fast: "claude-haiku-5-5", smart: "claude-sonnet-5-5" } });
-  });
-
-  it("reads COACH_MODEL_MODE, COACH_FAST_MODEL and COACH_SMART_MODEL", () => {
-    expect(
-      coachModelConfig(env({ COACH_MODEL_MODE: "smart", COACH_FAST_MODEL: " claude-haiku-5-5 ", COACH_SMART_MODEL: "claude-opus-5-5" })),
-    ).toEqual({ mode: "smart", models: { fast: "claude-haiku-5-5", smart: "claude-opus-5-5" } });
-    expect(coachModelConfig(env({ COACH_MODEL_MODE: "nonsense", COACH_SMART_MODEL: "  " })).models.smart).toBe("claude-sonnet-5-5");
+  it("always runs both tiers on Claude Haiku 5.5 (owner decision), whatever the environment says", () => {
+    const expected = { mode: "auto", models: { fast: "claude-haiku-5-5", smart: "claude-haiku-5-5" } };
+    expect(coachModelConfig()).toEqual(expected);
+    process.env.COACH_SMART_MODEL = "claude-sonnet-5-5";
+    process.env.COACH_MODEL_MODE = "smart";
+    try {
+      expect(coachModelConfig()).toEqual(expected);
+    } finally {
+      delete process.env.COACH_SMART_MODEL;
+      delete process.env.COACH_MODEL_MODE;
+    }
   });
 });
 

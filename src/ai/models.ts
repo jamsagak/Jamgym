@@ -1,11 +1,16 @@
 /**
  * Which Claude model serves each coach tier, and the per-model request parameters.
- * Configured with COACH_MODEL_MODE / COACH_FAST_MODEL / COACH_SMART_MODEL (see README).
+ * Owner decision (2026-12-13): every coach turn runs on Claude Haiku, with no escalation
+ * to a stronger model, so the cost per member stays predictable. The routing code
+ * (src/domain/coachRouting.ts) still picks a tier, which keeps the larger reply budget for
+ * routine design and the one retry after an empty or failed reply, but both tiers run on
+ * Haiku. COACH_MODEL_MODE / COACH_FAST_MODEL / COACH_SMART_MODEL are ignored.
  */
-import { parseCoachModelMode, type CoachModelMode, type CoachTier } from "@/domain/coachRouting";
+import type { CoachModelMode, CoachTier } from "@/domain/coachRouting";
 
 export const DEFAULT_FAST_MODEL = "claude-haiku-5-5";
-export const DEFAULT_SMART_MODEL = "claude-sonnet-5-5";
+/** The smart tier also runs on Haiku (no escalation); kept as a name for the routing code. */
+export const DEFAULT_SMART_MODEL = DEFAULT_FAST_MODEL;
 
 /** Beta that enables the server-side refusal fallback (`fallbacks: "default"`). */
 export const SERVER_SIDE_FALLBACK_BETA = "server-side-fallback-2026-07-01";
@@ -20,14 +25,9 @@ export interface CoachModelConfig {
   models: Record<CoachTier, string>;
 }
 
-export function coachModelConfig(env: NodeJS.ProcessEnv = process.env): CoachModelConfig {
-  return {
-    mode: parseCoachModelMode(env.COACH_MODEL_MODE),
-    models: {
-      fast: env.COACH_FAST_MODEL?.trim() || DEFAULT_FAST_MODEL,
-      smart: env.COACH_SMART_MODEL?.trim() || DEFAULT_SMART_MODEL,
-    },
-  };
+/** Always Haiku for both tiers (owner decision); environment overrides are ignored on purpose. */
+export function coachModelConfig(): CoachModelConfig {
+  return { mode: "auto", models: { fast: DEFAULT_FAST_MODEL, smart: DEFAULT_SMART_MODEL } };
 }
 
 /** Per-model knobs of one coach request (everything except system, tools and messages). */

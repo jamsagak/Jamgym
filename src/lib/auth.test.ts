@@ -38,16 +38,16 @@ describe("auth modes", () => {
     expect(isAdminEmail(null, env)).toBe(false);
   });
 
-  it("COACH_DAILY_LIMIT defaults to 40", () => {
-    expect(coachDailyLimit({})).toBe(40);
+  it("COACH_DAILY_LIMIT defaults to 20", () => {
+    expect(coachDailyLimit({})).toBe(20);
     expect(coachDailyLimit({ COACH_DAILY_LIMIT: "5" })).toBe(5);
-    expect(coachDailyLimit({ COACH_DAILY_LIMIT: "nope" })).toBe(40);
+    expect(coachDailyLimit({ COACH_DAILY_LIMIT: "nope" })).toBe(20);
   });
 
   it("coach spend caps: defaults, numbers, \"off\" and the admin switch", () => {
-    expect(coachCaps({})).toEqual({ dailyMessages: 40, dailyUsd: 0.5, monthlyUsd: 5, includeAdmins: false });
+    expect(coachCaps({})).toEqual({ dailyMessages: 20, dailyUsd: 0.5, monthlyUsd: 5, includeAdmins: false });
     expect(coachCaps({ COACH_DAILY_USD_CAP: "1.25", COACH_MONTHLY_USD_CAP: "off", COACH_CAPS_INCLUDE_ADMINS: "TRUE" })).toEqual({
-      dailyMessages: 40,
+      dailyMessages: 20,
       dailyUsd: 1.25,
       monthlyUsd: null,
       includeAdmins: true,

@@ -107,7 +107,7 @@ AUTH_GOOGLE_SECRET=           # Google OAuth client secret
 ADMIN_EMAILS=                 # comma-separated Google emails of the admins (you)
 APP_PASSWORD=                 # fallback login as the owner when Google is not configured
 # APP_URL=                    # optional public URL for the Google Health redirect URI (defaults to AUTH_URL / the request)
-# COACH_DAILY_LIMIT=40        # coach messages per user and day (admins unlimited)
+# COACH_DAILY_LIMIT=20        # coach messages per user and day (admins unlimited)
 # COACH_DAILY_USD_CAP=0.5     # estimated coach spend per member and day in USD ("off" = no cap)
 # COACH_MONTHLY_USD_CAP=5     # estimated coach spend per member and calendar month in USD ("off" = no cap)
 # COACH_CAPS_INCLUDE_ADMINS=false  # true = the USD caps apply to admins too
@@ -167,9 +167,9 @@ history is sent as plain text.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `COACH_MODEL_MODE` | `auto` | `auto` routes per message; `fast` / `smart` force one model for everyone (forced `fast` never escalates — a hard cost cap) |
-| `COACH_FAST_MODEL` | `claude-haiku-5-5` | model id of the fast tier |
-| `COACH_SMART_MODEL` | `claude-sonnet-5-5` | model id of the smart tier |
+| `COACH_MODEL_MODE` | — | ignored: the coach always runs on Claude Haiku (owner decision, 2026-12-13) |
+| `COACH_FAST_MODEL` | — | ignored (always `claude-haiku-5-5`) |
+| `COACH_SMART_MODEL` | — | ignored (the smart tier also runs on `claude-haiku-5-5`) |
 
 **Cost tracking.** Every attempt writes a row to `coach_usage_events` (user, model, tier, routing reason,
 escalated, outcome, input / output / cache-read / cache-write tokens summed over every API call of the tool
@@ -477,7 +477,7 @@ Then use `/login` → "Entrar como usuario de prueba" with the fake identities (
    - `ADMIN_EMAILS` — your Google email (comma-separated for several admins)
    - `AUTH_URL` — the public URL, e.g. `https://gym.example.com` (behind Easypanel's proxy; or set `AUTH_TRUST_HOST=true`)
    - `APP_PASSWORD` — keep it: it is the fallback login (as the owner) if Google is not configured
-   - `COACH_DAILY_LIMIT` — optional, default 40
+   - `COACH_DAILY_LIMIT` — optional, default 20
    - `COACH_DAILY_USD_CAP`, `COACH_MONTHLY_USD_CAP`, `COACH_CAPS_INCLUDE_ADMINS` — optional coach spend caps (see "Coach cost control")
    - `COACH_MODEL_MODE`, `COACH_FAST_MODEL`, `COACH_SMART_MODEL` — optional (see "Coach models and cost")
    - `TOKEN_ENCRYPTION_KEY` — optional, encrypts stored OAuth tokens (defaults to `AUTH_SECRET`)
