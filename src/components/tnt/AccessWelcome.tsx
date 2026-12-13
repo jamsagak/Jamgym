@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, DoorClosedLocked, MoonStar } from "lucide-react";
+import { Check, MoonStar, ShieldX } from "lucide-react";
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { StartTrainingButton } from "@/components/training/TrainingEntry";
@@ -202,7 +202,7 @@ export function AccessResultOverlay({
               </span>
             ) : (
               <span className="anim-pop flex size-20 items-center justify-center rounded-full bg-danger/12 text-danger ring-1 ring-danger/30">
-                <DoorClosedLocked className="size-9" strokeWidth={1.75} aria-hidden="true" />
+                <ShieldX className="size-9" strokeWidth={1.75} aria-hidden="true" />
               </span>
             )}
           </div>
@@ -211,7 +211,7 @@ export function AccessResultOverlay({
             {/* The denial never wears brand red: the eyebrow goes neutral there. */}
             {event.gymName && <p className={granted ? "t-eyebrow" : "text-eyebrow font-semibold text-muted uppercase"}>{event.gymName}</p>}
             <h2 id="acceso-resultado" ref={headingRef} tabIndex={-1} className="t-display text-balance outline-none">
-              {granted ? copy.heading : "No se pudo abrir la puerta"}
+              {granted ? copy.heading : "Acceso denegado"}
             </h2>
             <p className={`t-headline max-w-[32ch] text-balance ${granted ? "text-ink-2" : "font-normal text-muted"}`}>
               {granted ? copy.line : (event.reason ?? "Acércate a recepción para ayudarte.")}

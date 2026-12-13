@@ -351,7 +351,7 @@ retry, never counted by the breaker) and the welcome simply does not appear. Log
   polling shares it with the QR summary, the membership gate and linking, so about 25 members in their first two
   minutes on the QR (or 60 later on) at the same moment can still starve those calls (429 → `unavailable` / cached data) until the window resets. The
   first answer is the baseline; only a different, newer event id opens a full-screen "¡Hola, {nombre}!" (neutral
-  wording; with today's session and "Empezar entrenamiento") or "No se pudo abrir la puerta" with TNT's reason. A
+  wording; with today's session and "Empezar entrenamiento") or "Acceso denegado" with TNT's reason. A
   denial keeps the watch going (the member can fix it at reception and scan again); a granted event ends it.
   Closing either returns focus to the QR screen. Events are never stored or logged. Unlinked, TNT off or an older
   TNT: `supported: false` and the QR screen works as before. With the fake TNT a new check-in arrives about 6 s
