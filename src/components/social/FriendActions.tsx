@@ -10,6 +10,7 @@ import {
   declineFriendRequestAction,
   removeFriendAction,
   sendFriendRequestAction,
+  sendFriendRequestByInviteAction,
   unblockUserAction,
 } from "@/app/amigos/actions";
 import { BottomSheet, SheetAction } from "@/components/routine/BottomSheet";
@@ -51,6 +52,7 @@ export function FriendActions({
   relation,
   requestId,
   compact = false,
+  inviteToken,
   onChanged,
 }: {
   username: string;
@@ -58,6 +60,8 @@ export function FriendActions({
   relation: Relation;
   requestId: string | null;
   compact?: boolean;
+  /** On a personal invite link: the request goes through the token (works when they hide from search). */
+  inviteToken?: string;
   /** Called after a successful change (e.g. to refresh search results). */
   onChanged?: () => void;
 }) {
@@ -78,7 +82,12 @@ export function FriendActions({
             type="button"
             disabled={pending}
             className={`${lead} ${size}`}
-            onClick={() => act(() => sendFriendRequestAction(username), (d) => SENT_MESSAGES[String(d)] ?? "Solicitud enviada")}
+            onClick={() =>
+              act(
+                () => (inviteToken ? sendFriendRequestByInviteAction(inviteToken) : sendFriendRequestAction(username)),
+                (d) => SENT_MESSAGES[String(d)] ?? "Solicitud enviada",
+              )
+            }
           >
             <UserPlus className="size-4" /> Enviar solicitud
           </button>

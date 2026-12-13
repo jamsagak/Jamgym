@@ -342,10 +342,49 @@ describe.skipIf(!TEST_URL)("friends (real database)", () => {
       expect((await privacy.getPrivacySettings(u.a)).discoverable).toBe(true);
       await privacy.updatePrivacySettings(u.a, { discoverable: false });
       expect(await friends.searchUsers(u.b, "ana")).toEqual([]);
-      // They can still be added through their link (username-based request).
-      expect(await friends.sendFriendRequest(u.b, "ana")).toBe("sent");
       await privacy.updatePrivacySettings(u.a, { discoverable: true });
       expect((await friends.searchUsers(u.b, "ana")).map((r) => r.username)).toEqual(["ana"]);
+    });
+
+    it("hidden from search: no request by username (same answer as an unknown person), only through the invite link (SOC-01)", async () => {
+      await privacy.updatePrivacySettings(u.a, { discoverable: false });
+      const unknown = await friends.sendFriendRequest(u.b, "nadie_existe").catch((e: Error) => e.message);
+      const hidden = await friends.sendFriendRequest(u.b, "ana").catch((e: Error) => e.message);
+      expect(hidden).toBe(unknown);
+      expect(await access.relationBetween(u.b, u.a)).toBe("none");
+      // The server action answers the same neutral error.
+      session.user = asUser(u.b, "beto");
+      expect(await actions.sendFriendRequestAction("ana")).toEqual({ ok: false, error: unknown });
+      // Their profile is not reachable by typing the username either, only through the link.
+      expect(await profile.getFriendProfile(u.b, "ana")).toBeNull();
+      expect((await profile.getFriendProfile(u.b, "ana", { viaInvite: true }))?.person.username).toBe("ana");
+
+      // Through the personal link (token) the request works.
+      const token = await usernames.getFriendInviteToken(u.a);
+      expect(await actions.sendFriendRequestByInviteAction(token)).toEqual({ ok: true, data: "sent" });
+      expect(await access.relationBetween(u.b, u.a)).toBe("request_sent");
+      // A request already pending still answers by username (nothing new is revealed).
+      expect(await friends.sendFriendRequest(u.b, "ana")).toBe("already_sent");
+      // And she can still accept by sending back, or find him: he is discoverable.
+      expect(await friends.sendFriendRequest(u.a, "beto")).toBe("accepted");
+      expect(await friends.sendFriendRequest(u.b, "ana")).toBe("already_friends");
+      expect((await profile.getFriendProfile(u.b, "ana"))?.relation).toBe("friends");
+      await privacy.updatePrivacySettings(u.a, { discoverable: true });
+    });
+
+    it("a hidden person can still send requests, and the invite link refuses bad tokens and blocks", async () => {
+      await privacy.updatePrivacySettings(u.a, { discoverable: false });
+      // Ana (hidden) asks Carla by username: allowed, she chose to reach out.
+      expect(await friends.sendFriendRequest(u.a, "carla")).toBe("sent");
+      // Carla answers by username: the pending request lets her accept.
+      expect(await friends.sendFriendRequest(u.c, "ana")).toBe("accepted");
+
+      await expect(friends.sendFriendRequestByInvite(u.b, "not-a-valid-token-at-all")).rejects.toThrow(/enlace no es válido/);
+      const token = await usernames.getFriendInviteToken(u.a);
+      await expect(friends.sendFriendRequestByInvite(u.a, token)).rejects.toThrow(/a ti mismo/);
+      await friends.blockUser(u.a, "dani");
+      await expect(friends.sendFriendRequestByInvite(u.d, token)).rejects.toThrow("No encontré a esa persona.");
+      await privacy.updatePrivacySettings(u.a, { discoverable: true });
     });
 
     it("is rate-limited per user", async () => {

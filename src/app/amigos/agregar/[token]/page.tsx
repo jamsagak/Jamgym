@@ -18,10 +18,12 @@ export const metadata = { title: "Agregar amigo" };
  */
 export default async function AddFriendPage({ params }: { params: Promise<{ token: string }> }) {
   const user = await requireUser();
-  const { token } = await params;
-  const ownerId = await findUserIdByInviteToken(decodeURIComponent(token));
+  const { token: rawToken } = await params;
+  const token = decodeURIComponent(rawToken);
+  const ownerId = await findUserIdByInviteToken(token);
   const owner = ownerId ? await getUserById(ownerId) : null;
-  const profile = owner?.username ? await getFriendProfile(user.id, owner.username) : null;
+  // The link is the owner's consent: it works even when they hide from search.
+  const profile = owner?.username ? await getFriendProfile(user.id, owner.username, { viaInvite: true }) : null;
 
   if (!profile) {
     return (
@@ -59,11 +61,20 @@ export default async function AddFriendPage({ params }: { params: Promise<{ toke
         ) : relation === "friends" ? (
           <p className="chip-success">Ya son amigos.</p>
         ) : (
-          <FriendActions username={person.username} displayName={displayName} relation={relation} requestId={profile.requestId} />
+          <FriendActions
+            username={person.username}
+            displayName={displayName}
+            relation={relation}
+            requestId={profile.requestId}
+            inviteToken={token}
+          />
         )}
-        <Link href={`/amigos/${person.username}`} className="btn-ghost btn-sm">
-          Ver perfil
-        </Link>
+        {/* A stranger's profile shows nothing more than this card (and may be hidden from them). */}
+        {relation !== "none" && (
+          <Link href={`/amigos/${person.username}`} className="btn-ghost btn-sm">
+            Ver perfil
+          </Link>
+        )}
       </section>
     </main>
   );

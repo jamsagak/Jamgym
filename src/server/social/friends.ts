@@ -13,7 +13,8 @@ import { customAvatarColumns, personImage } from "../users/avatars";
 import type { AvatarSource } from "@/domain/avatar";
 import { blockStateBetween, getFriendshipBetween, listFriendIds, lockPair, noBlockBetween, relationBetween } from "./access";
 import { createNotification, deleteNotificationsBetween, markRequestNotificationsRead } from "./notifications";
-import { findUserIdByUsername } from "./usernames";
+import { getPrivacySettings } from "./privacy";
+import { findUserIdByInviteToken, findUserIdByUsername } from "./usernames";
 import { cancelTogetherBetween } from "../together/invites";
 import type { Relation } from "@/domain/privacy";
 
@@ -37,11 +38,14 @@ function toCard(row: { userId: string; username: string | null; name: string | n
   return { userId: row.userId, username: row.username ?? "", name: row.name, image: personImage(row) };
 }
 
+/** Same answer as an unknown username, so a hidden person's account is never confirmed. */
+const NOT_FOUND = "No encontré a esa persona.";
+
 /** Resolves a username to a user the actor may interact with (blocked by them → not found). */
 export async function requireTarget(actorId: string, username: string): Promise<string> {
   const targetId = await findUserIdByUsername(username);
-  if (!targetId) throw new UserFacingError("No encontré a esa persona.");
-  if ((await blockStateBetween(getDb(), actorId, targetId)) === "blocked_by") throw new UserFacingError("No encontré a esa persona.");
+  if (!targetId) throw new UserFacingError(NOT_FOUND);
+  if ((await blockStateBetween(getDb(), actorId, targetId)) === "blocked_by") throw new UserFacingError(NOT_FOUND);
   return targetId;
 }
 
@@ -50,9 +54,33 @@ export type SendRequestResult = "sent" | "accepted" | "already_sent" | "already_
 /**
  * Sends a friend request to `username`. If that person had already requested the
  * actor, both want it: the friendship is accepted straight away.
+ *
+ * People who turned off "Aparecer en la búsqueda" cannot be requested by username
+ * (unless a request between both is already pending): only through their personal
+ * invite link or QR (sendFriendRequestByInvite). The refusal is the neutral "not found".
  */
 export async function sendFriendRequest(actorId: string, username: string, now: Date = new Date()): Promise<SendRequestResult> {
   const targetId = await requireTarget(actorId, username);
+  return sendRequestTo(actorId, targetId, "username", now);
+}
+
+/**
+ * Sends a friend request to the owner of a personal invite token (/amigos/agregar/<token>),
+ * whether or not they appear in search: having their link is their consent.
+ */
+export async function sendFriendRequestByInvite(actorId: string, token: string, now: Date = new Date()): Promise<SendRequestResult> {
+  const targetId = await findUserIdByInviteToken(String(token ?? ""));
+  if (!targetId) throw new UserFacingError("Este enlace no es válido o ya venció. Pide a tu amigo su enlace actual.");
+  if ((await blockStateBetween(getDb(), actorId, targetId)) === "blocked_by") throw new UserFacingError(NOT_FOUND);
+  return sendRequestTo(actorId, targetId, "invite", now);
+}
+
+async function sendRequestTo(
+  actorId: string,
+  targetId: string,
+  via: "username" | "invite",
+  now: Date,
+): Promise<SendRequestResult> {
   if (targetId === actorId) throw new UserFacingError("No puedes enviarte una solicitud a ti mismo.");
 
   return getDb().transaction(async (tx) => {
@@ -60,9 +88,14 @@ export async function sendFriendRequest(actorId: string, username: string, now: 
     // so the block check below cannot race with a block being created.
     await lockPair(tx, actorId, targetId);
     const block = await blockStateBetween(tx, actorId, targetId);
-    if (block === "blocked_by") throw new UserFacingError("No encontré a esa persona.");
+    if (block === "blocked_by") throw new UserFacingError(NOT_FOUND);
     if (block === "blocking") throw new UserFacingError("Has bloqueado a esta persona. Desbloquéala para enviarle una solicitud.");
     const existing = await getFriendshipBetween(tx, actorId, targetId);
+    // Hidden from search: only their link reaches them by name (a live request or friendship still answers).
+    const live = existing?.status === "accepted" || existing?.status === "pending";
+    if (via === "username" && !live && !(await getPrivacySettings(targetId, tx)).discoverable) {
+      throw new UserFacingError(NOT_FOUND);
+    }
 
     if (existing?.status === "accepted") return "already_friends";
     if (existing?.status === "pending" && existing.requesterId === actorId) return "already_sent";

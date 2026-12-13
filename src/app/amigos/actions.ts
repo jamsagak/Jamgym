@@ -16,6 +16,7 @@ import {
   removeFriend,
   searchUsers,
   sendFriendRequest,
+  sendFriendRequestByInvite,
   unblockUser,
   type SearchResult,
   type SendRequestResult,
@@ -56,6 +57,11 @@ export async function searchUsersAction(query: string): Promise<ActionResult<Pub
 
 export async function sendFriendRequestAction(username: string): Promise<ActionResult<SendRequestResult>> {
   return run((userId) => sendFriendRequest(userId, String(username ?? "")));
+}
+
+/** From a personal invite link: the token (not the username) names the person. */
+export async function sendFriendRequestByInviteAction(token: string): Promise<ActionResult<SendRequestResult>> {
+  return run((userId) => sendFriendRequestByInvite(userId, String(token ?? "")));
 }
 
 export async function acceptFriendRequestAction(requestId: string): Promise<ActionResult> {

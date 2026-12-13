@@ -184,8 +184,8 @@ export function PrivacyForm({ settings: initial, username }: { settings: Privacy
         label="Aparecer en la búsqueda"
         detail={
           settings.discoverable
-            ? `Cualquier usuario de ${brand.shortName} puede encontrarte por tu usuario y ver tu nombre y foto.`
-            : "Nadie te encuentra en Buscar: solo pueden agregarte con tu enlace personal."
+            ? `Cualquier usuario de ${brand.shortName} puede encontrarte por tu usuario, ver tu nombre y foto y enviarte una solicitud.`
+            : "Nadie te encuentra en Buscar ni puede enviarte una solicitud con tu usuario: solo con tu enlace personal o tu QR."
         }
         checked={settings.discoverable}
         disabled={pending}

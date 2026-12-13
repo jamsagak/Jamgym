@@ -160,12 +160,19 @@ export async function weightTrend(db: DbExecutor, ownerId: string): Promise<NonN
 }
 
 /** The profile of `username` as `viewerId` may see it, or null (unknown, or they blocked the viewer). */
-export async function getFriendProfile(viewerId: string, username: string): Promise<FriendProfileView | null> {
+export async function getFriendProfile(
+  viewerId: string,
+  username: string,
+  options: { viaInvite?: boolean } = {},
+): Promise<FriendProfileView | null> {
   const db = getDb();
   const targetId = await findUserIdByUsername(username, db);
   if (!targetId) return null;
-  const { relation, access } = await getViewerAccess(viewerId, targetId, db);
+  const { relation, access, settings } = await getViewerAccess(viewerId, targetId, db);
   if (!access.found) return null;
+  // Hidden from search ("Aparecer en la búsqueda" off): strangers only reach them through
+  // their invite link (viaInvite), never by typing their username in the URL.
+  if (relation === "none" && !settings.discoverable && !options.viaInvite) return null;
   const person = await personCard(db, targetId);
   if (!person) return null;
 
