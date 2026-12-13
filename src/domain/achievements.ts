@@ -3,6 +3,7 @@
  * and after a workout and returns candidate achievements. Persistence is
  * idempotent by `code` (unique), so returning an already-unlocked code is harmless.
  */
+import { countsAsCardioSession, roundToIncrement } from "./logRules";
 import { epley1RM, round1 } from "./oneRepMax";
 import { MUSCLE_GROUP_LABELS, type MuscleGroup } from "./types";
 import { levelForXp, type SkillXp } from "./xp";
@@ -20,6 +21,8 @@ export interface ExerciseRef {
   id: string;
   name: string;
   muscleGroup: MuscleGroup;
+  /** Weight step: record weights are floored to it (0 or absent → 0.5 kg). */
+  incrementKg?: number;
 }
 
 export interface LoggedStrength {
@@ -45,10 +48,13 @@ export interface AchievementInput {
   strength: LoggedStrength[];
   cardio: LoggedCardio[];
   previousBests: Record<string, PreviousBests>;
-  /** Total workouts including the one just logged. */
-  totalWorkouts: number;
-  /** Workouts in the ISO week of the logged workout, including it. */
-  workoutsThisWeek: number;
+  /**
+   * Distinct training dates including the one just logged. Dates, not workouts: logging
+   * four exercises separately on one day is one training day.
+   */
+  trainingDays: number;
+  /** Distinct training dates in the ISO week of the logged workout, including it. */
+  trainingDaysThisWeek: number;
   weekKey: string;
   skillXpBefore: SkillXp;
   skillXpAfter: SkillXp;
@@ -88,22 +94,27 @@ function milestoneAchievement(n: number): AchievementCandidate {
 
 const EMPTY_BESTS: PreviousBests = { maxWeightKg: null, maxE1rm: null, maxDurationMin: null, maxSpeedKmh: null };
 
+/** Cardio speeds are compared in 0.5 km/h steps, durations in whole minutes. */
+const floorTo = (value: number, step: number) => Math.round(Math.floor(value / step + 1e-9) * step * 100) / 100;
+
 /**
  * Rules:
- * - Workout milestones (1, 10, 25, 50, 100). `workouts:1` is the "first workout" achievement.
- * - Heaviest weight per exercise: awarded when the top weight beats the previous best
- *   (the first weighted log of an exercise sets a baseline record too).
- * - e1RM per exercise: awarded only when an earlier e1RM exists and is beaten
- *   (otherwise it would always duplicate the first weight record).
- * - Cardio longest duration (baseline on first log) and fastest speed (needs a previous mark).
- * - Skill level-ups: one per level crossed.
- * - 3 workouts within the same ISO week.
+ * - Training-day milestones (1, 10, 25, 50, 100). `workouts:1` is the "first workout" achievement.
+ * - Records need a previous mark to beat: the first log of an exercise is its baseline, never
+ *   a "Nuevo récord" (so it cannot complete the weekly "Bate 1 récord" mission by itself).
+ * - Heaviest weight and e1RM per exercise, with weights floored to the exercise's step
+ *   (100,01 kg is 100 kg), so typing a hair more is not a record.
+ * - Cardio longest duration (whole minutes) and fastest speed (0.5 km/h steps); logs shorter
+ *   than MIN_CARDIO_MINUTES never set records.
+ * - Skill level-ups: one per skill per log, for the highest level reached (no bursts of
+ *   one achievement per level crossed).
+ * - 3 training days within the same ISO week.
  */
 export function detectAchievements(input: AchievementInput): AchievementCandidate[] {
   const result: AchievementCandidate[] = [];
 
   for (const n of WORKOUT_MILESTONES) {
-    if (input.totalWorkouts >= n) result.push(milestoneAchievement(n));
+    if (input.trainingDays >= n) result.push(milestoneAchievement(n));
   }
 
   // Strength records, grouped by exercise.
@@ -116,8 +127,10 @@ export function detectAchievements(input: AchievementInput): AchievementCandidat
 
   for (const { exercise, sets } of byExercise.values()) {
     const prev = input.previousBests[exercise.id] ?? EMPTY_BESTS;
-    const top = sets.reduce((m, s) => Math.max(m, s.weightKg), 0);
-    if (top > 0 && (prev.maxWeightKg === null || top > prev.maxWeightKg)) {
+    const step = exercise.incrementKg ?? 0;
+    const rounded = sets.map((s) => ({ weightKg: roundToIncrement(s.weightKg, step), reps: s.reps }));
+    const top = rounded.reduce((m, s) => Math.max(m, s.weightKg), 0);
+    if (top > 0 && prev.maxWeightKg !== null && top > roundToIncrement(prev.maxWeightKg, step)) {
       result.push({
         code: `pr_weight:${exercise.id}:${fmt(top)}`,
         title: `Nuevo récord: ${say(top)} kg en ${exercise.name}`,
@@ -127,7 +140,7 @@ export function detectAchievements(input: AchievementInput): AchievementCandidat
       });
     }
 
-    const e1rm = round1(sets.reduce((m, s) => Math.max(m, epley1RM(s.weightKg, s.reps)), 0));
+    const e1rm = round1(rounded.reduce((m, s) => Math.max(m, epley1RM(s.weightKg, s.reps)), 0));
     if (e1rm > 0 && prev.maxE1rm !== null && e1rm > round1(prev.maxE1rm)) {
       result.push({
         code: `pr_e1rm:${exercise.id}:${fmt(e1rm)}`,
@@ -142,19 +155,22 @@ export function detectAchievements(input: AchievementInput): AchievementCandidat
   // Cardio records.
   for (const entry of input.cardio) {
     const prev = input.previousBests[entry.exercise.id] ?? EMPTY_BESTS;
-    if (entry.durationMin > 0 && (prev.maxDurationMin === null || entry.durationMin > prev.maxDurationMin)) {
+    if (!countsAsCardioSession(entry.durationMin)) continue;
+    const minutes = Math.floor(entry.durationMin + 1e-9);
+    if (prev.maxDurationMin !== null && minutes > Math.floor(prev.maxDurationMin + 1e-9)) {
       result.push({
-        code: `pr_cardio_duration:${entry.exercise.id}:${fmt(entry.durationMin)}`,
-        title: `Récord de duración: ${say(entry.durationMin)} min en ${entry.exercise.name}`,
+        code: `pr_cardio_duration:${entry.exercise.id}:${fmt(minutes)}`,
+        title: `Récord de duración: ${say(minutes)} min en ${entry.exercise.name}`,
         description: `Tu sesión más larga de ${entry.exercise.name}.`,
         xp: 15,
         exerciseId: entry.exercise.id,
       });
     }
-    if (entry.speedKmh > 0 && prev.maxSpeedKmh !== null && entry.speedKmh > prev.maxSpeedKmh) {
+    const speed = floorTo(entry.speedKmh, 0.5);
+    if (speed > 0 && prev.maxSpeedKmh !== null && speed > floorTo(prev.maxSpeedKmh, 0.5)) {
       result.push({
-        code: `pr_cardio_speed:${entry.exercise.id}:${fmt(entry.speedKmh)}`,
-        title: `Récord de velocidad: ${say(entry.speedKmh)} km/h en ${entry.exercise.name}`,
+        code: `pr_cardio_speed:${entry.exercise.id}:${fmt(speed)}`,
+        title: `Récord de velocidad: ${say(speed)} km/h en ${entry.exercise.name}`,
         description: `Tu velocidad más alta en ${entry.exercise.name}.`,
         xp: 15,
         exerciseId: entry.exercise.id,
@@ -165,8 +181,8 @@ export function detectAchievements(input: AchievementInput): AchievementCandidat
   // Skill level-ups.
   for (const muscle of Object.keys(input.skillXpAfter) as MuscleGroup[]) {
     const before = levelForXp(input.skillXpBefore[muscle] ?? 0);
-    const after = levelForXp(input.skillXpAfter[muscle]);
-    for (let level = before + 1; level <= after; level += 1) {
+    const level = levelForXp(input.skillXpAfter[muscle]);
+    if (level > before) {
       result.push({
         code: `skill_level:${muscle}:${level}`,
         title: `${MUSCLE_GROUP_LABELS[muscle]} nivel ${level}`,
@@ -177,11 +193,11 @@ export function detectAchievements(input: AchievementInput): AchievementCandidat
     }
   }
 
-  if (input.workoutsThisWeek >= 3) {
+  if (input.trainingDaysThisWeek >= 3) {
     result.push({
       code: `week_3:${input.weekKey}`,
       title: "Semana de hierro",
-      description: "3 entrenamientos en la misma semana.",
+      description: "Entrenaste 3 días en la misma semana.",
       xp: 40,
       exerciseId: null,
     });

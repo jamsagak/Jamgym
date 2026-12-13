@@ -113,9 +113,9 @@ describe.skipIf(!TEST_URL)("guided training session (service layer, real databas
       strength: { exerciseId: ids.squat!, sets: [8, 8, 8].map((reps) => ({ weightKg: 60, reps, rpe: 8 })) },
     });
     expect(first.title).toBe("Pierna y pecho");
-    expect(first.unlocked.map((a) => a.code)).toEqual(
-      expect.arrayContaining(["workouts:1", `pr_weight:${ids.squat}:60`]),
-    );
+    // First log of each exercise: its baseline, not a record (GAM-5).
+    expect(first.unlocked.map((a) => a.code)).toContain("workouts:1");
+    expect(first.unlocked.some((a) => a.code.startsWith("pr_"))).toBe(false);
 
     const second = await s.logSessionExercise(uid, {
       workoutId: first.workoutId,
@@ -123,14 +123,14 @@ describe.skipIf(!TEST_URL)("guided training session (service layer, real databas
     });
     expect(second.workoutId).toBe(first.workoutId);
     const secondCodes = second.unlocked.map((a) => a.code);
-    expect(secondCodes).toContain(`pr_weight:${ids.bench}:40`);
+    expect(secondCodes.some((c) => c.startsWith("pr_"))).toBe(false);
     expect(secondCodes.some((c) => c.startsWith("workouts:"))).toBe(false);
 
     const third = await s.logSessionExercise(uid, {
       workoutId: first.workoutId,
       cardio: { exerciseId: ids.walk!, durationMin: 12, speedKmh: 5, inclinePct: 2, rpe: 6 },
     });
-    expect(third.unlocked.map((a) => a.code)).toContain(`pr_cardio_duration:${ids.walk}:12`);
+    expect(third.unlocked.some((a) => a.code.startsWith("pr_"))).toBe(false);
 
     expect(await count("workouts")).toBe(1);
     expect(await count("strength_sets")).toBe(6);
@@ -143,7 +143,7 @@ describe.skipIf(!TEST_URL)("guided training session (service layer, real databas
       ["Press de banca", 3],
       ["Caminata en cinta", 0],
     ]);
-    expect(summary.achievements.filter((a) => a.record).length).toBeGreaterThanOrEqual(3);
+    expect(summary.achievements.filter((a) => a.record)).toEqual([]);
     const achievementXp = summary.achievements.reduce((sum, a) => sum + a.xp, 0);
     expect(summary.xpGained).toBe(first.xpGained + second.xpGained + third.xpGained + achievementXp);
     expect(summary.nextSession).toMatchObject({ date: addDays(date, 1), title: "Pierna y pecho", exercises: 4 });
@@ -184,7 +184,7 @@ describe.skipIf(!TEST_URL)("guided training session (service layer, real databas
     expect(await count("strength_sets")).toBe(6);
     const codes = (await s.listAchievements(uid)).map((a) => a.code);
     expect(codes).not.toContain(`pr_weight:${ids.squat}:65`);
-    expect(codes).toEqual(expect.arrayContaining([`pr_weight:${ids.squat}:60`, `pr_weight:${ids.bench}:40`, "workouts:1"]));
+    expect(codes).toContain("workouts:1");
   });
 
   it("finishing saves the note; the coach sees the streak and the last session", async () => {

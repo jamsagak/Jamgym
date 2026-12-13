@@ -3,6 +3,7 @@
  * the achievement granted when a mission is completed: `mission:<isoWeek>:<id>`).
  */
 import type { AchievementCandidate } from "./achievements";
+import { MIN_CARDIO_MINUTES } from "./logRules";
 import { TRAIN_TOGETHER_MISSION_XP } from "./together";
 
 export type MissionId = "train_days" | "set_pr" | "cardio_sessions" | "routine_today" | "steps" | "train_together";
@@ -28,7 +29,7 @@ export interface MissionInput {
   trainedDates: string[];
   /** Personal-record achievements unlocked during the ISO week. */
   prsThisWeek: number;
-  /** Cardio entries logged during the ISO week. */
+  /** Days of the ISO week with a cardio log of at least MIN_CARDIO_MINUTES. */
   cardioSessionsThisWeek: number;
   /** Exercise ids planned for today in the active routine (empty → mission not shown). */
   todayRoutineExerciseIds: string[];
@@ -75,7 +76,7 @@ export function computeWeeklyMissions(input: MissionInput): Mission[] {
     mission(
       "cardio_sessions",
       "2 sesiones de cardio",
-      "Registra dos sesiones de cardio esta semana.",
+      `Haz cardio (${MIN_CARDIO_MINUTES} min o más) dos días de esta semana.`,
       input.cardioSessionsThisWeek,
       2,
       30,

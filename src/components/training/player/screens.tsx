@@ -18,6 +18,7 @@ import {
   Trophy,
   Volume2,
   VolumeX,
+  WifiOff,
 } from "lucide-react";
 import { useState } from "react";
 import { ExerciseThumb } from "@/components/exercises/ExerciseThumb";
@@ -27,9 +28,11 @@ import { StatTile } from "@/components/ui/StatTile";
 import type { PhaseTarget } from "@/domain/periodization";
 import { formatCardioSession } from "@/domain/cardio";
 import { LOAD_LABEL_TEXT, loadLabel, repUnit, repWord } from "@/domain/exerciseMetrics";
+import { MAX_HOLD_SECONDS, MAX_REPS, MAX_SET_WEIGHT_KG, strengthSetError } from "@/domain/logRules";
 import { MUSCLE_GROUP_LABELS } from "@/domain/types";
 import type { SessionSummary, TrainingItem, TrainingPlan } from "@/server/training/service";
 import { useNow } from "./hooks";
+import { OFFLINE_MESSAGE } from "./sync";
 import { fmtKg, formatClock, type CardioEntry, type ExerciseProgress, type SessionTotals, type TrainingSession } from "./session";
 import { ExerciseMenu, ReplacedNote, SkippedList, type TodayChangesApi } from "./TodayChanges";
 import { BottomBar, CompactGuide, EffortChips, GhostButton, PrimaryButton, Stepper } from "./ui";
@@ -344,6 +347,11 @@ export function StrengthScreen({
   const s = item.strength!;
   const step = item.incrementKg > 0 ? item.incrementKg : 2.5;
   const { draft } = progress;
+  // A typo (or 1000 kg × 300) is caught here, before the set enters the save queue.
+  const implausible = strengthSetError(draft, s.bests ?? { maxWeightKg: null, maxE1rm: null }, {
+    exerciseName: item.name,
+    timed: s.timed,
+  });
 
   if (progress.status !== "pending") {
     const skipped = progress.status === "skipped";
@@ -401,6 +409,7 @@ export function StrengthScreen({
           label={s.bodyweight ? "Lastre (kg)" : "Peso (kg)"}
           value={draft.weightKg}
           step={step}
+          max={MAX_SET_WEIGHT_KG}
           unit="kg"
           onChange={(weightKg) => onDraft({ weightKg })}
         />
@@ -409,14 +418,19 @@ export function StrengthScreen({
           value={draft.reps}
           step={s.timed ? 5 : 1}
           min={1}
-          max={300}
+          max={s.timed ? MAX_HOLD_SECONDS : MAX_REPS}
           unit={s.timed ? "s" : undefined}
           onChange={(reps) => onDraft({ reps })}
         />
+        {implausible && (
+          <p role="alert" className="rounded-control border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger">
+            {implausible}
+          </p>
+        )}
         <EffortChips value={draft.rpe} onChange={(rpe) => onDraft({ rpe })} />
       </div>
       <BottomBar>
-        <PrimaryButton onClick={onSetDone} disabled={draft.reps < 1}>
+        <PrimaryButton onClick={onSetDone} disabled={draft.reps < 1 || !!implausible}>
           <Check className="size-6" strokeWidth={3} /> Serie hecha
         </PrimaryButton>
         <div className="grid grid-cols-3 gap-2">
@@ -632,6 +646,7 @@ export function FinishScreen({
   summary,
   loading,
   error,
+  offline,
   onRetry,
   onFinish,
   finishing,
@@ -641,6 +656,8 @@ export function FinishScreen({
   summary: SessionSummary | null;
   loading: boolean;
   error: string | null;
+  /** No connection: the summary is local and "Terminar" saves the session later. */
+  offline: boolean;
   onRetry: () => void;
   onFinish: (notes: string) => void;
   finishing: boolean;
@@ -678,6 +695,15 @@ export function FinishScreen({
             <Flame className="size-6 shrink-0 text-reward" aria-hidden="true" />
             <span>
               Racha de <span className="font-bold">{streak}</span> {streak === 1 ? "entrenamiento" : "entrenamientos"} seguidos
+            </span>
+          </p>
+        )}
+
+        {offline && !error && (
+          <p className="flex items-start gap-3 rounded-card border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-warning-soft">
+            <WifiOff className="mt-0.5 size-5 shrink-0 text-warning" aria-hidden="true" />
+            <span>
+              <span className="font-semibold">Sin conexión.</span> {OFFLINE_MESSAGE} Puedes terminar ahora.
             </span>
           </p>
         )}
@@ -738,7 +764,7 @@ export function FinishScreen({
         )}
       </div>
       <BottomBar>
-        <PrimaryButton onClick={() => onFinish(notes)} disabled={finishing || (loading && !nothing)}>
+        <PrimaryButton onClick={() => onFinish(notes)} disabled={finishing}>
           {finishing ? "Guardando…" : "Terminar"}
         </PrimaryButton>
       </BottomBar>

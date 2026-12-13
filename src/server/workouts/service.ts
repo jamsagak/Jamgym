@@ -1,8 +1,12 @@
 import { and, desc, eq, inArray, max, sql } from "drizzle-orm";
+import { z } from "zod";
 import { getDb, type DbExecutor } from "@/db/client";
 import { cardioLogs, exercises, strengthSets, workouts, type ExerciseRow, type WorkoutRow } from "@/db/schema";
 import { detectAchievements } from "@/domain/achievements";
-import { addDays, isoWeekKey, isoWeekRange } from "@/domain/dates";
+import { cardioTypeOf } from "@/domain/cardio";
+import { isoWeekKey, isoWeekRange } from "@/domain/dates";
+import { isTimedExercise } from "@/domain/exerciseMetrics";
+import { earliestLogDate, logDateError, MAX_BACKDATE_DAYS, strengthSetsError } from "@/domain/logRules";
 import { missionAchievements } from "@/domain/missions";
 import { epley1RM, round1 } from "@/domain/oneRepMax";
 import { streakAchievements } from "@/domain/streak";
@@ -28,10 +32,10 @@ import {
 import { evaluateChallenges } from "../together/challenges";
 import { evaluateDuoSessions } from "../together/duo";
 import {
-  countWorkouts,
-  countWorkoutsBetween,
+  countTrainingDays,
   getCardioSessions,
   getPreviousBests,
+  getSavedClientKeys,
   getStrengthSessions,
 } from "./repository";
 
@@ -60,6 +64,8 @@ export interface LogWorkoutResult {
   xpGained: number;
   xpBySkill: Partial<Record<MuscleGroup, number>>;
   unlocked: UnlockedAchievement[];
+  /** A retried request: everything was already saved, nothing was written or earned now. */
+  alreadySaved: boolean;
 }
 
 function defaultTitle(groups: MuscleGroup[]): string {
@@ -67,7 +73,10 @@ function defaultTitle(groups: MuscleGroup[]): string {
   return unique.length ? unique.map((g) => MUSCLE_GROUP_LABELS[g]).join(" · ") : "Entrenamiento";
 }
 
-type StrengthEntry = { exerciseId: string; sets: { weightKg: number; reps: number; rpe?: number | null }[] };
+type StrengthEntry = {
+  exerciseId: string;
+  sets: { weightKg: number; reps: number; rpe?: number | null; clientKey?: string | null }[];
+};
 type CardioEntry = {
   exerciseId: string;
   durationMin: number;
@@ -80,6 +89,8 @@ type CardioEntry = {
   source?: "app" | "google_health";
   externalId?: string | null;
   loggedAt?: Date;
+  /** Key of the entry in its guided session (retries skip it). */
+  clientKey?: string | null;
 };
 
 interface ResolvedEntries {
@@ -141,6 +152,13 @@ async function writeEntries(
   const { previousBests, skillXpBefore } = snapshot;
   const todayStr = today();
 
+  // Implausible sets (typos, or a fake 1000 kg × 300) never reach XP, records or progression.
+  for (const { exercise, sets } of strength) {
+    const bests = previousBests[exercise.id] ?? { maxWeightKg: null, maxE1rm: null };
+    const error = strengthSetsError(sets, bests, { exerciseName: exercise.name, timed: isTimedExercise(exercise) });
+    if (error) throw new UserFacingError(error);
+  }
+
   const existing = strength.length
     ? await tx
         .select({ exerciseId: strengthSets.exerciseId, n: max(strengthSets.setNumber) })
@@ -153,7 +171,15 @@ async function writeEntries(
     sets.map((s) => {
       const n = (setNumbers.get(exercise.id) ?? 0) + 1;
       setNumbers.set(exercise.id, n);
-      return { workoutId: workout.id, exerciseId: exercise.id, setNumber: n, weightKg: s.weightKg, reps: s.reps, rpe: s.rpe ?? null };
+      return {
+        workoutId: workout.id,
+        exerciseId: exercise.id,
+        setNumber: n,
+        weightKg: s.weightKg,
+        reps: s.reps,
+        rpe: s.rpe ?? null,
+        clientKey: s.clientKey ?? null,
+      };
     }),
   );
   if (setRows.length) await tx.insert(strengthSets).values(setRows);
@@ -170,6 +196,7 @@ async function writeEntries(
         avgHeartRate: c.avgHeartRate ?? null,
         source: c.source ?? "app",
         externalId: c.externalId ?? null,
+        clientKey: c.clientKey ?? null,
         ...(c.loggedAt ? { loggedAt: c.loggedAt } : {}),
       })),
     );
@@ -179,7 +206,7 @@ async function writeEntries(
     strength.flatMap(({ exercise, sets }) =>
       sets.map((s) => ({ muscleGroup: exercise.muscleGroup, weightKg: s.weightKg, reps: s.reps })),
     ),
-    cardio,
+    cardio.map((c) => ({ ...c, cardioType: cardioTypeOf(c.exercise) })),
     emptySkillXp(),
   );
   const skillXpAfter = { ...skillXpBefore };
@@ -190,8 +217,8 @@ async function writeEntries(
     strength: strength.map(({ exercise, sets }) => ({ exercise, sets: sets.map((s) => ({ ...s })) })),
     cardio: cardio.map((c) => ({ exercise: c.exercise, durationMin: c.durationMin, speedKmh: c.speedKmh })),
     previousBests,
-    totalWorkouts: await countWorkouts(tx, userId),
-    workoutsThisWeek: await countWorkoutsBetween(tx, userId, week.start, week.end),
+    trainingDays: await countTrainingDays(tx, userId),
+    trainingDaysThisWeek: await countTrainingDays(tx, userId, week),
     weekKey: isoWeekKey(workout.performedOn),
     skillXpBefore,
     skillXpAfter,
@@ -232,7 +259,56 @@ async function writeEntries(
     xpGained: totalXp(gained),
     xpBySkill,
     unlocked,
+    alreadySaved: false,
   };
+}
+
+/** Result of a retried request whose entries were all saved before: nothing new was earned. */
+function alreadySavedResult(workout: WorkoutRow): LogWorkoutResult {
+  return {
+    workoutId: workout.id,
+    performedOn: workout.performedOn,
+    title: workout.title,
+    strength: [],
+    cardio: [],
+    xpGained: 0,
+    xpBySkill: {},
+    unlocked: [],
+    alreadySaved: true,
+  };
+}
+
+/** Drops the sets and cardio entries whose client key is already saved in the workout. */
+async function withoutSavedEntries(tx: DbExecutor, workoutId: string, entries: ResolvedEntries): Promise<ResolvedEntries> {
+  const keys = [
+    ...entries.strength.flatMap((e) => e.sets.map((s) => s.clientKey)),
+    ...entries.cardio.map((c) => c.clientKey),
+  ].filter((k): k is string => !!k);
+  const saved = await getSavedClientKeys(tx, workoutId, keys);
+  if (!saved.size) return entries;
+  const fresh = (key: string | null | undefined) => !key || !saved.has(key);
+  return {
+    ids: entries.ids,
+    strength: entries.strength
+      .map((e) => ({ ...e, sets: e.sets.filter((s) => fresh(s.clientKey)) }))
+      .filter((e) => e.sets.length > 0),
+    cardio: entries.cardio.filter((c) => fresh(c.clientKey)),
+  };
+}
+
+/** Locks the user's workout created by this client session, if any. */
+async function lockClientWorkout(tx: DbExecutor, userId: string, clientSessionId: string): Promise<WorkoutRow | undefined> {
+  const [workout] = await tx
+    .select()
+    .from(workouts)
+    .where(and(eq(workouts.userId, userId), eq(workouts.clientSessionId, clientSessionId)))
+    .for("no key update");
+  return workout;
+}
+
+function requireLogDate(date: string, todayStr: string): void {
+  const error = logDateError(date, todayStr);
+  if (error) throw new UserFacingError(error);
 }
 
 async function snapshotBefore(tx: DbExecutor, userId: string, ids: string[]) {
@@ -249,21 +325,35 @@ function titleFor(entries: ResolvedEntries): string {
  * both call it. Runs achievement detection, XP, weekly missions and the streak
  * inside the same transaction and returns the achievements unlocked by this workout.
  */
-export async function logWorkout(userId: string, raw: LogWorkoutInput): Promise<LogWorkoutResult> {
+export async function logWorkout(
+  userId: string,
+  raw: LogWorkoutInput,
+  options: {
+    /** Id of this form submission: retrying it returns the saved workout instead of a second one. */
+    clientId?: string;
+  } = {},
+): Promise<LogWorkoutResult> {
   const input = logWorkoutSchema.parse(raw);
+  const clientId = options.clientId ? z.uuid().parse(options.clientId) : null;
   const db = getDb();
   const todayStr = today();
   const performedOn = input.performedOn ?? todayStr;
-  if (performedOn > todayStr) throw new UserFacingError("No puedes registrar entrenamientos en el futuro.");
+  requireLogDate(performedOn, todayStr);
 
   return db.transaction(async (tx) => {
     const entries = await resolveEntries(tx, userId, input);
     const snapshot = await snapshotBefore(tx, userId, entries.ids);
     const [workout] = await tx
       .insert(workouts)
-      .values({ userId, performedOn, title: input.title || titleFor(entries), notes: input.notes ?? "" })
+      .values({ userId, performedOn, title: input.title || titleFor(entries), notes: input.notes ?? "", clientSessionId: clientId })
+      .onConflictDoNothing({ target: [workouts.userId, workouts.clientSessionId] })
       .returning();
-    if (!workout) throw new Error("Workout insert returned no row");
+    if (!workout) {
+      // The same submission was already saved (the first response got lost).
+      const saved = clientId ? await lockClientWorkout(tx, userId, clientId) : undefined;
+      if (!saved) throw new Error("Workout insert returned no row");
+      return alreadySavedResult(saved);
+    }
     return writeEntries(tx, userId, workout, entries, snapshot);
   });
 }
@@ -278,11 +368,16 @@ export async function logSessionExercise(userId: string, raw: SessionExerciseInp
   const input = sessionExerciseSchema.parse(raw);
   const db = getDb();
   const todayStr = today();
+  const performedOn = input.performedOn ?? todayStr;
+  requireLogDate(performedOn, todayStr);
+  const keys = input.entryKeys ?? null;
 
   return db.transaction(async (tx) => {
-    const entries = await resolveEntries(tx, userId, {
-      strength: input.strength ? [input.strength] : [],
-      cardio: input.cardio ? [input.cardio] : [],
+    const resolved = await resolveEntries(tx, userId, {
+      strength: input.strength
+        ? [{ ...input.strength, sets: input.strength.sets.map((s, i) => ({ ...s, clientKey: keys?.[i] ?? null })) }]
+        : [],
+      cardio: input.cardio ? [{ ...input.cardio, clientKey: keys?.[0] ?? null }] : [],
     });
     let workout: WorkoutRow | undefined;
     if (input.workoutId) {
@@ -295,19 +390,37 @@ export async function logSessionExercise(userId: string, raw: SessionExerciseInp
         .where(and(eq(workouts.id, input.workoutId), eq(workouts.userId, userId)))
         .for("no key update");
       if (!workout) throw new UserFacingError("Ese entrenamiento ya no existe (¿lo deshiciste?). Empieza uno nuevo.");
-      // A session may cross midnight, but never reopen old workouts.
-      if (workout.performedOn < addDays(todayStr, -1)) {
-        throw new UserFacingError("Ese entrenamiento es de otro día: termínalo y empieza uno nuevo.");
+      // A session saved late (offline, or finished from the banner) may still complete its
+      // workout, within the same window as any backdated log.
+      if (workout.performedOn < earliestLogDate(todayStr)) {
+        throw new UserFacingError(
+          `Ese entrenamiento es de hace más de ${MAX_BACKDATE_DAYS} días: ya no se puede completar.`,
+        );
       }
+    } else if (input.clientSessionId) {
+      // A retried first save: the workout may already exist.
+      workout = await lockClientWorkout(tx, userId, input.clientSessionId);
     }
-    const snapshot = await snapshotBefore(tx, userId, entries.ids);
     if (!workout) {
       [workout] = await tx
         .insert(workouts)
-        .values({ userId, performedOn: todayStr, title: input.title || titleFor(entries), notes: "" })
+        .values({
+          userId,
+          performedOn,
+          title: input.title || titleFor(resolved),
+          notes: "",
+          clientSessionId: input.clientSessionId ?? null,
+        })
+        .onConflictDoNothing({ target: [workouts.userId, workouts.clientSessionId] })
         .returning();
+      // A concurrent retry created it first: use (and wait for) that one.
+      if (!workout && input.clientSessionId) workout = await lockClientWorkout(tx, userId, input.clientSessionId);
       if (!workout) throw new Error("Workout insert returned no row");
     }
+    // Sets a retried request already saved are skipped: no duplicate sets, XP or records.
+    const entries = keys ? await withoutSavedEntries(tx, workout.id, resolved) : resolved;
+    if (entries.strength.length + entries.cardio.length === 0) return alreadySavedResult(workout);
+    const snapshot = await snapshotBefore(tx, userId, entries.ids);
     return writeEntries(tx, userId, workout, entries, snapshot);
   });
 }

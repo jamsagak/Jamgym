@@ -7,6 +7,7 @@ import { BottomNav } from "@/components/nav/BottomNav";
 import { CoachFab } from "@/components/nav/CoachFab";
 import { InstallPrompt } from "@/components/pwa/InstallPrompt";
 import { ServiceWorkerRegister } from "@/components/pwa/ServiceWorkerRegister";
+import { PendingSessionSync } from "@/components/training/PendingSessionSync";
 import { ToastProvider } from "@/components/ui/Toast";
 import { archivo, spaceMono } from "./fonts";
 import "./globals.css";
@@ -42,6 +43,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <Suspense fallback={null}>
             <CoachFab />
           </Suspense>
+          {/* Saves guided sessions that ended offline once the connection is back. */}
+          <PendingSessionSync />
         </ToastProvider>
         <ServiceWorkerRegister />
         <InstallPrompt />

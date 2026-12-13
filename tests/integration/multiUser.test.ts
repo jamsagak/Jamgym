@@ -188,9 +188,8 @@ describe.skipIf(!TEST_URL)("multi-user isolation (services + coach tools, real d
   it("achievement codes are unique per user, not globally", async () => {
     const result = await workouts.logWorkout(b, { strength: [{ exerciseId: ids.bench!, sets: [{ weightKg: 40, reps: 10 }] }] });
     const codes = result.unlocked.map((u) => u.code);
-    // Same codes A already has (first workout, same PR) are unlocked again for B.
+    // The same code A already has (first workout) is unlocked again for B.
     expect(codes).toContain("workouts:1");
-    expect(codes).toContain(`pr_weight:${ids.bench}:40`);
     expect((await gamification.listAchievements(a)).every((x) => x.userId === a)).toBe(true);
     // Undo removes only B's log; A's workout stays.
     expect((await workouts.deleteLastWorkout(b))?.workoutId).toBe(result.workoutId);

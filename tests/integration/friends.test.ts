@@ -137,6 +137,13 @@ describe.skipIf(!TEST_URL)("friends (real database)", () => {
         ],
       })),
     });
+    // A baseline bench two days earlier: the first log of an exercise is never a record.
+    const { addDays } = await import("@/domain/dates");
+    await workouts.logWorkout(u.a, {
+      performedOn: addDays((await import("@/server/clock")).today(), -2),
+      title: "Base",
+      strength: [{ exerciseId: ids.bench!, sets: [{ weightKg: 45, reps: 8 }] }],
+    });
     await workouts.logWorkout(u.a, {
       title: "Empuje",
       strength: [
@@ -445,7 +452,7 @@ describe.skipIf(!TEST_URL)("friends (real database)", () => {
         { name: "Press de banca", sets: 4, repMin: 6, repMax: 8, custom: false },
         { name: "Remo invertido de Ana", sets: 3, repMin: 10, repMax: 12, custom: true },
       ]);
-      expect(view.workouts?.recent).toMatchObject([{ title: "Empuje", exercises: 2 }]);
+      expect(view.workouts?.recent).toMatchObject([{ title: "Empuje", exercises: 2 }, { title: "Base", exercises: 1 }]);
       expect(view.workouts?.recent[0]!.prs).toBeGreaterThan(0);
       expect(view.workouts?.topPrs[0]).toEqual({ exerciseName: "Press de banca", weightKg: 47.5 });
       expect(view.achievements?.total).toBeGreaterThan(0);

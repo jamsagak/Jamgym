@@ -7,7 +7,7 @@
 import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createTestUser, truncateTables } from "./helpers";
+import { createTestUser, onDate, truncateTables } from "./helpers";
 
 const TEST_URL = process.env.TEST_DATABASE_URL;
 /** The athlete every call acts as (services take the user id first). */
@@ -81,7 +81,7 @@ describe.skipIf(!TEST_URL)("mesocycle periodization (service layer, real databas
 
   it("deload week: fewer sets and ~10 % less load on top of the engine; the week after resumes from pre-deload numbers", async () => {
     // Peak week: 3×10 at 50 kg (top of the 6–10 range) → the engine says 52.5 kg × 6.
-    await s.logWorkout(uid, { performedOn: "2026-10-19", strength: [{ exerciseId: ids.bench!, sets: [10, 10, 10].map((reps) => ({ weightKg: 50, reps, rpe: 8 })) }] });
+    await onDate("2026-10-19", () => s.logWorkout(uid, { performedOn: "2026-10-19", strength: [{ exerciseId: ids.bench!, sets: [10, 10, 10].map((reps) => ({ weightKg: 50, reps, rpe: 8 })) }] }));
 
     const peak = await s.getRecommendation(uid, ids.bench!, {}, { date: "2026-10-21" });
     expect(peak.recommendation).toMatchObject({ reasonCode: "increase", weightKg: 52.5, sets: 3, targetReps: 6 });
@@ -93,7 +93,7 @@ describe.skipIf(!TEST_URL)("mesocycle periodization (service layer, real databas
     expect(deload.recommendation.reason).toMatch(/descarga/i);
 
     // The athlete trains the deload as prescribed: 2×6 at 47.5 kg.
-    await s.logWorkout(uid, { performedOn: "2026-10-27", strength: [{ exerciseId: ids.bench!, sets: [6, 6].map((reps) => ({ weightKg: 47.5, reps, rpe: 5 })) }] });
+    await onDate("2026-10-27", () => s.logWorkout(uid, { performedOn: "2026-10-27", strength: [{ exerciseId: ids.bench!, sets: [6, 6].map((reps) => ({ weightKg: 47.5, reps, rpe: 5 })) }] }));
 
     // Still inside the deload week: same numbers (the deload session is not the new baseline).
     const later = await s.getRecommendation(uid, ids.bench!, {}, { date: "2026-10-30" });
@@ -108,21 +108,21 @@ describe.skipIf(!TEST_URL)("mesocycle periodization (service layer, real databas
 
   it("deload-week sessions never trigger the reactive stall deload", async () => {
     // Two normal sessions at 40 kg, then a deload-week session at the same weight with fewer reps.
-    await s.logWorkout(uid, { performedOn: "2026-10-06", strength: [{ exerciseId: ids.row!, sets: [8, 8, 8].map((reps) => ({ weightKg: 40, reps })) }] });
-    await s.logWorkout(uid, { performedOn: "2026-10-13", strength: [{ exerciseId: ids.row!, sets: [9, 8, 8].map((reps) => ({ weightKg: 40, reps })) }] });
-    await s.logWorkout(uid, { performedOn: "2026-10-28", strength: [{ exerciseId: ids.row!, sets: [8, 8].map((reps) => ({ weightKg: 40, reps })) }] });
+    await onDate("2026-10-06", () => s.logWorkout(uid, { performedOn: "2026-10-06", strength: [{ exerciseId: ids.row!, sets: [8, 8, 8].map((reps) => ({ weightKg: 40, reps })) }] }));
+    await onDate("2026-10-13", () => s.logWorkout(uid, { performedOn: "2026-10-13", strength: [{ exerciseId: ids.row!, sets: [9, 8, 8].map((reps) => ({ weightKg: 40, reps })) }] }));
+    await onDate("2026-10-28", () => s.logWorkout(uid, { performedOn: "2026-10-28", strength: [{ exerciseId: ids.row!, sets: [8, 8].map((reps) => ({ weightKg: 40, reps })) }] }));
 
     const rec = await s.getRecommendation(uid, ids.row!, {}, { date: "2026-11-02" });
     expect(rec.recommendation).toMatchObject({ reasonCode: "add_reps", weightKg: 40, targetReps: 10, sets: 3 });
   });
 
   it("cardio: ~30 % shorter in the deload week, then resumes from the pre-deload session", async () => {
-    await s.logWorkout(uid, { performedOn: "2026-10-21", cardio: [{ exerciseId: ids.walk!, durationMin: 30, speedKmh: 5, inclinePct: 2, rpe: 6 }] });
+    await onDate("2026-10-21", () => s.logWorkout(uid, { performedOn: "2026-10-21", cardio: [{ exerciseId: ids.walk!, durationMin: 30, speedKmh: 5, inclinePct: 2, rpe: 6 }] }));
 
     const deload = await s.getRecommendation(uid, ids.walk!, {}, { date: "2026-10-28" });
     expect(deload.recommendation).toMatchObject({ durationMin: 21, speedKmh: 5.3, inclinePct: 2 });
 
-    await s.logWorkout(uid, { performedOn: "2026-10-29", cardio: [{ exerciseId: ids.walk!, durationMin: 21, speedKmh: 5.3, inclinePct: 2, rpe: 4 }] });
+    await onDate("2026-10-29", () => s.logWorkout(uid, { performedOn: "2026-10-29", cardio: [{ exerciseId: ids.walk!, durationMin: 21, speedKmh: 5.3, inclinePct: 2, rpe: 4 }] }));
     const next = await s.getRecommendation(uid, ids.walk!, {}, { date: "2026-11-04" });
     expect(next.recommendation).toMatchObject({ durationMin: 30, speedKmh: 5.3, inclinePct: 2 });
     expect(next.phase?.phase).toBe("base");

@@ -17,6 +17,7 @@ import {
   formatClock,
   isFinished,
   loadSession,
+  moveToOutbox,
   nextPendingIndex,
   saveSession,
   sessionTotals,
@@ -26,7 +27,7 @@ import {
   type ExerciseProgress,
   type TrainingSession,
 } from "./session";
-import { syncSession } from "./sync";
+import { OFFLINE_MESSAGE, syncSession } from "./sync";
 import { useTodayChanges } from "./TodayChanges";
 import { GhostButton, PrimaryButton } from "./ui";
 
@@ -48,8 +49,12 @@ export function TrainingPlayer({ plan: initialPlan, picker }: { plan: TrainingPl
   const [sound, setSound] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
+  /** The last save could not reach the server: retried on `online` and when the app is visible again. */
+  const [offline, setOffline] = useState(false);
   const [summary, setSummary] = useState<SessionSummary | null>(null);
   const [summaryError, setSummaryError] = useState<string | null>(null);
+  /** Bumped to fetch the summary again (after reconnecting). */
+  const [summaryAttempt, setSummaryAttempt] = useState(0);
   const [finishing, setFinishing] = useState(false);
   const sessionRef = useRef<TrainingSession | null>(null);
   const syncingRef = useRef(false);
@@ -76,9 +81,11 @@ export function TrainingPlayer({ plan: initialPlan, picker }: { plan: TrainingPl
         syncAgainRef.current = false;
         const result = await syncSession(() => sessionRef.current, update);
         if (result.unlocked.length) showAchievements(result.unlocked);
-        setSyncError(result.error);
+        setOffline(result.offline);
+        // Offline is not an error: the sets stay on the phone and are sent when it reconnects.
+        setSyncError(result.offline ? null : result.error);
         if (result.error) {
-          show({ variant: "error", title: "No se pudo guardar el ejercicio", description: result.error });
+          if (!result.offline) show({ variant: "error", title: "No se pudo guardar el ejercicio", description: result.error });
           break;
         }
       } while (syncAgainRef.current);
@@ -102,6 +109,23 @@ export function TrainingPlayer({ plan: initialPlan, picker }: { plan: TrainingPl
     setLoaded(true);
   }, [plan.date, plan.dayOfWeek, runSync]);
 
+  // Back online (or back to the app): send what is waiting and reload a summary that failed.
+  useEffect(() => {
+    const retry = () => {
+      if (document.visibilityState !== "visible") return;
+      const current = sessionRef.current;
+      if (current && unsyncedEntries(current).length) void runSync();
+      setSummaryError(null);
+      setSummaryAttempt((n) => n + 1);
+    };
+    window.addEventListener("online", retry);
+    document.addEventListener("visibilitychange", retry);
+    return () => {
+      window.removeEventListener("online", retry);
+      document.removeEventListener("visibilitychange", retry);
+    };
+  }, [runSync]);
+
   const active = session !== null && session.phase !== "finish";
   useWakeLock(active);
   const now = useNow(active, 1000);
@@ -109,18 +133,24 @@ export function TrainingPlayer({ plan: initialPlan, picker }: { plan: TrainingPl
   // Final screen: once everything is saved, load the summary from the server.
   const workoutId = session?.workoutId ?? null;
   const atFinish = session?.phase === "finish";
+  const pendingSaves = session ? unsyncedEntries(session).length : 0;
   useEffect(() => {
-    if (!atFinish || syncing || !workoutId || syncError) return;
+    if (!atFinish || syncing || !workoutId || syncError || pendingSaves || summary) return;
     let cancelled = false;
-    void getSessionSummaryAction(workoutId).then((result) => {
-      if (cancelled) return;
-      if (result.ok) setSummary(result.data);
-      else setSummaryError(result.error);
-    });
+    getSessionSummaryAction(workoutId)
+      .then((result) => {
+        if (cancelled) return;
+        if (result.ok) setSummary(result.data);
+        else setSummaryError(result.error);
+      })
+      // No connection: the summary stays local (never an endless spinner) until it reconnects.
+      .catch(() => {
+        if (!cancelled) setSummaryError(OFFLINE_MESSAGE);
+      });
     return () => {
       cancelled = true;
     };
-  }, [atFinish, syncing, workoutId, syncError]);
+  }, [atFinish, syncing, workoutId, syncError, pendingSaves, summary, summaryAttempt]);
 
   if (!loaded) return <Shell />;
 
@@ -201,24 +231,48 @@ export function TrainingPlayer({ plan: initialPlan, picker }: { plan: TrainingPl
     void runSync();
   };
 
+  const leave = () => {
+    router.push("/");
+    router.refresh();
+  };
+
+  /** Ends the session now; whatever is still unsaved waits on the phone and is saved later. */
+  const queueAndLeave = (s: TrainingSession, notes: string) => {
+    // A save still in flight must not write the session back into today's slot.
+    sessionRef.current = null;
+    moveToOutbox(s, notes.trim());
+    show(
+      syncError
+        ? { variant: "info", title: "Falta guardar parte del entrenamiento", description: "Lo intentaremos de nuevo; si sigue fallando, lo verás en Hoy." }
+        : { variant: "info", title: "Sin conexión", description: OFFLINE_MESSAGE },
+    );
+    leave();
+  };
+
+  /** "Terminar" always has a way out: it never waits on the network and never drops a set. */
   const terminate = async (notes: string) => {
     const s = sessionRef.current;
     if (!s) return;
-    if (unsyncedEntries(s).length && !window.confirm("Hay ejercicios sin guardar (sin conexión). ¿Terminar igualmente y descartarlos?")) {
+    if (unsyncedEntries(s).length) {
+      queueAndLeave(s, notes);
       return;
     }
     setFinishing(true);
     if (s.workoutId) {
-      const result = await finishWorkoutSessionAction({ workoutId: s.workoutId, notes: notes.trim() || undefined });
-      if (!result.ok) {
-        setFinishing(false);
-        show({ variant: "error", title: "No se pudo terminar", description: result.error });
+      let result: Awaited<ReturnType<typeof finishWorkoutSessionAction>>;
+      try {
+        result = await finishWorkoutSessionAction({ workoutId: s.workoutId, notes: notes.trim() || undefined });
+      } catch {
+        queueAndLeave(s, notes);
         return;
+      }
+      if (!result.ok) {
+        // Every exercise is already saved: only the note was not. Never trap the athlete here.
+        show({ variant: "error", title: "Tu entrenamiento quedó guardado, pero no la nota", description: result.error });
       }
     }
     clearSession(s.date);
-    router.push("/");
-    router.refresh();
+    leave();
   };
 
   const toggleSound = () =>
@@ -291,8 +345,9 @@ export function TrainingPlayer({ plan: initialPlan, picker }: { plan: TrainingPl
         session={session}
         totals={sessionTotals(session)}
         summary={summary}
-        loading={!syncError && (syncing || !!session.workoutId) && !summary && !summaryError}
+        loading={!syncError && !offline && (syncing || !!session.workoutId) && !summary && !summaryError}
         error={syncError}
+        offline={offline || (!!summaryError && summaryError === OFFLINE_MESSAGE)}
         onRetry={() => void runSync()}
         onFinish={(notes) => void terminate(notes)}
         finishing={finishing}
@@ -442,7 +497,7 @@ function ExitSheet({
           ¿Salir del entrenamiento?
         </h2>
         <p className="t-meta">
-          Lo que ya terminaste está guardado. Si sales, puedes continuar más tarde desde Hoy.
+          Lo que ya terminaste no se pierde, aunque estés sin conexión. Si sales, puedes continuar más tarde desde Hoy.
         </p>
         <PrimaryButton onClick={onResume}>Seguir entrenando</PrimaryButton>
         <GhostButton onClick={onPause} className="h-12 text-base">

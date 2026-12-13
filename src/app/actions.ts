@@ -41,14 +41,16 @@ function refresh() {
   revalidatePath("/", "layout");
 }
 
+/** `clientId`: id of this form submission, so a retry after a lost response saves nothing twice. */
 export async function logWorkoutAction(
   input: LogWorkoutInput,
-): Promise<ActionResult<{ unlocked: UnlockedAchievement[]; xpGained: number }>> {
+  clientId?: string,
+): Promise<ActionResult<{ unlocked: UnlockedAchievement[]; xpGained: number; alreadySaved: boolean }>> {
   const user = await requireUser();
   try {
-    const result = await logWorkout(user.id, input);
+    const result = await logWorkout(user.id, input, { clientId });
     refresh();
-    return { ok: true, data: { unlocked: result.unlocked, xpGained: result.xpGained } };
+    return { ok: true, data: { unlocked: result.unlocked, xpGained: result.xpGained, alreadySaved: result.alreadySaved } };
   } catch (error) {
     return { ok: false, error: toUserMessage(error) };
   }

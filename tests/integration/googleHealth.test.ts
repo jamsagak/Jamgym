@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createTestUser, truncateTables } from "./helpers";
+import { createTestUser, onDate, truncateTables } from "./helpers";
 
 const TEST_URL = process.env.TEST_DATABASE_URL;
 const ALL_SCOPES = [
@@ -148,10 +148,12 @@ describe.skipIf(!TEST_URL)("Google Health sync (mocked Google, real database)", 
 
     // A logged the treadmill walk in the app too (saved 5 min after the watch session ended).
     const [walk] = await exercises.findExercises(a, "caminata en cinta");
-    const logged = await workouts.logWorkout(a, {
-      performedOn: "2026-12-03",
-      cardio: [{ exerciseId: walk!.id, durationMin: 40, speedKmh: 5.4, inclinePct: 2 }],
-    });
+    const logged = await onDate("2026-12-03", () =>
+      workouts.logWorkout(a, {
+        performedOn: "2026-12-03",
+        cardio: [{ exerciseId: walk!.id, durationMin: 40, speedKmh: 5.4, inclinePct: 2 }],
+      }),
+    );
     await db.execute(sql`update cardio_logs set logged_at = '2026-12-03T18:45:00Z' where workout_id = ${logged.workoutId}`);
     xpBefore = (await gamification.getPlayerLevel(a)).xp;
 

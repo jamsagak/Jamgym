@@ -7,8 +7,9 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { getDb, type DbExecutor } from "@/db/client";
 import { achievements, cardioLogs, exercises, strengthSets, workouts, type RoutineExercise, type WorkoutRow } from "@/db/schema";
 import { isPersonalRecordCode } from "@/domain/achievements";
-import { tracksSpeedAndIncline } from "@/domain/cardio";
+import { cardioTypeOf, tracksSpeedAndIncline } from "@/domain/cardio";
 import { addDays, DAY_NAMES_ES, isoDayOfWeek } from "@/domain/dates";
+import type { SetBests } from "@/domain/logRules";
 import { normalizeEquipment } from "@/domain/equipment";
 import { goalsOf, secondaryGoals } from "@/domain/goals";
 import { mesocyclePhase, phaseTarget, type PhaseTarget } from "@/domain/periodization";
@@ -31,7 +32,7 @@ import { getRecommendations, type CycleContext } from "../progression/service";
 import { getActiveRoutine } from "../routines/service";
 import { finishSessionSchema, trainingDayOverrideSchema, type FinishSessionInput } from "../schemas";
 import { exerciseVisibleTo } from "../exercises/visibility";
-import { getExerciseIdsLoggedOn } from "../workouts/repository";
+import { getExerciseIdsLoggedOn, getPreviousBests } from "../workouts/repository";
 
 export interface TrainingItem {
   exerciseId: string;
@@ -57,6 +58,11 @@ export interface TrainingItem {
     /** Timed hold: reps are seconds. */
     timed: boolean;
     reason: string;
+    /**
+     * Bests logged before today's session: the player rejects implausible sets with them.
+     * Absent in sessions a phone stored before this field existed.
+     */
+    bests?: SetBests;
   } | null;
   /** `tracksSpeed`: treadmill only; other machines are prescribed and logged by time. */
   cardio: { durationMin: number; speedKmh: number; inclinePct: number; tracksSpeed: boolean; reason: string } | null;
@@ -107,7 +113,7 @@ export async function getTrainingPlan(
   const planned = override ?? routineExercises;
 
   const ids = planned.map((e) => e.exerciseId);
-  const [rows, logged, streak] = await Promise.all([
+  const [rows, logged, streak, bests] = await Promise.all([
     // Today-only exercises come from the client: only ones the user can see are used.
     ids.length
       ? db
@@ -117,6 +123,7 @@ export async function getTrainingPlan(
       : Promise.resolve([]),
     getExerciseIdsLoggedOn(db, userId, date),
     getTrainingStreak(userId, date, db),
+    getPreviousBests(db, userId, ids),
   ]);
   const byId = new Map(rows.map((r) => [r.id, r]));
   const loggedToday = new Set(logged);
@@ -157,6 +164,10 @@ export async function getTrainingPlan(
               bodyweight: rec.bodyweight,
               timed: rec.timed,
               reason: rec.recommendation.reason,
+              bests: {
+                maxWeightKg: bests[row.id]?.maxWeightKg ?? null,
+                maxE1rm: bests[row.id]?.maxE1rm ?? null,
+              },
             }
           : null,
       cardio:
@@ -270,6 +281,9 @@ async function digestWorkout(db: DbExecutor, workout: WorkoutRow): Promise<Worko
         durationMin: cardioLogs.durationMin,
         speedKmh: cardioLogs.speedKmh,
         inclinePct: cardioLogs.inclinePct,
+        rpe: cardioLogs.rpe,
+        equipment: exercises.equipment,
+        storedCardioType: exercises.cardioType,
       })
       .from(cardioLogs)
       .innerJoin(exercises, eq(exercises.id, cardioLogs.exerciseId))
@@ -295,7 +309,12 @@ async function digestWorkout(db: DbExecutor, workout: WorkoutRow): Promise<Worko
     byExercise.set(c.exerciseId, e);
   }
 
-  const skillXp = totalXp(accumulateSkillXp(sets, logs));
+  const skillXp = totalXp(
+    accumulateSkillXp(
+      sets,
+      logs.map((c) => ({ ...c, cardioType: cardioTypeOf({ name: c.name, equipment: c.equipment, cardioType: c.storedCardioType }) })),
+    ),
+  );
   const bonusXp = unlocked.reduce((sum, a) => sum + a.xp, 0);
   return {
     workoutId: workout.id,

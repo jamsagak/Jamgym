@@ -18,10 +18,13 @@ import {
 } from "@/domain/types";
 import { GUIDE_IMAGE_PATH_RE, GUIDE_REF_RE, imagesBelongToRef } from "@/domain/exerciseGuide";
 import { CHALLENGE_WEEK_OPTIONS, INVITE_NOTE_MAX } from "@/domain/together";
+import { isRealDate, MAX_BACKDATE_DAYS, MAX_HOLD_SECONDS, MAX_REPS, MAX_SET_WEIGHT_KG } from "@/domain/logRules";
 
 z.config(z.locales.es());
 
 const dateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Usa el formato AAAA-MM-DD");
+/** A date that exists in the calendar (2026-02-31 is rejected). */
+const realDate = dateString.refine(isRealDate, "Esa fecha no existe. Revisa el día y el mes.");
 const rpe = z.number().min(1).max(10).nullable().optional().describe("Rate of perceived exertion 1-10 (optional)");
 const exerciseId = z.uuid().describe("Exercise id (uuid) from list_exercises / find_exercise");
 
@@ -103,8 +106,13 @@ export const strengthEntrySchema = z.object({
   sets: z
     .array(
       z.object({
-        weightKg: z.number().min(0).max(1000).describe("Load in kg; 0 for bodyweight"),
-        reps: z.number().int().min(1).max(300),
+        weightKg: z.number().min(0).max(MAX_SET_WEIGHT_KG).describe("Load in kg; 0 for bodyweight"),
+        reps: z
+          .number()
+          .int()
+          .min(1)
+          .max(MAX_HOLD_SECONDS)
+          .describe(`Reps (max ${MAX_REPS}); seconds for timed holds such as the plank (max ${MAX_HOLD_SECONDS})`),
         rpe,
       }),
     )
@@ -123,7 +131,7 @@ export const cardioEntrySchema = z.object({
 
 export const logWorkoutSchema = z
   .object({
-    performedOn: dateString.optional().describe("Date YYYY-MM-DD; defaults to today"),
+    performedOn: realDate.optional().describe(`Date YYYY-MM-DD within the last ${MAX_BACKDATE_DAYS} days; defaults to today`),
     title: z.string().trim().max(80).optional(),
     notes: z.string().trim().max(1000).optional(),
     strength: z.array(strengthEntrySchema).max(30).default([]),
@@ -143,12 +151,26 @@ export const sessionExerciseSchema = z
   .object({
     workoutId: z.uuid().nullable().optional().describe("Workout of the session; omit on the first exercise"),
     title: z.string().trim().max(80).optional().describe("Workout title, used when the workout is created"),
+    /** Client id of the session: a retried first save finds its workout instead of creating another. */
+    clientSessionId: z.uuid().optional(),
+    /** Date the session was trained on (the workout's date when it is created); defaults to today. */
+    performedOn: realDate.optional(),
+    /** One key per strength set (or one for the cardio entry): entries already saved are skipped. */
+    entryKeys: z.array(z.string().trim().min(1).max(40)).max(30).optional(),
     strength: strengthEntrySchema.optional(),
     cardio: cardioEntrySchema.optional(),
   })
   .refine((v) => (v.strength ? 1 : 0) + (v.cardio ? 1 : 0) === 1, {
     message: "Registra un ejercicio de fuerza o uno de cardio",
     path: ["strength"],
+  })
+  .refine((v) => !v.entryKeys || v.entryKeys.length === (v.strength ? v.strength.sets.length : 1), {
+    message: "Cada serie necesita su clave",
+    path: ["entryKeys"],
+  })
+  .refine((v) => !v.entryKeys || new Set(v.entryKeys).size === v.entryKeys.length, {
+    message: "Las claves de las series no pueden repetirse",
+    path: ["entryKeys"],
   });
 export type SessionExerciseInput = z.input<typeof sessionExerciseSchema>;
 

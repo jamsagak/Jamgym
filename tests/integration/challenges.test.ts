@@ -383,9 +383,13 @@ describe.skipIf(!TEST_URL)("train together: consistency challenges (real databas
     it("a back-dated log does not fix a missed week", async () => {
       await befriend(u.a, "ana", u.b, "beto");
       const id = await insertChallenge({ creatorId: u.a, opponentId: u.b, status: "active", startWeek: lastMonday });
-      // Last Monday's workout is logged today (more than a day late).
-      const late = await logBench(u.a, lastMonday);
-      expect(late.unlocked.map((a) => a.code)).not.toContain(`challenge:${id}`);
+      // Last Monday's workout is logged today (more than a day late). Beyond the 7-day
+      // backdating window it is refused outright; within it, it counts for nothing.
+      const late = await logBench(u.a, lastMonday).catch((error: Error) => {
+        expect(error.message).toMatch(/últimos 7 días/);
+        return null;
+      });
+      expect(late?.unlocked.map((a) => a.code) ?? []).not.toContain(`challenge:${id}`);
       const now = await logBench(u.a);
       expect(now.unlocked.map((a) => a.code)).not.toContain(`challenge:${id}`);
       expect(await challengeCodesOf(u.a)).toEqual([]);

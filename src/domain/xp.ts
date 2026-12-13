@@ -1,6 +1,8 @@
 /**
  * Experience points and levels. Each muscle group is a "skill" that levels up.
  */
+import type { CardioType } from "./cardio";
+import { countsAsCardioSession, MAX_CARDIO_XP_MINUTES } from "./logRules";
 import { MUSCLE_GROUPS, type MuscleGroup } from "./types";
 
 /** XP for one strength set: max(1, round(weight × reps / 10)); bodyweight sets earn their reps. */
@@ -10,15 +12,41 @@ export function strengthSetXp(weightKg: number, reps: number): number {
   return Math.max(1, Math.round((weightKg * reps) / 10));
 }
 
+/** Effort of a machine logged by time alone, relative to walking (1 = 1 XP per minute). */
+const CARDIO_TYPE_INTENSITY: Record<CardioType, number> = {
+  treadmill: 1,
+  bike: 1,
+  elliptical: 1,
+  other: 1,
+  stairs: 1.25,
+  rower: 1.25,
+  rope: 1.5,
+};
+
+/** RPE 1-10 → 0.6-1.5 (RPE 5 = 1); no RPE counts as a moderate effort (1). */
+function effortFactor(rpe: number | null | undefined): number {
+  if (rpe === null || rpe === undefined || !(rpe > 0)) return 1;
+  return 0.5 + Math.min(10, Math.max(1, rpe)) / 10;
+}
+
 /**
- * XP for a cardio session: round(duration × (1 + incline / 10) × speed / 4). Machines logged
- * by time only (bike, elliptical, rower, rope, stairs: speed 0) count as a 4 km/h effort, i.e.
- * 1 XP per minute, instead of earning nothing.
+ * XP for a cardio session: time × intensity. On the treadmill (a speed was logged) intensity
+ * is the pace and the incline: round(duration × (1 + incline / 10) × speed / 4). Machines
+ * logged by time only (bike, elliptical, rower, rope, stairs) use the machine's effort and the
+ * logged RPE instead, so they still earn XP: 1 XP per minute at a moderate effort.
+ * Logs shorter than MIN_CARDIO_MINUTES earn nothing, and at most MAX_CARDIO_XP_MINUTES count.
  */
-export function cardioXp(durationMin: number, inclinePct: number, speedKmh: number): number {
-  if (durationMin <= 0) return 0;
-  const pace = speedKmh > 0 ? speedKmh / 4 : 1;
-  return Math.round(durationMin * (1 + Math.max(0, inclinePct) / 10) * pace);
+export function cardioXp(
+  durationMin: number,
+  inclinePct: number,
+  speedKmh: number,
+  effort: { rpe?: number | null; cardioType?: CardioType | null } = {},
+): number {
+  if (!countsAsCardioSession(durationMin)) return 0;
+  const minutes = Math.min(durationMin, MAX_CARDIO_XP_MINUTES);
+  if (speedKmh > 0) return Math.round(minutes * (1 + Math.max(0, inclinePct) / 10) * (speedKmh / 4));
+  const machine = CARDIO_TYPE_INTENSITY[effort.cardioType ?? "other"];
+  return Math.round(minutes * machine * effortFactor(effort.rpe));
 }
 
 /** Cumulative XP needed to reach level n: 50 · n². */
@@ -71,6 +99,9 @@ export interface XpCardioEntry {
   durationMin: number;
   inclinePct: number;
   speedKmh: number;
+  rpe?: number | null;
+  /** Machine (null = inferred elsewhere or unknown: counts as "other"). */
+  cardioType?: CardioType | null;
 }
 
 /** Sums XP per skill. Cardio always accrues to the `cardio` skill. */
@@ -81,7 +112,7 @@ export function accumulateSkillXp(
 ): SkillXp {
   const result = { ...base };
   for (const s of strength) result[s.muscleGroup] += strengthSetXp(s.weightKg, s.reps);
-  for (const c of cardio) result.cardio += cardioXp(c.durationMin, c.inclinePct, c.speedKmh);
+  for (const c of cardio) result.cardio += cardioXp(c.durationMin, c.inclinePct, c.speedKmh, c);
   return result;
 }
 

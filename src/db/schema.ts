@@ -287,6 +287,11 @@ export const workouts = pgTable(
      * watch session linked to this app workout instead of being imported (source app).
      */
     externalId: text("external_id"),
+    /**
+     * Id the client gave the guided session (or the manual form submission) that created it:
+     * a retried request finds this workout instead of creating a second one.
+     */
+    clientSessionId: uuid("client_session_id"),
     createdAt: createdAt(),
   },
   (t) => [
@@ -294,6 +299,8 @@ export const workouts = pgTable(
     index("workouts_user_date_idx").on(t.userId, t.performedOn),
     // Re-syncing never duplicates a session (NULLs are distinct: app workouts are unaffected).
     uniqueIndex("workouts_user_source_external_idx").on(t.userId, t.source, t.externalId),
+    // A retried first save of a session never creates a second workout (NULLs are distinct).
+    uniqueIndex("workouts_user_client_session_idx").on(t.userId, t.clientSessionId),
   ],
 );
 
@@ -318,8 +325,14 @@ export const strengthSets = pgTable(
     rpe: num("rpe", 3, 1),
     /** Transaction time of the log that wrote it: one guided session appends several logs to one workout. */
     loggedAt: timestamp("logged_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Client key of the set in its guided session ("<exercise index>:<set ordinal>"): retries skip it. */
+    clientKey: text("client_key"),
   },
-  (t) => [index("strength_sets_exercise_idx").on(t.exerciseId), index("strength_sets_workout_idx").on(t.workoutId)],
+  (t) => [
+    index("strength_sets_exercise_idx").on(t.exerciseId),
+    index("strength_sets_workout_idx").on(t.workoutId),
+    uniqueIndex("strength_sets_workout_client_key_idx").on(t.workoutId, t.clientKey),
+  ],
 );
 
 export const cardioLogs = pgTable(
@@ -344,12 +357,15 @@ export const cardioLogs = pgTable(
     externalId: text("external_id"),
     /** See strength_sets.logged_at. Imported logs use the session's end time. */
     loggedAt: timestamp("logged_at", { withTimezone: true }).notNull().defaultNow(),
+    /** See strength_sets.client_key ("<exercise index>:cardio"). */
+    clientKey: text("client_key"),
   },
   (t) => [
     index("cardio_logs_exercise_idx").on(t.exerciseId),
     index("cardio_logs_workout_idx").on(t.workoutId),
     // Per user through the workout (cardio_logs has no user_id); the service also checks per user.
     uniqueIndex("cardio_logs_workout_external_idx").on(t.workoutId, t.externalId),
+    uniqueIndex("cardio_logs_workout_client_key_idx").on(t.workoutId, t.clientKey),
   ],
 );
 

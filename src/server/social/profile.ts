@@ -4,7 +4,7 @@
  * returned: never the athlete profile (body fat, injuries, sex, birth year, notes),
  * watch metrics, or chat.
  */
-import { and, count, desc, eq, inArray, like, max, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, max, sql } from "drizzle-orm";
 import { getDb, type DbExecutor } from "@/db/client";
 import { achievements, cardioLogs, exercises, strengthSets, users, workouts } from "@/db/schema";
 import type { AchievementCategory, AchievementLog } from "@/domain/achievementLog";
@@ -13,7 +13,7 @@ import { achievementVisible, type ProfileAccess, type Relation } from "@/domain/
 import type { LevelProgress } from "@/domain/xp";
 import { today } from "../clock";
 import { listWeightLogs } from "../body/repository";
-import { getAchievementLog, getPlayerLevel, getTrainingStreak } from "../gamification/service";
+import { getAchievementLog, getPlayerLevel, getTrainingStreak, isRecordCode } from "../gamification/service";
 import { getActiveRoutineRow } from "../routines/repository";
 import { getFriendshipBetween, getViewerAccess } from "./access";
 import { findUserIdByUsername } from "./usernames";
@@ -116,7 +116,7 @@ export async function recentWorkouts(db: DbExecutor, ownerId: string, limit: num
     db
       .select({ workoutId: achievements.workoutId, n: count() })
       .from(achievements)
-      .where(and(eq(achievements.userId, ownerId), inArray(achievements.workoutId, ids), like(achievements.code, "pr_%")))
+      .where(and(eq(achievements.userId, ownerId), inArray(achievements.workoutId, ids), isRecordCode))
       .groupBy(achievements.workoutId),
   ]);
   const countOf = (list: { workoutId: string | null; n: number }[], id: string) => list.find((r) => r.workoutId === id)?.n ?? 0;

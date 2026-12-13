@@ -7,7 +7,7 @@
 import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createTestUser, truncateTables } from "./helpers";
+import { createTestUser, onDate, truncateTables } from "./helpers";
 
 const TEST_URL = process.env.TEST_DATABASE_URL;
 /** Monday of the pinned mesocycle: week 4 (deload) is 10-26…11-01. */
@@ -36,7 +36,10 @@ describe.skipIf(!TEST_URL)("batched reads match the per-item reads (real databas
     await (await import("@/db/seed")).seed();
 
     const exercises = await import("@/server/exercises/service");
-    const { logWorkout } = await import("@/server/workouts/service");
+    const service = await import("@/server/workouts/service");
+    // History older than the 7-day backdating window: logged on its own date.
+    const logWorkout = (userId: string, input: import("@/server/schemas").LogWorkoutInput) =>
+      onDate(input.performedOn!, () => service.logWorkout(userId, input));
     progression = await import("@/server/progression/service");
     workouts = await import("@/server/workouts/repository");
     routines = await import("@/server/routines/service");

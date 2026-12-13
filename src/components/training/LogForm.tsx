@@ -1,9 +1,11 @@
 "use client";
 
 import { Minus, Plus, Save } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { logWorkoutAction } from "@/app/actions";
+import { OFFLINE_MESSAGE } from "@/components/training/player/sync";
 import { useToast } from "@/components/ui/Toast";
+import { earliestLogDate } from "@/domain/logRules";
 
 interface SetRow {
   weightKg: string;
@@ -25,6 +27,9 @@ export function LogForm({ exercise, today, strengthDefaults, cardioDefaults }: L
   const { show, showAchievements } = useToast();
   const [pending, startTransition] = useTransition();
   const [date, setDate] = useState(today);
+  // One id per submission: a retry after a lost response finds the saved workout instead of
+  // logging it twice. A new id is drawn once it is saved.
+  const clientId = useRef<string>(crypto.randomUUID());
 
   const initialRows = Array.from({ length: strengthDefaults?.sets ?? 3 }, () => ({
     // No extra load (bodyweight): leave the field empty; it saves as 0.
@@ -75,9 +80,20 @@ export function LogForm({ exercise, today, strengthDefaults, cardioDefaults }: L
           };
 
     startTransition(async () => {
-      const result = await logWorkoutAction(input);
+      let result: Awaited<ReturnType<typeof logWorkoutAction>>;
+      try {
+        result = await logWorkoutAction(input, clientId.current);
+      } catch {
+        show({ variant: "error", title: "Sin conexión", description: OFFLINE_MESSAGE });
+        return;
+      }
       if (!result.ok) {
         show({ variant: "error", title: "No se pudo guardar", description: result.error });
+        return;
+      }
+      clientId.current = crypto.randomUUID();
+      if (result.data.alreadySaved) {
+        show({ variant: "info", title: "Ya estaba guardado", description: "No se registró dos veces." });
         return;
       }
       show({ variant: "info", title: "Entrenamiento guardado", description: `+${result.data.xpGained} XP` });
@@ -92,6 +108,7 @@ export function LogForm({ exercise, today, strengthDefaults, cardioDefaults }: L
         <input
           type="date"
           value={date}
+          min={earliestLogDate(today)}
           max={today}
           onChange={(e) => setDate(e.target.value)}
           className="input w-auto py-1 text-sm"

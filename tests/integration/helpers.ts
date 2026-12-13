@@ -30,3 +30,20 @@ export async function createTestUser(email: string, username?: string): Promise<
   if (!row) throw new Error("user insert returned no row");
   return row.id;
 }
+
+/**
+ * Runs `fn` with the app clock (JS `Date` only: timers and the database clock stay real) set
+ * to noon of `date`. Fixtures use it to log history older than the 7-day backdating window,
+ * the way it was logged on the day.
+ */
+export async function onDate<T>(date: string, fn: () => Promise<T>): Promise<T> {
+  const { vi } = await import("vitest");
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(`${date}T12:00:00`));
+  try {
+    return await fn();
+  } finally {
+    vi.useRealTimers();
+  }
+}
+

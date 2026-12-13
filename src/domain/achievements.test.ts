@@ -12,8 +12,8 @@ function input(overrides: Partial<AchievementInput> = {}): AchievementInput {
     strength: [],
     cardio: [],
     previousBests: {},
-    totalWorkouts: 2,
-    workoutsThisWeek: 1,
+    trainingDays: 2,
+    trainingDaysThisWeek: 1,
     weekKey: "2026-W49",
     skillXpBefore: emptySkillXp(),
     skillXpAfter: emptySkillXp(),
@@ -25,18 +25,42 @@ const codes = (i: AchievementInput) => detectAchievements(i).map((a) => a.code);
 
 describe("detectAchievements", () => {
   it("first workout and milestones", () => {
-    expect(codes(input({ totalWorkouts: 1 }))).toEqual(["workouts:1"]);
-    expect(codes(input({ totalWorkouts: 10 }))).toEqual(["workouts:1", "workouts:10"]);
-    const first = detectAchievements(input({ totalWorkouts: 1 }))[0];
+    expect(codes(input({ trainingDays: 1 }))).toEqual(["workouts:1"]);
+    expect(codes(input({ trainingDays: 10 }))).toEqual(["workouts:1", "workouts:10"]);
+    const first = detectAchievements(input({ trainingDays: 1 }))[0];
     expect(first?.title).toBe("Primer entrenamiento");
   });
 
-  it("weight PR on the first log of an exercise (baseline record)", () => {
+  it("the first log of an exercise is a baseline, never a record (GAM-5)", () => {
     const result = detectAchievements(input({ strength: [{ exercise: bench, sets: [{ weightKg: 15, reps: 10 }] }] }));
+    expect(result.some((a) => a.code.startsWith("pr_"))).toBe(false);
+  });
+
+  it("weight PR title and code once there is a previous mark", () => {
+    const prev = { bench: { maxWeightKg: 12.5, maxE1rm: null, maxDurationMin: null, maxSpeedKmh: null } };
+    const result = detectAchievements(input({ previousBests: prev, strength: [{ exercise: bench, sets: [{ weightKg: 15, reps: 10 }] }] }));
     const pr = result.find((a) => a.code.startsWith("pr_weight"));
     expect(pr).toMatchObject({ code: "pr_weight:bench:15", title: "Nuevo récord: 15 kg en Press de banca", exerciseId: "bench" });
-    // no e1RM record without a previous mark
+    // no e1RM record without a previous e1RM
     expect(result.some((a) => a.code.startsWith("pr_e1rm"))).toBe(false);
+  });
+
+  it("record weights are floored to the exercise increment (GAM-1)", () => {
+    const barbell = { ...bench, incrementKg: 2.5 };
+    const prev = { bench: { maxWeightKg: 100, maxE1rm: 116.7, maxDurationMin: null, maxSpeedKmh: null } };
+    // 100,01 kg is 100 kg: no record, and the e1RM uses the floored weight too.
+    expect(codes(input({ previousBests: prev, strength: [{ exercise: barbell, sets: [{ weightKg: 100.01, reps: 5 }] }] }))).toEqual([
+      "workouts:1",
+    ]);
+    // 102,4 kg floors to 100 kg; 103 kg floors to 102,5 kg (the record shown).
+    expect(codes(input({ previousBests: prev, strength: [{ exercise: barbell, sets: [{ weightKg: 102.4, reps: 1 }] }] }))).toEqual([
+      "workouts:1",
+    ]);
+    const result = detectAchievements(input({ previousBests: prev, strength: [{ exercise: barbell, sets: [{ weightKg: 103, reps: 1 }] }] }));
+    expect(result.find((a) => a.code.startsWith("pr_weight"))).toMatchObject({
+      code: "pr_weight:bench:102.5",
+      title: "Nuevo récord: 102,5 kg en Press de banca",
+    });
   });
 
   it("weight and e1RM PRs only when beating previous bests", () => {
@@ -61,10 +85,17 @@ describe("detectAchievements", () => {
     expect(codes(input({ strength: [{ exercise: bench, sets: [{ weightKg: 0, reps: 20 }] }] }))).toEqual(["workouts:1"]);
   });
 
-  it("cardio duration (baseline) and speed (needs a previous mark)", () => {
+  it("cardio records need a previous mark (the first log is the baseline)", () => {
     const first = codes(input({ cardio: [{ exercise: treadmill, durationMin: 20, speedKmh: 5 }] }));
-    expect(first).toContain("pr_cardio_duration:walk:20");
-    expect(first.some((c) => c.startsWith("pr_cardio_speed"))).toBe(false);
+    expect(first.some((c) => c.startsWith("pr_cardio"))).toBe(false);
+
+    const longer = codes(
+      input({
+        previousBests: { walk: { maxWeightKg: null, maxE1rm: null, maxDurationMin: 15, maxSpeedKmh: 5 } },
+        cardio: [{ exercise: treadmill, durationMin: 20, speedKmh: 5 }],
+      }),
+    );
+    expect(longer).toContain("pr_cardio_duration:walk:20");
 
     const prev = { walk: { maxWeightKg: null, maxE1rm: null, maxDurationMin: 25, maxSpeedKmh: 4.5 } };
     const later = codes(input({ previousBests: prev, cardio: [{ exercise: treadmill, durationMin: 20, speedKmh: 5 }] }));
@@ -72,19 +103,37 @@ describe("detectAchievements", () => {
     expect(later.some((c) => c.startsWith("pr_cardio_duration"))).toBe(false);
   });
 
-  it("skill level-ups, one per level crossed", () => {
-    const after = { ...emptySkillXp(), chest: 210 };
-    const before = { ...emptySkillXp(), chest: 40 };
-    expect(codes(input({ skillXpBefore: before, skillXpAfter: after }))).toEqual([
+  it("cardio records ignore micro increments and logs under the minimum duration", () => {
+    const prev = { walk: { maxWeightKg: null, maxE1rm: null, maxDurationMin: 30, maxSpeedKmh: 6 } };
+    // 30,9 min is 30 whole minutes; 6,4 km/h floors to 6 km/h.
+    expect(codes(input({ previousBests: prev, cardio: [{ exercise: treadmill, durationMin: 30.9, speedKmh: 6.4 }] }))).toEqual([
       "workouts:1",
-      "skill_level:chest:1",
-      "skill_level:chest:2",
+    ]);
+    // A 2-minute log never sets a speed record, however fast.
+    expect(codes(input({ previousBests: prev, cardio: [{ exercise: treadmill, durationMin: 2, speedKmh: 20 }] }))).toEqual([
+      "workouts:1",
+    ]);
+    expect(codes(input({ previousBests: prev, cardio: [{ exercise: treadmill, durationMin: 31, speedKmh: 6.5 }] }))).toEqual([
+      "workouts:1",
+      "pr_cardio_duration:walk:31",
+      "pr_cardio_speed:walk:6.5",
     ]);
   });
 
-  it("3 workouts in the same ISO week", () => {
-    expect(codes(input({ workoutsThisWeek: 3 }))).toContain("week_3:2026-W49");
-    expect(codes(input({ workoutsThisWeek: 2 }))).not.toContain("week_3:2026-W49");
+  it("skill level-ups: one per skill per log, for the highest level reached (GAM-1)", () => {
+    const after = { ...emptySkillXp(), chest: 210 };
+    const before = { ...emptySkillXp(), chest: 40 };
+    expect(codes(input({ skillXpBefore: before, skillXpAfter: after }))).toEqual(["workouts:1", "skill_level:chest:2"]);
+    // 30.000 XP in one log (level 24) is one achievement, not 24.
+    const burst = detectAchievements(input({ skillXpAfter: { ...emptySkillXp(), legs: 30_000 } })).filter((a) =>
+      a.code.startsWith("skill_level"),
+    );
+    expect(burst).toEqual([expect.objectContaining({ code: "skill_level:legs:24", xp: 240 })]);
+  });
+
+  it("3 training days (not log entries) in the same ISO week", () => {
+    expect(codes(input({ trainingDaysThisWeek: 3 }))).toContain("week_3:2026-W49");
+    expect(codes(input({ trainingDaysThisWeek: 2 }))).not.toContain("week_3:2026-W49");
   });
 
   it("classifies PR codes", () => {

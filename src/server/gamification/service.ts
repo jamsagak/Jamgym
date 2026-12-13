@@ -104,6 +104,17 @@ export async function getAchievementLog(
   );
 }
 
+/**
+ * Personal-record achievement codes (isPersonalRecordCode in SQL). Explicit prefixes: in
+ * `like 'pr_%'` the `_` is a wildcard that would also match codes such as "pro…".
+ */
+export const isRecordCode = or(
+  like(achievements.code, "pr\\_weight:%"),
+  like(achievements.code, "pr\\_e1rm:%"),
+  like(achievements.code, "pr\\_cardio\\_duration:%"),
+  like(achievements.code, "pr\\_cardio\\_speed:%"),
+);
+
 export async function listRecentRecords(userId: string, limit: number, db: DbExecutor = getDb()): Promise<AchievementRow[]> {
   return db
     .select()
@@ -111,7 +122,7 @@ export async function listRecentRecords(userId: string, limit: number, db: DbExe
     .where(
       and(
         eq(achievements.userId, userId),
-        or(like(achievements.code, "pr_weight:%"), like(achievements.code, "pr_e1rm:%"), like(achievements.code, "pr_cardio%")),
+        isRecordCode,
       ),
     )
     .orderBy(desc(achievements.unlockedAt))
@@ -151,7 +162,7 @@ async function countPrsBetween(db: DbExecutor, userId: string, start: string, en
     .select({ n: count() })
     .from(achievements)
     .innerJoin(workouts, eq(workouts.id, achievements.workoutId))
-    .where(and(eq(achievements.userId, userId), like(achievements.code, "pr_%"), between(workouts.performedOn, start, end)));
+    .where(and(eq(achievements.userId, userId), isRecordCode, between(workouts.performedOn, start, end)));
   return row?.n ?? 0;
 }
 

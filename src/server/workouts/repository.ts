@@ -3,10 +3,12 @@
  * executor (so it can run inside a transaction) and the user whose data it reads:
  * sets and cardio logs are scoped through their workout (`workouts.user_id`).
  */
-import { and, asc, between, count, countDistinct, desc, eq, inArray, lte, sql, type SQL } from "drizzle-orm";
+import { and, asc, between, count, countDistinct, desc, eq, gte, inArray, lte, sql, type SQL } from "drizzle-orm";
 import type { DbExecutor } from "@/db/client";
 import { cardioLogs, exercises, strengthSets, workouts } from "@/db/schema";
 import type { PreviousBests } from "@/domain/achievements";
+import { cardioTypeOf } from "@/domain/cardio";
+import { MIN_CARDIO_MINUTES } from "@/domain/logRules";
 import { epley1RM } from "@/domain/oneRepMax";
 import { CYCLE_WEEKS, DELOAD_WEEK_INDEX } from "@/domain/periodization";
 import type { CardioSession, StrengthSession } from "@/domain/progression";
@@ -285,12 +287,27 @@ export const getXpEntries = memoizePoolRead(
         .innerJoin(exercises, eq(exercises.id, strengthSets.exerciseId))
         .where(eq(workouts.userId, userId)),
       db
-        .select({ durationMin: cardioLogs.durationMin, inclinePct: cardioLogs.inclinePct, speedKmh: cardioLogs.speedKmh })
+        .select({
+          durationMin: cardioLogs.durationMin,
+          inclinePct: cardioLogs.inclinePct,
+          speedKmh: cardioLogs.speedKmh,
+          rpe: cardioLogs.rpe,
+          name: exercises.name,
+          equipment: exercises.equipment,
+          cardioType: exercises.cardioType,
+        })
         .from(cardioLogs)
         .innerJoin(workouts, eq(workouts.id, cardioLogs.workoutId))
+        .innerJoin(exercises, eq(exercises.id, cardioLogs.exerciseId))
         .where(eq(workouts.userId, userId)),
     ]);
-    return { strength, cardio };
+    return {
+      strength,
+      cardio: cardio.map(({ name, equipment, cardioType, ...log }) => ({
+        ...log,
+        cardioType: cardioTypeOf({ name, equipment, cardioType }),
+      })),
+    };
   },
 );
 
@@ -347,21 +364,55 @@ export async function getTrainedDatesForUsers(
   return result;
 }
 
-export async function countWorkoutsBetween(db: DbExecutor, userId: string, start: string, end: string): Promise<number> {
+/**
+ * Distinct training dates of the user (all time, or in `[start, end]`). Dates, not workouts:
+ * four exercises logged separately on one day are one training day.
+ */
+export async function countTrainingDays(
+  db: DbExecutor,
+  userId: string,
+  range?: { start: string; end: string },
+): Promise<number> {
   const [row] = await db
-    .select({ n: count() })
+    .select({ n: countDistinct(workouts.performedOn) })
     .from(workouts)
-    .where(and(eq(workouts.userId, userId), between(workouts.performedOn, start, end)));
+    .where(and(eq(workouts.userId, userId), range ? between(workouts.performedOn, range.start, range.end) : undefined));
   return row?.n ?? 0;
 }
 
+/**
+ * Days in `[start, end]` with cardio that counts as a session (at least MIN_CARDIO_MINUTES in
+ * one log): two short logs on one day are not two sessions.
+ */
 export async function countCardioBetween(db: DbExecutor, userId: string, start: string, end: string): Promise<number> {
   const [row] = await db
-    .select({ n: countDistinct(cardioLogs.id) })
+    .select({ n: countDistinct(workouts.performedOn) })
     .from(cardioLogs)
     .innerJoin(workouts, eq(workouts.id, cardioLogs.workoutId))
-    .where(and(eq(workouts.userId, userId), between(workouts.performedOn, start, end)));
+    .where(
+      and(
+        eq(workouts.userId, userId),
+        between(workouts.performedOn, start, end),
+        gte(cardioLogs.durationMin, MIN_CARDIO_MINUTES),
+      ),
+    );
   return row?.n ?? 0;
+}
+
+/** Client keys among `keys` already saved in the workout (strength sets and cardio logs). */
+export async function getSavedClientKeys(db: DbExecutor, workoutId: string, keys: string[]): Promise<Set<string>> {
+  if (!keys.length) return new Set();
+  const [sets, logs] = await Promise.all([
+    db
+      .select({ key: strengthSets.clientKey })
+      .from(strengthSets)
+      .where(and(eq(strengthSets.workoutId, workoutId), inArray(strengthSets.clientKey, keys))),
+    db
+      .select({ key: cardioLogs.clientKey })
+      .from(cardioLogs)
+      .where(and(eq(cardioLogs.workoutId, workoutId), inArray(cardioLogs.clientKey, keys))),
+  ]);
+  return new Set([...sets, ...logs].flatMap((r) => (r.key ? [r.key] : [])));
 }
 
 /**

@@ -45,6 +45,25 @@ describe("xp", () => {
     expect(cardioXp(0, 0, 0)).toBe(0);
   });
 
+  it("time-only cardio: time × intensity from the machine and the RPE (GAM-4)", () => {
+    // Moderate effort (no RPE, or RPE 5) on a bike: 1 XP per minute.
+    expect(cardioXp(20, 0, 0, { cardioType: "bike" })).toBe(20);
+    expect(cardioXp(20, 0, 0, { cardioType: "bike", rpe: 5 })).toBe(20);
+    // Harder machines and harder efforts earn more; an easy spin earns less.
+    expect(cardioXp(20, 0, 0, { cardioType: "rower" })).toBe(25);
+    expect(cardioXp(10, 0, 0, { cardioType: "rope", rpe: 9 })).toBe(21); // 10 × 1.5 × 1.4
+    expect(cardioXp(20, 0, 0, { cardioType: "elliptical", rpe: 1 })).toBe(12);
+    // The treadmill with a speed keeps its pace formula (RPE does not change it).
+    expect(cardioXp(20, 10, 6, { cardioType: "treadmill", rpe: 9 })).toBe(60);
+  });
+
+  it("cardio under 3 minutes earns nothing; at most 180 minutes count (GAM-1)", () => {
+    expect(cardioXp(2.5, 0, 0, { cardioType: "bike" })).toBe(0);
+    expect(cardioXp(2, 0, 8)).toBe(0);
+    expect(cardioXp(3, 0, 0)).toBe(3);
+    expect(cardioXp(600, 0, 0, { cardioType: "bike" })).toBe(180);
+  });
+
   it("level curve: 50 · n²", () => {
     expect(xpForLevel(1)).toBe(50);
     expect(xpForLevel(3)).toBe(450);

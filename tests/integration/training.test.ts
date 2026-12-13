@@ -7,9 +7,7 @@
  */
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { isoWeekKey } from "@/domain/dates";
-import { today } from "@/server/clock";
-import { createTestUser, truncateTables } from "./helpers";
+import { createTestUser, onDate, truncateTables } from "./helpers";
 
 const TEST_URL = process.env.TEST_DATABASE_URL;
 /** The athlete every call acts as (services take the user id first). */
@@ -61,7 +59,7 @@ describe.skipIf(!TEST_URL)("training flow (service layer, real database)", () =>
     await closeDb?.();
   });
 
-  it("a manual log unlocks a PR achievement and feeds the progression engine", async () => {
+  it("a manual log feeds the progression engine; the first log of an exercise is a baseline, not a record", async () => {
     const [bench] = await services.findExercises(uid, "press banca");
     expect(bench?.name).toBe("Press de banca");
 
@@ -69,11 +67,7 @@ describe.skipIf(!TEST_URL)("training flow (service layer, real database)", () =>
       strength: [{ exerciseId: bench!.id, sets: [10, 10, 10].map((reps) => ({ weightKg: 15, reps })) }],
     });
     const codes = result.unlocked.map((a) => a.code);
-    expect(codes).toContain("workouts:1");
-    expect(codes).toContain(`pr_weight:${bench!.id}:15`);
-    expect(result.unlocked.find((a) => a.code.startsWith("pr_weight"))?.title).toBe(
-      "Nuevo récord: 15 kg en Press de banca",
-    );
+    expect(codes).toEqual(["workouts:1"]);
     expect(result.xpGained).toBe(45);
 
     // Seeded bench range is 6–10: 3×10 at 15 kg → increase to 17.5 kg × 6.
@@ -84,7 +78,7 @@ describe.skipIf(!TEST_URL)("training flow (service layer, real database)", () =>
     // The same data is what the coach sees through get_athlete_summary.
     const summary = await services.getAthleteSummary(uid);
     expect(summary.totalWorkouts).toBe(1);
-    expect(summary.recentRecords.map((r) => r.title)).toContain("Nuevo récord: 15 kg en Press de banca");
+    expect(summary.recentRecords).toEqual([]);
   });
 
   it("logging the same weight again is not a record; beating it is (weight + e1RM)", async () => {
@@ -98,7 +92,8 @@ describe.skipIf(!TEST_URL)("training flow (service layer, real database)", () =>
     const codes = better.unlocked.map((a) => a.code);
     expect(codes).toContain(`pr_weight:${bench!.id}:17.5`);
     expect(codes.some((c) => c.startsWith(`pr_e1rm:${bench!.id}`))).toBe(true);
-    expect(codes).toEqual(expect.arrayContaining([expect.stringMatching(/^week_3:/)]));
+    // Three logs on ONE day are one training day: no "Semana de hierro" (GAM-2).
+    expect(codes.some((c) => c.startsWith("week_3:"))).toBe(false);
   });
 
   it("undo removes the last workout and the achievements it unlocked", async () => {
@@ -106,7 +101,7 @@ describe.skipIf(!TEST_URL)("training flow (service layer, real database)", () =>
     expect(deleted?.strengthSets).toBe(1);
     const codes = (await services.listAchievements(uid)).map((a) => a.code);
     expect(codes.some((c) => c.includes(":17.5"))).toBe(false);
-    expect(codes.some((c) => c.endsWith(":15"))).toBe(true);
+    expect(codes).toContain("workouts:1");
   });
 
   it("cardio logs, type validation, AI-created exercises and routines", async () => {
@@ -114,7 +109,8 @@ describe.skipIf(!TEST_URL)("training flow (service layer, real database)", () =>
     const cardio = await services.logWorkout(uid, {
       cardio: [{ exerciseId: walk!.id, durationMin: 20, speedKmh: 5, inclinePct: 3, rpe: 6 }],
     });
-    expect(cardio.unlocked.map((a) => a.code)).toContain(`pr_cardio_duration:${walk!.id}:20`);
+    // First walk ever: its baseline, not a record.
+    expect(cardio.unlocked.some((a) => a.code.startsWith("pr_cardio"))).toBe(false);
     const rec = await services.getRecommendation(uid, walk!.id);
     expect(rec.recommendation).toMatchObject({ reasonCode: "duration", durationMin: 22 });
 
@@ -149,10 +145,12 @@ describe.skipIf(!TEST_URL)("training flow (service layer, real database)", () =>
     );
     // Reported one set at a time (e.g. through the coach), all on the same date.
     for (let i = 0; i < 3; i++) {
-      await services.logWorkout(uid, {
-        performedOn: "2026-11-02",
-        strength: [{ exerciseId: exercise.id, sets: [{ weightKg: 10, reps: 12 }] }],
-      });
+      await onDate("2026-11-02", () =>
+        services.logWorkout(uid, {
+          performedOn: "2026-11-02",
+          strength: [{ exerciseId: exercise.id, sets: [{ weightKg: 10, reps: 12 }] }],
+        }),
+      );
     }
     const rec = await services.getRecommendation(uid, exercise.id);
     expect(rec.recommendation).toMatchObject({ reasonCode: "increase" });
@@ -164,14 +162,8 @@ describe.skipIf(!TEST_URL)("training flow (service layer, real database)", () =>
     const result = await services.logWorkout(solo, {
       strength: [{ exerciseId: bench!.id, sets: [10, 10, 10].map((reps) => ({ weightKg: 15, reps })) }],
     });
-    const weekKey = isoWeekKey(today());
-    expect(result.unlocked.map((a) => [a.code, a.xp]).sort()).toEqual(
-      [
-        ["workouts:1", 50],
-        [`pr_weight:${bench!.id}:15`, 25],
-        [`mission:${weekKey}:set_pr`, 30],
-      ].sort(),
-    );
+    // The first log of an exercise is its baseline: no record, so no "Bate 1 récord" either (GAM-5).
+    expect(result.unlocked.map((a) => [a.code, a.xp])).toEqual([["workouts:1", 50]]);
     expect(result.xpGained).toBe(45);
     const totals = await services.getAchievementTotals(solo);
     expect(totals.count).toBe(result.unlocked.length);
