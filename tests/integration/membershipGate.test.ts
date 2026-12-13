@@ -57,6 +57,11 @@ const tnt = {
   broken: false,
   /** While set, members/summary waits for it (a slow TNT). */
   hold: null as Promise<void> | null,
+  /**
+   * While set, the next members/summary call alone takes it: TNT answers with the verdict of
+   * the moment it was asked, but the answer arrives only once this resolves (a late response).
+   */
+  lateAnswer: null as Promise<void> | null,
   summaryCalls: 0,
   members: new Map<string, { email: string; verdict: Verdict }>(),
   /** Emails TNT resolves to active staff (staff/resolve-email). */
@@ -65,6 +70,7 @@ const tnt = {
     this.down = false;
     this.broken = false;
     this.hold = null;
+    this.lateAnswer = null;
     this.summaryCalls = 0;
     this.staff = new Map();
     this.members = new Map([
@@ -121,6 +127,15 @@ describe.skipIf(!TEST_URL)("membership gate (real database, real currentUser, fa
       },
       async getMemberSummary(id) {
         tnt.summaryCalls += 1;
+        const late = tnt.lateAnswer;
+        if (late) {
+          tnt.lateAnswer = null;
+          const m = tnt.members.get(id);
+          if (!m) throw notFound("members/summary");
+          const answer = summaryOf(id, { ...m.verdict });
+          await late;
+          return answer;
+        }
         if (tnt.hold) await tnt.hold;
         if (tnt.broken) throw new Error("socket hang up");
         if (tnt.down) throw unavailable("members/summary");
@@ -476,6 +491,35 @@ describe.skipIf(!TEST_URL)("membership gate (real database, real currentUser, fa
     await runAfterTasks();
     expect(await cachedRow(gone)).toBeUndefined();
     expect(await currentUser.resolveCurrentUser()).toMatchObject({ status: "membership-blocked", reason: "no_membership" });
+  });
+
+  it("a background refresh answered before a newer blocked check never overwrites it when it lands late", async () => {
+    const id = await linkedMember("current@example.com", "m-current");
+    await setCache(id, "m-current", 20, CURRENT);
+    expect(await currentUser.resolveCurrentUser()).toMatchObject({ status: "ok" });
+    expect(afterHook.tasks).toHaveLength(1);
+
+    // The background refresh asks TNT, which says current, but its answer is held in flight.
+    let deliverLate!: () => void;
+    tnt.lateAnswer = new Promise((resolve) => (deliverLate = resolve));
+    const running = runAfterTasks();
+    await vi.waitFor(() => expect(tnt.summaryCalls).toBe(1));
+
+    // Meanwhile the membership ends and a forced re-check stores TNT's blocked answer.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    tnt.members.get("m-current")!.verdict = EXPIRED;
+    expect(await blockedActions.recheckMembershipAction()).toMatchObject({ ok: true, data: { allowed: false } });
+    expect(tnt.summaryCalls).toBe(2);
+    const blockedAt = (await cachedRow(id))!.fetchedAt.getTime();
+
+    // The older "current" answer lands last: the newer blocked snapshot stays.
+    deliverLate();
+    await running;
+    const row = (await cachedRow(id))!;
+    expect(row.fetchedAt.getTime()).toBe(blockedAt);
+    expect((row.summary as { membership: { isCurrent: boolean } }).membership.isCurrent).toBe(false);
+    expect(await currentUser.resolveCurrentUser()).toMatchObject({ status: "membership-blocked", reason: "expired" });
+    expect(tnt.summaryCalls).toBe(2);
   });
 
   it("stale and blocked: TNT is asked inline, so a member who just paid gets in at once", async () => {

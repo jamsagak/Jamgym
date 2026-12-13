@@ -12,7 +12,7 @@
  * the page only: it is never stored server-side, logged, or given to the coach,
  * friends or notifications.
  */
-import { and, eq, isNull, ne } from "drizzle-orm";
+import { and, eq, isNull, lte, ne } from "drizzle-orm";
 import { after } from "next/server";
 import { getDb } from "@/db/client";
 import { tntMemberLinks, tntMembershipCache } from "@/db/schema";
@@ -49,13 +49,19 @@ export function toSnapshot(summary: TntMemberSummary): TntMembershipSnapshot {
   return snapshot;
 }
 
+/**
+ * Stores TNT's answer as the member's cached snapshot. `now` is when the TNT call started.
+ * The write is monotonic: it never replaces a snapshot fetched after `now`, so a slow call
+ * (e.g. a background refresh still waiting on TNT) that lands late cannot overwrite a newer
+ * answer, such as a forced re-check that found the membership no longer current.
+ */
 async function saveSnapshot(userId: string, tntMemberId: string, summary: TntMemberSummary, now: Date): Promise<void> {
   const values = { tntMemberId, summary: toSnapshot(summary), fetchedAt: now, lastErrorAt: null };
   const db = getDb();
   await db
     .insert(tntMembershipCache)
     .values({ userId, ...values })
-    .onConflictDoUpdate({ target: tntMembershipCache.userId, set: values });
+    .onConflictDoUpdate({ target: tntMembershipCache.userId, set: values, setWhere: lte(tntMembershipCache.fetchedAt, now) });
   // A link made with a short code ("7") keeps TNT's canonical code ("007") from then on.
   await db
     .update(tntMemberLinks)
@@ -70,8 +76,12 @@ async function saveSnapshot(userId: string, tntMemberId: string, summary: TntMem
     );
 }
 
+/** Records a failed refresh, unless a newer snapshot (fetched after `now`) landed meanwhile. */
 async function markRefreshFailed(userId: string, now: Date): Promise<void> {
-  await getDb().update(tntMembershipCache).set({ lastErrorAt: now }).where(eq(tntMembershipCache.userId, userId));
+  await getDb()
+    .update(tntMembershipCache)
+    .set({ lastErrorAt: now })
+    .where(and(eq(tntMembershipCache.userId, userId), lte(tntMembershipCache.fetchedAt, now)));
 }
 
 /** Asks TNT for the member summary, updates the cache, and returns the full summary (with access). */
@@ -133,6 +143,7 @@ function refreshInBackground(userId: string, tntMemberId: string, staleFetchedAt
     schedule(async () => {
       try {
         // Skipped when something else refreshed it meanwhile (e.g. the "Ya pagué" re-check).
+        // A refresh that lands after it does is still safe: saveSnapshot never replaces a newer snapshot.
         const [cache] = await getDb()
           .select({ fetchedAt: tntMembershipCache.fetchedAt })
           .from(tntMembershipCache)
