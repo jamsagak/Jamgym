@@ -24,7 +24,7 @@ import {
   type EditableDay,
   type ExerciseDefaults,
 } from "@/domain/routineEdit";
-import { weekDayStatus, type WeekDayStatus } from "@/domain/routineWeek";
+import { planStartDate, weekDayStatus, type WeekDayStatus } from "@/domain/routineWeek";
 import type { ExerciseType } from "@/domain/types";
 import { today } from "../clock";
 import { UserFacingError } from "../errors";
@@ -364,6 +364,10 @@ export interface WeekPlan {
   /** Mesocycle phase of the displayed week, plus the 4-week plan. */
   cycle: CycleStatus;
   days: WeekPlanDay[];
+  /** Days before this date were not part of the routine: they never count as planned. */
+  routineStartedOn: string;
+  /** The routine's first training day while it is still ahead (see planStartDate); else null. */
+  planStartsOn: string | null;
 }
 
 /**
@@ -435,6 +439,8 @@ export async function getWeekPlan(userId: string, date: string = today(), weekOf
     weekEnd: end,
     cycle: cycleStatus(routine.cycleAnchor, cycle.experience, phaseDate),
     days,
+    routineStartedOn: routine.startedOn,
+    planStartsOn: planStartDate({ scheduledDays: routine.days.map((d) => d.dayOfWeek), routineStartedOn: routine.startedOn, today: date }),
   };
 }
 

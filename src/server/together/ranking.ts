@@ -13,6 +13,7 @@ import { getDb, type DbExecutor } from "@/db/client";
 import type { RoutineRow } from "@/db/schema";
 import { addDays, isoWeekKey, isoWeekRange } from "@/domain/dates";
 import { decideProfileAccess } from "@/domain/privacy";
+import { planStartDate } from "@/domain/routineWeek";
 import { planAdherence, rankAdherence } from "@/domain/together";
 import { today } from "../clock";
 import { getActiveRoutineRow, getActiveRoutineRows } from "../routines/repository";
@@ -24,6 +25,11 @@ import { getPublicPeople, type PublicPerson } from "./people";
 export interface WeekProgress {
   planned: number;
   done: number;
+  /**
+   * The routine's first training day when it is still ahead (the routine started after this
+   * week's training days): the week shows "Tu plan empieza el lunes" instead of "0/0".
+   */
+  startsOn: string | null;
 }
 
 export interface RankingEntry {
@@ -55,8 +61,8 @@ function adherenceOf(routine: RoutineRow, trainedDates: readonly string[], week:
 
 /**
  * The user's own progress in the ISO week of `weekOf` (self only, no rank). Uses the same
- * on-time rule as the ranking, so this week's bar matches next week's "Semana pasada".
- * Null without an active routine ("Sin plan esta semana").
+ * on-time rule as the ranking, so this week's bar matches next week's "Semana pasada", and
+ * days before the routine started never count. Null without an active routine.
  */
 export async function getMyWeekProgress(userId: string, weekOf: string = today(), db: DbExecutor = getDb()): Promise<WeekProgress | null> {
   const week = isoWeekRange(weekOf);
@@ -66,7 +72,12 @@ export async function getMyWeekProgress(userId: string, weekOf: string = today()
   ]);
   if (!routine) return null;
   const { planned, done } = adherenceOf(routine, dates.get(userId) ?? [], week);
-  return { planned, done };
+  const startsOn = planStartDate({
+    scheduledDays: routine.days.map((d) => d.dayOfWeek),
+    routineStartedOn: today(routine.createdAt),
+    today: weekOf,
+  });
+  return { planned, done, startsOn };
 }
 
 /**

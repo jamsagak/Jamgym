@@ -294,15 +294,40 @@ describe.skipIf(!TEST_URL)("train together: weekly ranking (real database)", () 
     });
 
     it("this week's own done vs planned, counting a log made today", async () => {
-      expect(await ranking.getMyWeekProgress(u.a)).toEqual({ planned: 3, done: 0 });
+      expect(await ranking.getMyWeekProgress(u.a)).toEqual({ planned: 3, done: 0, startsOn: null });
       await workouts.logWorkout(u.a, { strength: [{ exerciseId: benchId, sets: [{ weightKg: 20, reps: 8 }] }] });
-      expect(await ranking.getMyWeekProgress(u.a)).toEqual({ planned: 3, done: 1 });
+      expect(await ranking.getMyWeekProgress(u.a)).toEqual({ planned: 3, done: 1, startsOn: null });
     });
 
     it("a past week uses the same on-time rule as the ranking", async () => {
       await trained(u.a, lastWeek(1));
       await trained(u.a, lastWeek(3), { loggedAt: new Date() });
-      expect(await ranking.getMyWeekProgress(u.a, lastWeek(4))).toEqual({ planned: 3, done: 1 });
+      expect(await ranking.getMyWeekProgress(u.a, lastWeek(4))).toEqual({ planned: 3, done: 1, startsOn: null });
+    });
+
+    it("a routine created after the week's training days says when it starts and counts nothing before it", async () => {
+      // ana's Mon/Wed/Fri routine was created on Saturday; she trained on Monday, before it existed.
+      await db
+        .update(schema.routines)
+        .set({ createdAt: new Date(`${lastWeek(6)}T12:00:00`) })
+        .where(eq(schema.routines.userId, u.a));
+      await trained(u.a, lastWeek(1));
+      expect(await ranking.getMyWeekProgress(u.a, lastWeek(6))).toEqual({ planned: 0, done: 0, startsOn: addDays(lastWeek(1), 7) });
+      // The following week counts in full.
+      expect(await ranking.getMyWeekProgress(u.a, addDays(lastWeek(1), 7))).toEqual({ planned: 3, done: 0, startsOn: null });
+    });
+
+    it("days before the routine started never enter the ranking", async () => {
+      await befriend(u.a, "ana", u.b, "beto");
+      await db
+        .update(schema.routines)
+        .set({ createdAt: new Date(`${lastWeek(6)}T12:00:00`) })
+        .where(eq(schema.routines.userId, u.a));
+      await trained(u.a, lastWeek(1));
+      await trained(u.a, lastWeek(3));
+      await trained(u.b, lastWeek(1));
+      // ana planned nothing last week (her routine began on Saturday): only beto qualifies → no ranking.
+      expect((await ranking.getWeeklyRanking(u.a)).entries).toEqual([]);
     });
   });
 });

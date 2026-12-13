@@ -11,7 +11,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { preloadTabTopBar, TabTopBar } from "@/components/nav/TabTopBar";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { addDays, formatDayLabel } from "@/domain/dates";
-import type { WeekDayStatus } from "@/domain/routineWeek";
+import { startDayPhrase, type WeekDayStatus } from "@/domain/routineWeek";
 import { today } from "@/server/clock";
 import { getActiveRoutineTrainer, getWeekPlan, listSavedRoutines, type WeekPlanDay } from "@/server/routines/service";
 import { listRoutineProposals } from "@/server/trainer/assignments";
@@ -128,8 +128,10 @@ export default async function RoutinePage({ searchParams }: { searchParams: Prom
     );
   }
 
-  const trainingDays = week.days.filter((d) => d.status !== "rest");
+  // Days before the routine started are not part of it: they never count as planned.
+  const trainingDays = week.days.filter((d) => d.status !== "rest" && d.date >= week.routineStartedOn);
   const completed = trainingDays.filter((d) => d.status === "done").length;
+  const beforeStart = trainingDays.length === 0 && week.days.some((d) => d.status !== "rest");
   // The one card that opens by default and carries the primary action: today's, else the next one.
   const focusDay =
     week.days.find((d) => d.isToday && d.status !== "rest")?.dayOfWeek ?? week.days.find((d) => d.status === "upcoming")?.dayOfWeek ?? null;
@@ -164,10 +166,20 @@ export default async function RoutinePage({ searchParams }: { searchParams: Prom
                 <p className="t-headline text-[15px]">{WEEK_LABELS[offset] ?? "Semana"}</p>
                 <p className="t-meta">
                   <span className="num">{weekRange(week.weekStart, week.weekEnd)}</span> ·{" "}
-                  <span className="num">
-                    {completed}/{trainingDays.length}
-                  </span>{" "}
-                  entrenamientos
+                  {beforeStart ? (
+                    week.planStartsOn ? (
+                      `Tu plan empieza ${startDayPhrase(week.planStartsOn, date)}`
+                    ) : (
+                      "Antes de tu rutina"
+                    )
+                  ) : (
+                    <>
+                      <span className="num">
+                        {completed}/{trainingDays.length}
+                      </span>{" "}
+                      entrenamientos
+                    </>
+                  )}
                 </p>
               </div>
               {offset < MAX_WEEK_OFFSET ? (

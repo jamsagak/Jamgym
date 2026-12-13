@@ -63,7 +63,7 @@ export default async function TrainTogetherPage() {
       <TabTopBar />
       <PageHeader title="Entrenar juntos" />
 
-      {counts.friends > 0 && <MyWeekProgress progress={myWeek} />}
+      {counts.friends > 0 && <MyWeekProgress progress={myWeek} today={date} />}
 
       {consolidated ? (
         <>

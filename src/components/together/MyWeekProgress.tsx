@@ -1,15 +1,28 @@
 import { CalendarDays, Check } from "lucide-react";
 import { ListRow } from "@/components/ui/ListRow";
 import { ProgressRing } from "@/components/ui/ProgressRing";
+import { startDayPhrase } from "@/domain/routineWeek";
 import type { WeekProgress } from "@/server/together/ranking";
 
-/** "Tu semana": sessions done against the ones planned in the routine (self only, no rank). */
-export function MyWeekProgress({ progress }: { progress: WeekProgress | null }) {
+/**
+ * "Tu semana": sessions done against the ones planned in the routine (self only, no rank).
+ * `today` words the start day of a routine that has not started yet ("el lunes").
+ */
+export function MyWeekProgress({ progress, today }: { progress: WeekProgress | null; today: string }) {
   if (!progress || progress.planned === 0) {
     return (
       <div className="list-group">
-        {progress ? (
-          // Active routine, but nothing planned this week (e.g. it starts next week).
+        {progress?.startsOn ? (
+          // New routine whose first training day is still ahead: nothing to count yet.
+          <ListRow
+            href="/rutina"
+            icon={CalendarDays}
+            title={`Tu plan empieza ${startDayPhrase(progress.startsOn, today)}`}
+            subtitle="Desde ese día cuentan tus entrenamientos"
+            chevron
+          />
+        ) : progress ? (
+          // Active routine, but no training day scheduled.
           <ListRow href="/rutina" icon={CalendarDays} title="Sin plan esta semana" subtitle="Revisa los días de tu rutina" chevron />
         ) : (
           <ListRow href="/rutina" icon={CalendarDays} title="Necesitas una rutina activa para entrar al ranking" chevron />
