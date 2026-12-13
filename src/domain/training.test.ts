@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   buildWarmUp,
+  cardioMinutesThatFit,
   estimateSessionMinutes,
+  MIN_CARDIO_BLOCK_MIN,
   isCompoundExercise,
   rampUpSets,
   dayRestSeconds,
@@ -168,5 +170,19 @@ describe("estimateSessionMinutes", () => {
       ),
     ).toBe(33);
     expect(estimateSessionMinutes([], 0)).toBe(0);
+  });
+});
+
+describe("cardioMinutesThatFit", () => {
+  it("keeps the planned cardio when it fits in the session", () => {
+    expect(cardioMinutesThatFit(10, 60, 40)).toBe(10);
+    expect(cardioMinutesThatFit(30, null, 50)).toBe(30);
+  });
+
+  it("trims the cardio block to the time left, never under 5 minutes", () => {
+    // 30-minute session where strength and warm-up already take 27: 5 minutes, not 30 on top.
+    expect(cardioMinutesThatFit(30, 30, 27)).toBe(MIN_CARDIO_BLOCK_MIN);
+    expect(cardioMinutesThatFit(30, 45, 33)).toBe(12);
+    expect(cardioMinutesThatFit(20, 60, 61)).toBe(5);
   });
 });

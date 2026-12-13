@@ -3,10 +3,11 @@
  * onboarding always ends with a routine. Pure: it receives the exercise catalog and
  * returns a routine definition ready for the routine service.
  */
-import type { CardioGuidance, DayFocus, RepRanges, SplitRecommendation } from "./bodyMetrics";
+import type { CardioGuidance, DayFocus, Range, RepRanges, SplitRecommendation, TrainingGuidelines } from "./bodyMetrics";
 import { DAY_FOCUS_TITLES } from "./bodyMetrics";
 import { isAvailableWithEquipment, normalizeEquipmentName as normalize } from "./equipment";
-import { isRiskyForInjuries, type InjuryArea } from "./injuries";
+import { injuryAreas as injuryAreasOf, isRiskyForInjuries, type InjuryArea } from "./injuries";
+import { isCompoundExercise } from "./training";
 import { FOCUS_AREA_MUSCLES, type EquipmentAccess, type EquipmentItem, type ExerciseType, type FocusArea, type MuscleGroup } from "./types";
 
 export interface CatalogExercise {
@@ -82,6 +83,31 @@ const FOCUS_SLOTS: Record<DayFocus, MuscleGroup[]> = {
 /** The first slots of a day are the main (compound) lifts. */
 const COMPOUND_SLOTS = 2;
 
+/**
+ * Free-weight lifts with a high skill and load demand (normalized names): barbell squats,
+ * deadlifts, pull-ups and similar. A deconditioned start leaves them out, so a machine or
+ * dumbbell variant for the same muscle takes the slot.
+ */
+const HIGH_DEMAND_LIFTS =
+  /(^sentadilla$|\bsentadilla (frontal|trasera|con barra|hack)\b|\bpeso muerto\b(?! rumano con mancuernas)|\bdominadas?\b|\bbuenos dias\b|\bhiperextensiones\b|\bswing\b|\belevacion de piernas colgado\b|^fondos$|\bremo con barra\b|\bremo en t\b|\bpress militar\b)/;
+
+/** Whether a deconditioned start leaves this exercise out of the starter routine. */
+export function isHighDemandLift(exerciseName: string): boolean {
+  return HIGH_DEMAND_LIFTS.test(normalize(exerciseName));
+}
+
+/** Machines and cables first, then dumbbells, bodyweight and the rest (barbells). */
+function gentleRank(e: CatalogExercise): number {
+  const equipment = normalize(e.equipment);
+  if (equipment === "maquina" || equipment === "polea") return 0;
+  if (DUMBBELLS.has(equipment)) return 1;
+  if (BODYWEIGHT.has(equipment)) return 2;
+  return 3;
+}
+
+/** Sessions this short are strength only: a cardio block would not fit in the time. */
+export const SHORT_SESSION_MINUTES = 30;
+
 export interface BuildRoutineInput {
   trainingDays: number[];
   split: SplitRecommendation;
@@ -97,6 +123,10 @@ export interface BuildRoutineInput {
   catalog: CatalogExercise[];
   /** Injured areas (from the questionnaire): exercises that load them are left out. */
   injuryAreas?: readonly InjuryArea[] | null;
+  /** Deconditioned start: machine and dumbbell variants instead of high-demand barbell lifts. */
+  deconditioned?: boolean;
+  /** Chosen session length: sessions of SHORT_SESSION_MINUTES or less get no cardio block on strength days. */
+  sessionMinutes?: number | null;
 }
 
 /** Muscle groups that get extra volume from the chosen focus areas. */
@@ -117,7 +147,11 @@ const EXTRA_SETS = 1;
  * exercise budget (exercisesPerSession.max).
  *
  * With `reps.firstCompound` (strength as a secondary goal) the first compound lift of
- * each strength day uses that range instead of `reps.compound`.
+ * each strength day uses that range instead of `reps.compound`. Every compound lift gets the
+ * compound range, wherever it lands in the day, and heavy barbell lifts never go above 10 reps.
+ *
+ * `deconditioned` leaves out high-demand lifts and prefers machines, cables and dumbbells.
+ * Short sessions (30 min or less) skip the cardio block on strength days.
  */
 export function buildStarterRoutine(input: BuildRoutineInput): BuiltRoutine {
   const weekdays = [...new Set(input.trainingDays)].filter((d) => d >= 1 && d <= 7).sort((a, b) => a - b);
@@ -127,7 +161,8 @@ export function buildStarterRoutine(input: BuildRoutineInput): BuiltRoutine {
     (e) =>
       (items ? isAvailableWithEquipment(e.equipment, items) : isEquipmentCompatible(e.equipment, input.equipmentAccess)) &&
       // The next candidate for the same muscle replaces an exercise that loads an injured area.
-      !isRiskyForInjuries(e.name, injured),
+      !isRiskyForInjuries(e.name, injured) &&
+      !(input.deconditioned && isHighDemandLift(e.name)),
   );
   const priority = focusMuscles(input.focusAreas);
   const byMuscle = new Map<MuscleGroup, CatalogExercise[]>();
@@ -136,13 +171,17 @@ export function buildStarterRoutine(input: BuildRoutineInput): BuiltRoutine {
     list.push(e);
     byMuscle.set(e.muscleGroup, list);
   }
-  for (const list of byMuscle.values()) list.sort((a, b) => a.repMin - b.repMin || a.name.localeCompare(b.name, "es"));
+  const byLoad = (a: CatalogExercise, b: CatalogExercise) => a.repMin - b.repMin || a.name.localeCompare(b.name, "es");
+  const gentle = (a: CatalogExercise, b: CatalogExercise) =>
+    gentleRank(a) - gentleRank(b) || Number(isCompoundExercise(b)) - Number(isCompoundExercise(a)) || byLoad(a, b);
+  for (const list of byMuscle.values()) list.sort(input.deconditioned ? gentle : byLoad);
   const cardioExercise = [...available]
     .filter((e) => e.type === "cardio")
     .sort((a, b) => cardioRank(a) - cardioRank(b) || a.name.localeCompare(b.name, "es"))[0];
 
   const perDay = input.conservativeStart ? input.split.exercisesPerSession.min : input.split.exercisesPerSession.max;
-  const strengthDaysWithCardio = Math.min(weekdays.length, input.cardio.sessionsPerWeek.min);
+  const shortSessions = input.sessionMinutes != null && input.sessionMinutes <= SHORT_SESSION_MINUTES;
+  const strengthDaysWithCardio = shortSessions ? 0 : Math.min(weekdays.length, input.cardio.sessionsPerWeek.min);
   const focusSeen = new Map<DayFocus, number>();
 
   const days = weekdays.map((dayOfWeek, i) => {
@@ -157,7 +196,10 @@ export function buildStarterRoutine(input: BuildRoutineInput): BuiltRoutine {
     const limit = focus === "cardio" ? slots.length : perDay;
     for (const [slotIndex, muscle] of slots.entries()) {
       if (exercises.length >= limit) break;
-      const candidates = (byMuscle.get(muscle) ?? []).filter((e) => !used.has(e.id));
+      const left = (byMuscle.get(muscle) ?? []).filter((e) => !used.has(e.id));
+      // The day's main lifts stay compound when there is one left (rotation must not land on an isolation move).
+      const compounds = slotIndex < COMPOUND_SLOTS ? left.filter(isCompoundExercise) : [];
+      const candidates = compounds.length ? compounds : left;
       if (!candidates.length) continue;
       const repeat = slotRepeat.get(muscle) ?? 0;
       slotRepeat.set(muscle, repeat + 1);
@@ -203,6 +245,9 @@ export function buildStarterRoutine(input: BuildRoutineInput): BuiltRoutine {
   };
 }
 
+/** Heavy lifts (catalog range topping out at 8 reps or less, e.g. deadlift 3–6) never go above this. */
+const HEAVY_LIFT_MAX_REPS = 10;
+
 function repRangeFor(
   e: CatalogExercise,
   slotIndex: number,
@@ -211,9 +256,88 @@ function repRangeFor(
 ): { repMin: number; repMax: number } {
   // Time-based holds (e.g. plank, reps = seconds) keep their own range.
   if (e.repMin >= 20) return { repMin: e.repMin, repMax: e.repMax };
-  const compound = slotIndex < COMPOUND_SLOTS;
+  const compound = slotIndex < COMPOUND_SLOTS || isCompoundExercise(e);
   const range = compound ? (firstOfDay && reps.firstCompound ? reps.firstCompound : reps.compound) : reps.accessory;
+  if (e.repMax <= 8) {
+    const repMax = Math.min(range.max, HEAVY_LIFT_MAX_REPS);
+    return { repMin: Math.min(range.min, repMax - 2), repMax };
+  }
   return { repMin: range.min, repMax: range.max };
+}
+
+/** What the starter routine needs from the profile (saved row or questionnaire answers). */
+export interface StarterRoutineProfile {
+  trainingDays: number[] | null;
+  daysPerWeek: number;
+  equipmentAccess: EquipmentAccess | null;
+  equipment: EquipmentItem[] | null;
+  focusAreas: FocusArea[] | null;
+  injuries: string | null;
+  sessionMinutes: number | null;
+}
+
+/**
+ * The starter routine for a profile and its guidelines: the single source for the routine
+ * onboarding creates and for the numbers its summary shows.
+ */
+export function buildStarterRoutineFor(
+  profile: StarterRoutineProfile,
+  guidelines: Pick<TrainingGuidelines, "split" | "reps" | "cardio" | "safety">,
+  catalog: CatalogExercise[],
+): BuiltRoutine {
+  return buildStarterRoutine({
+    trainingDays: profile.trainingDays?.length ? profile.trainingDays : spreadTrainingDays(profile.daysPerWeek),
+    split: guidelines.split,
+    reps: guidelines.reps,
+    cardio: guidelines.cardio,
+    equipmentAccess: profile.equipmentAccess ?? "full_gym",
+    equipment: profile.equipment,
+    focusAreas: profile.focusAreas,
+    conservativeStart: guidelines.safety.conservativeStart,
+    deconditioned: guidelines.safety.deconditioned,
+    sessionMinutes: profile.sessionMinutes,
+    catalog,
+    injuryAreas: injuryAreasOf(profile.injuries),
+  });
+}
+
+export interface RoutineVolume {
+  /** Weekly working sets per muscle group (strength exercises only). */
+  setsByMuscle: Partial<Record<MuscleGroup, number>>;
+  /** Strength exercises per strength day; null without strength days. */
+  exercisesPerDay: Range | null;
+  /** Sets per strength exercise; null without strength exercises. */
+  setsPerExercise: Range | null;
+  /** Days that include a cardio exercise. */
+  cardioDays: number;
+}
+
+/** Weekly volume of a built routine, as the athlete will actually do it. */
+export function routineVolume(routine: BuiltRoutine, catalog: readonly CatalogExercise[]): RoutineVolume {
+  const byId = new Map(catalog.map((e) => [e.id, e]));
+  const setsByMuscle: Partial<Record<MuscleGroup, number>> = {};
+  const perDay: number[] = [];
+  const sets: number[] = [];
+  let cardioDays = 0;
+  for (const day of routine.days) {
+    let strength = 0;
+    let cardio = false;
+    for (const item of day.exercises) {
+      const e = byId.get(item.exerciseId);
+      if (!e) continue;
+      if (e.type === "cardio") {
+        cardio = true;
+        continue;
+      }
+      strength++;
+      sets.push(item.sets);
+      setsByMuscle[e.muscleGroup] = (setsByMuscle[e.muscleGroup] ?? 0) + item.sets;
+    }
+    if (strength) perDay.push(strength);
+    if (cardio) cardioDays++;
+  }
+  const span = (list: number[]): Range | null => (list.length ? { min: Math.min(...list), max: Math.max(...list) } : null);
+  return { setsByMuscle, exercisesPerDay: span(perDay), setsPerExercise: span(sets), cardioDays };
 }
 
 /** Prefer low-impact walking (on a treadmill when there is one) for a starter routine. */

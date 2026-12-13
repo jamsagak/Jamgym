@@ -9,7 +9,9 @@ import {
   mesocycleAnchor,
   mesocyclePhase,
   mesocyclePlan,
+  phaseTarget,
   restartedCycleAnchor,
+  starterWindow,
 } from "./periodization";
 import { recommendStrength, type CardioRecommendation, type StrengthRecommendation } from "./progression";
 
@@ -144,5 +146,64 @@ describe("applying the phase to the engine", () => {
     expect(deload.recommendation).toMatchObject({ durationMin: 21, speedKmh: 5, inclinePct: 3 });
     const peak = applyPhaseToCardio(rec, mesocyclePhase({ anchorDate: ANCHOR, date: "2026-12-15", experience: "beginner" }));
     expect(peak.recommendation).toBe(rec);
+  });
+});
+
+describe("conservative start (first 2 weeks of a routine)", () => {
+  // Routine started Monday 2026-11-30 (= ANCHOR): week 1 Inicio, week 2 Carga (RPE 7–8).
+  const starter = starterWindow(ANCHOR);
+
+  it("ends 14 days after the routine starts", () => {
+    expect(starter).toEqual({ from: ANCHOR, until: "2026-12-14" });
+  });
+
+  it("caps the effort at RPE 6–7 during the first 2 weeks, then the cycle takes over", () => {
+    const week2 = mesocyclePhase({ anchorDate: ANCHOR, date: "2026-12-09", experience: "beginner", starter });
+    expect(week2).toMatchObject({ phase: "load", starter: true, rpeRange: { min: 6, max: 7 }, rirRange: { min: 3, max: 4 } });
+    expect(phaseTarget(week2).note).toMatch(/Primeras 2 semanas/);
+    const week1 = mesocyclePhase({ anchorDate: ANCHOR, date: "2026-12-01", experience: "beginner", starter });
+    expect(week1).toMatchObject({ starter: true, rpeRange: { min: 6, max: 7 } });
+
+    const week3 = mesocyclePhase({ anchorDate: ANCHOR, date: "2026-12-14", experience: "beginner", starter });
+    expect(week3).toMatchObject({ phase: "peak", starter: false, rpeRange: { min: 8, max: 8 } });
+    expect(phaseTarget(week3).note).toBeNull();
+  });
+
+  it("dates before the routine started are not part of it", () => {
+    expect(mesocyclePhase({ anchorDate: "2026-11-02", date: "2026-11-11", experience: "beginner", starter })).toMatchObject({
+      phase: "load",
+      starter: false,
+      rpeRange: { min: 7, max: 8 },
+    });
+  });
+
+  it("without a conservative start nothing changes", () => {
+    const plain = mesocyclePhase({ anchorDate: ANCHOR, date: "2026-12-09", experience: "beginner" });
+    expect(plain).toMatchObject({ phase: "load", starter: false, rpeRange: { min: 7, max: 8 } });
+    expect(mesocyclePhase({ anchorDate: ANCHOR, date: "2026-12-09", experience: "beginner", starter: null })).toEqual(plain);
+  });
+
+  it("a routine started on a Friday: adaptation days and week 1 are inside, the deload keeps its own target", () => {
+    const friday = "2026-12-04";
+    const window = starterWindow(friday);
+    const anchor = mesocycleAnchor({ routineStartedOn: friday });
+    expect(mesocyclePhase({ anchorDate: anchor, date: "2026-12-05", experience: "intermediate", starter: window })).toMatchObject({
+      phase: "adaptation",
+      starter: true,
+    });
+    // Monday 2026-12-14 is week 2 (Carga) of the cycle but day 10 of the routine: still capped.
+    expect(mesocyclePhase({ anchorDate: anchor, date: "2026-12-14", experience: "intermediate", starter: window })).toMatchObject({
+      phase: "load",
+      rpeRange: { min: 6, max: 7 },
+    });
+    expect(mesocyclePhase({ anchorDate: anchor, date: "2026-12-18", experience: "intermediate", starter: window })).toMatchObject({
+      phase: "load",
+      starter: false,
+      rpeRange: { min: 7, max: 8 },
+    });
+    // A deload inside the window (a restarted cycle) keeps RPE 5–6.
+    expect(
+      mesocyclePhase({ anchorDate: "2026-11-16", date: "2026-12-07", experience: "intermediate", starter: { from: "2026-11-30", until: "2026-12-10" } }),
+    ).toMatchObject({ phase: "deload", starter: false, rpeRange: { min: 5, max: 6 } });
   });
 });

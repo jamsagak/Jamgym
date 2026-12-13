@@ -4,8 +4,7 @@ import { athleteProfile, type AthleteProfileRow } from "@/db/schema";
 import type { TrainingGuidelines } from "@/domain/bodyMetrics";
 import { equipmentAccessFromItems, normalizeEquipment, normalizeFocusAreas } from "@/domain/equipment";
 import { normalizeGoals, resolvePrimaryGoal } from "@/domain/goals";
-import { injuryAreas } from "@/domain/injuries";
-import { buildStarterRoutine, spreadTrainingDays } from "@/domain/routineBuilder";
+import { buildStarterRoutineFor } from "@/domain/routineBuilder";
 import type { EquipmentItem, FocusArea } from "@/domain/types";
 import { ensureProfileRow } from "../athlete/repository";
 import { recordWeightChange, withCurrentBodyweight } from "../body/currentWeight";
@@ -98,20 +97,20 @@ export async function createStarterRoutine(
   const db = getDb();
   const p = profile ?? (await withCurrentBodyweight(db, await ensureProfileRow(db, userId)));
   const g = guidelines ?? guidelinesForProfile(p);
-  const trainingDays = p.trainingDays?.length ? p.trainingDays : spreadTrainingDays(p.daysPerWeek);
   const catalog = await listExercises(userId);
-  const built = buildStarterRoutine({
-    trainingDays,
-    split: g.split,
-    reps: g.reps,
-    cardio: g.cardio,
-    equipmentAccess: p.equipmentAccess ?? "full_gym",
-    equipment: (p.equipment as EquipmentItem[] | null) ?? null,
-    focusAreas: (p.focusAreas as FocusArea[] | null) ?? null,
-    conservativeStart: g.safety.conservativeStart,
+  const built = buildStarterRoutineFor(
+    {
+      trainingDays: p.trainingDays,
+      daysPerWeek: p.daysPerWeek,
+      equipmentAccess: p.equipmentAccess,
+      equipment: (p.equipment as EquipmentItem[] | null) ?? null,
+      focusAreas: (p.focusAreas as FocusArea[] | null) ?? null,
+      injuries: p.injuries,
+      sessionMinutes: p.sessionMinutes,
+    },
+    g,
     catalog,
-    injuryAreas: injuryAreas(p.injuries),
-  });
+  );
   if (!built.days.length) {
     throw new UserFacingError("No encontré ejercicios compatibles con tu equipamiento para crear la rutina.");
   }

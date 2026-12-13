@@ -228,7 +228,8 @@ describe.skipIf(!TEST_URL)("onboarding (service layer, real database)", () => {
   it("several goals: the primary goal is derived and secondary goals reach the guidelines and the routine", async () => {
     const result = await onboarding.completeOnboarding(
       uid,
-      { ...ANSWERS, goal: undefined, goals: ["strength", "fat_loss", "hypertrophy"] },
+      // Not a deconditioned start (that one never uses the heavy strength range).
+      { ...ANSWERS, experience: "intermediate", activityLevel: "moderate", goal: undefined, goals: ["strength", "fat_loss", "hypertrophy"] },
       { createStarterRoutine: true },
     );
     expect(result.profile).toMatchObject({ goal: "recomposition", goals: ["hypertrophy", "strength", "fat_loss"] });

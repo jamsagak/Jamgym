@@ -29,7 +29,7 @@ import type { ExerciseType } from "@/domain/types";
 import { today } from "../clock";
 import { UserFacingError } from "../errors";
 import { ensureProfileRow } from "../athlete/repository";
-import { getRecommendations, type CycleContext, type Recommendation } from "../progression/service";
+import { cycleContextOf, getRecommendations, type CycleContext, type Recommendation } from "../progression/service";
 import {
   createRoutineSchema,
   editRoutineSchema,
@@ -246,8 +246,11 @@ export interface CycleStatus {
   weeks: MesocycleWeek[];
 }
 
-function cycleStatus(anchorDate: string, experience: CycleContext["experience"], date: string): CycleStatus {
-  return { current: mesocyclePhase({ anchorDate, date, experience }), weeks: mesocyclePlan(experience) };
+function cycleStatus(cycle: CycleContext, anchorDate: string, date: string): CycleStatus {
+  return {
+    current: mesocyclePhase({ anchorDate, date, experience: cycle.experience, starter: cycle.starter }),
+    weeks: mesocyclePlan(cycle.experience),
+  };
 }
 
 /** Current mesocycle phase of the active routine, or null without one. */
@@ -255,8 +258,9 @@ export async function getCycleStatus(userId: string, date: string = today()): Pr
   const db = getDb();
   const [routine, profile] = await Promise.all([getActiveRoutineRow(db, userId), ensureProfileRow(db, userId)]);
   if (!routine) return null;
-  const anchor = mesocycleAnchor({ cycleStartDate: routine.cycleStartDate, routineStartedOn: today(routine.createdAt) });
-  return cycleStatus(anchor, profile.experience, date);
+  const startedOn = today(routine.createdAt);
+  const anchor = mesocycleAnchor({ cycleStartDate: routine.cycleStartDate, routineStartedOn: startedOn });
+  return cycleStatus(cycleContextOf(profile, { cycleAnchor: anchor, startedOn }, date), anchor, date);
 }
 
 /** Restarts the 4-week cycle of the active routine: this week (Monday) becomes week 1 "Inicio". */
@@ -270,12 +274,12 @@ export async function restartCycle(userId: string, date: string = today()): Prom
     .set({ cycleStartDate: anchor })
     .where(and(eq(routines.id, routine.id), eq(routines.userId, userId)));
   const profile = await ensureProfileRow(db, userId);
-  return cycleStatus(anchor, profile.experience, date);
+  return cycleStatus(cycleContextOf(profile, { cycleAnchor: anchor, startedOn: today(routine.createdAt) }, date), anchor, date);
 }
 
 async function cycleContextFor(userId: string, routine: RoutineView): Promise<CycleContext> {
   const profile = await ensureProfileRow(getDb(), userId);
-  return { anchorDate: routine.cycleAnchor, experience: profile.experience };
+  return cycleContextOf(profile, routine);
 }
 
 export interface TodayPlanItem {
@@ -342,7 +346,7 @@ export async function getTodayPlan(userId: string, date: string = today()): Prom
     doneToday: logged.has(e.exerciseId),
     recommendation: recommendations[i]!,
   }));
-  const phase = mesocyclePhase({ anchorDate: routine.cycleAnchor, date, experience: cycle.experience });
+  const phase = mesocyclePhase({ anchorDate: routine.cycleAnchor, date, experience: cycle.experience, starter: cycle.starter });
   return { routineName: routine.name, date, dayName: day.dayName, title: day.title, phase, items };
 }
 
@@ -437,7 +441,7 @@ export async function getWeekPlan(userId: string, date: string = today(), weekOf
     routineName: routine.name,
     weekStart: start,
     weekEnd: end,
-    cycle: cycleStatus(routine.cycleAnchor, cycle.experience, phaseDate),
+    cycle: cycleStatus(cycle, routine.cycleAnchor, phaseDate),
     days,
     routineStartedOn: routine.startedOn,
     planStartsOn: planStartDate({ scheduledDays: routine.days.map((d) => d.dayOfWeek), routineStartedOn: routine.startedOn, today: date }),

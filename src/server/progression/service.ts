@@ -1,12 +1,15 @@
 import { and, inArray } from "drizzle-orm";
 import { getDb, type DbExecutor } from "@/db/client";
-import { exercises, type ExerciseRow } from "@/db/schema";
+import { exercises, type AthleteProfileRow, type ExerciseRow } from "@/db/schema";
+import { bmi, needsConservativeStart } from "@/domain/bodyMetrics";
 import {
   applyPhaseToCardio,
   applyPhaseToStrength,
   mesocycleAnchor,
   mesocyclePhase,
+  starterWindow,
   type PhaseTarget,
+  type StarterWindow,
 } from "@/domain/periodization";
 import {
   recommendCardio,
@@ -68,16 +71,45 @@ export interface CycleContext {
   /** Null without an active routine (no planned cycle). */
   anchorDate: string | null;
   experience: Experience;
+  /** The routine's 2-week conservative start; null when the athlete does not need one. */
+  starter?: StarterWindow | null;
+}
+
+/** Profile fields that decide whether a new routine starts conservatively. */
+export type StarterProfile = Pick<
+  AthleteProfileRow,
+  "experience" | "birthYear" | "bodyweightKg" | "heightCm" | "activityLevel" | "injuries"
+>;
+
+/** The cycle context of a routine (anchor and start date) for this athlete. Pure. */
+export function cycleContextOf(
+  profile: StarterProfile,
+  routine: { cycleAnchor: string; startedOn: string } | null,
+  date: string = today(),
+): CycleContext {
+  if (!routine) return { anchorDate: null, experience: profile.experience, starter: null };
+  const conservative = needsConservativeStart({
+    age: profile.birthYear !== null ? Number(date.slice(0, 4)) - profile.birthYear : null,
+    bmi: profile.bodyweightKg !== null && profile.heightCm !== null ? bmi(profile.bodyweightKg, profile.heightCm) : null,
+    activity: profile.activityLevel,
+    injuries: profile.injuries,
+    experience: profile.experience,
+  });
+  return {
+    anchorDate: routine.cycleAnchor,
+    experience: profile.experience,
+    starter: conservative ? starterWindow(routine.startedOn) : null,
+  };
 }
 
 export async function getCycleContext(userId: string, db: DbExecutor = getDb()): Promise<CycleContext> {
   const [routine, profile] = await Promise.all([getActiveRoutineRow(db, userId), ensureProfileRow(db, userId)]);
-  return {
-    anchorDate: routine
-      ? mesocycleAnchor({ cycleStartDate: routine.cycleStartDate, routineStartedOn: today(routine.createdAt) })
-      : null,
-    experience: profile.experience,
-  };
+  if (!routine) return cycleContextOf(profile, null);
+  const startedOn = today(routine.createdAt);
+  return cycleContextOf(profile, {
+    cycleAnchor: mesocycleAnchor({ cycleStartDate: routine.cycleStartDate, routineStartedOn: startedOn }),
+    startedOn,
+  });
 }
 
 export interface RecommendationOptions {
@@ -163,7 +195,9 @@ function buildRecommendation(
   sessions: { cardio: CardioSessionDetail[]; strength: StrengthSessionDetail[] },
 ): Recommendation {
   const ref = { id: exercise.id, name: exercise.name, muscleGroup: exercise.muscleGroup };
-  const phase = cycle.anchorDate ? mesocyclePhase({ anchorDate: cycle.anchorDate, date, experience: cycle.experience }) : null;
+  const phase = cycle.anchorDate
+    ? mesocyclePhase({ anchorDate: cycle.anchorDate, date, experience: cycle.experience, starter: cycle.starter })
+    : null;
 
   if (exercise.type === "cardio") {
     const last = sessions.cardio[0] ?? null;

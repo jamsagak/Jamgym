@@ -105,6 +105,10 @@ export const ACTIVITY_FACTORS: Record<ActivityLevel, number> = {
   very_active: 1.9,
 };
 
+/**
+ * Total daily energy: BMR × an activity factor. The factors already include exercise, so the
+ * activity question counts the training too (nothing else adds workout calories on top).
+ */
 export function tdee(bmrKcal: number, activity: ActivityLevel): number {
   return Math.round(bmrKcal * ACTIVITY_FACTORS[activity]);
 }
@@ -123,13 +127,19 @@ export interface CalorieTarget extends Range {
   explanation: string;
 }
 
+export const MINOR_CALORIES_EXPLANATION =
+  "Calorías de mantenimiento: a tu edad sigues creciendo, así que no recomendamos comer de menos. Come suficiente para crecer, entrenar y recuperarte.";
+
 /**
  * Daily calories by goal: fat loss ≈ TDEE −15–20 % (never below BMR), recomposition
  * ≈ −10 % (never below BMR), hypertrophy ≈ +5–10 %, strength / general ≈ maintenance
- * (±5 %). Rounded to 10 kcal.
+ * (±5 %). Minors (under 18) always get maintenance: no deficits while growing. Rounded to 10 kcal.
  */
-export function calorieTarget(tdeeKcal: number, bmrKcal: number, goal: Goal): CalorieTarget {
+export function calorieTarget(tdeeKcal: number, bmrKcal: number, goal: Goal, opts: { minor?: boolean } = {}): CalorieTarget {
   const r10 = (n: number) => round(n, 10);
+  if (opts.minor) {
+    return { min: r10(tdeeKcal * 0.95), max: r10(tdeeKcal * 1.05), target: r10(tdeeKcal), explanation: MINOR_CALORIES_EXPLANATION };
+  }
   if (goal === "fat_loss") {
     const min = r10(Math.max(bmrKcal, tdeeKcal * 0.8));
     const max = r10(Math.max(bmrKcal, tdeeKcal * 0.85));
@@ -203,7 +213,7 @@ export function proteinTarget(p: {
       max: r5(Math.min(cap, lean * 2.6)),
       target: r5(Math.min(cap, lean * perLean)),
       basis: "lean_mass",
-      explanation: `Calculado sobre tu masa magra (~${lean} kg).`,
+      explanation: `Calculado sobre tu masa magra (~${String(lean).replace(".", ",")} kg).`,
     };
   }
   let reference = p.weightKg;
@@ -349,11 +359,20 @@ export interface RepRanges {
 
 const STRENGTH_COMPOUND: Range = { min: 3, max: 6 };
 
+const GENTLE_REPS: RepRanges = {
+  compound: { min: 8, max: 12 },
+  accessory: { min: 10, max: 15 },
+  explanation: "Cargas moderadas para ganar base con seguridad: básicos a 8–12 repeticiones y accesorios a 10–15, sin llegar al fallo.",
+};
+
 /**
  * Rep ranges by primary goal. Strength as a secondary goal (primary not strength)
  * adds `firstCompound`: the day's first main lift at 3–6 reps with 2–3 min rests.
+ * A deconditioned start (see isDeconditioned) always uses moderate loads: no heavy
+ * low-rep work, whatever the goal.
  */
-export function repRanges(goal: Goal, secondary: readonly Goal[] = []): RepRanges {
+export function repRanges(goal: Goal, secondary: readonly Goal[] = [], opts: { deconditioned?: boolean } = {}): RepRanges {
+  if (opts.deconditioned) return GENTLE_REPS;
   const base = primaryRepRanges(goal);
   if (goal === "strength" || !secondary.includes("strength")) return base;
   return {
@@ -446,11 +465,27 @@ export function cardioGuidance(activity: ActivityLevel, goal: Goal, secondary: r
 // Safety
 // ---------------------------------------------------------------------------
 
-export type SafetyFlagCode = "age_50_plus" | "bmi_35_plus" | "sedentary_injuries" | "injuries";
+export type SafetyFlagCode = "minor" | "age_50_plus" | "bmi_35_plus" | "gentle_start" | "sedentary_injuries" | "injuries";
 
 export interface SafetyFlag {
   code: SafetyFlagCode;
   message: string;
+}
+
+/** Under 18: maintenance calories, youth BMI percentiles instead of adult bands. */
+export function isMinor(age: number | null): boolean {
+  return age !== null && age < 18;
+}
+
+/**
+ * A deconditioned or higher-risk start: over 65, BMI over 35, or a beginner who moves little
+ * (sedentary or lightly active). The starter routine then uses machine and dumbbell variants
+ * instead of barbell squats, deadlifts and pull-ups, with moderate rep ranges.
+ */
+export function isDeconditioned(p: { age: number | null; bmi: number | null; activity: ActivityLevel | null; experience: Experience }): boolean {
+  if (p.age !== null && p.age > 65) return true;
+  if (p.bmi !== null && p.bmi > 35) return true;
+  return p.experience === "beginner" && (p.activity === "sedentary" || p.activity === "light");
 }
 
 export const SAFETY_DISCLAIMER =
@@ -461,9 +496,18 @@ export function safetyFlags(p: {
   bmi: number | null;
   activity: ActivityLevel | null;
   injuries: string | null;
+  /** Optional: adds the gentle-start note for deconditioned beginners. */
+  experience?: Experience;
 }): SafetyFlag[] {
   const flags: SafetyFlag[] = [];
   const hasInjuries = Boolean(p.injuries?.trim());
+  if (isMinor(p.age)) {
+    flags.push({
+      code: "minor",
+      message:
+        "Como tienes menos de 18 años, tu plan es de mantenimiento: nada de dietas para bajar de peso mientras creces. Prioriza la técnica con cargas moderadas, entrena con la supervisión de un entrenador y, si quieres cambiar tu peso, consúltalo con tu médico.",
+    });
+  }
   if (p.age !== null && p.age >= 50) {
     flags.push({
       code: "age_50_plus",
@@ -474,6 +518,13 @@ export function safetyFlags(p: {
     flags.push({
       code: "bmi_35_plus",
       message: "Empezaremos con cargas bajas y cardio de bajo impacto (caminar, bici, elíptica) para cuidar tus articulaciones.",
+    });
+  }
+  if (p.experience && isDeconditioned({ age: p.age, bmi: p.bmi, activity: p.activity, experience: p.experience })) {
+    flags.push({
+      code: "gentle_start",
+      message:
+        "Tu rutina inicial usa máquinas y mancuernas en lugar de sentadilla con barra, peso muerto y dominadas, con cargas moderadas. Cuando ganes base, tu entrenador te ayuda a pasar a la barra.",
     });
   }
   // Honest about what the app does: the starter routine only leaves out exercises for the
@@ -530,6 +581,8 @@ export interface GuidelinesInput {
 
 export interface BodySummary {
   age: number | null;
+  /** Under 18: the adult BMI bands do not apply (bmiCategory, bmiLabel and bmiGauge are null). */
+  minor: boolean;
   bmi: number | null;
   bmiCategory: BmiCategory | null;
   bmiLabel: string | null;
@@ -565,12 +618,35 @@ export interface TrainingGuidelines {
   weightGoal: WeightGoalTimeline | null;
   /** Recommended weight in three levels (healthy BMI range, body-fat range, first milestone). */
   weightRecommendation: WeightRecommendation;
-  safety: { conservativeStart: boolean; startRpe: Range; flags: SafetyFlag[]; disclaimer: string };
+  safety: {
+    /** First STARTER_DAYS (2 weeks) of a new routine at RPE 6–7; it ends on its own afterwards. */
+    conservativeStart: boolean;
+    startRpe: Range;
+    /** Machine and dumbbell variants and moderate reps (see isDeconditioned). */
+    deconditioned: boolean;
+    flags: SafetyFlag[];
+    disclaimer: string;
+  };
   /** Profile fields that are missing and limit these guidelines. */
   missing: string[];
 }
 
 export const DEFAULT_SESSION_MINUTES = 60;
+
+/**
+ * Whether a new routine starts with the 2-week conservative period (RPE 6–7): any safety flag,
+ * a beginner or a sedentary athlete (a missing activity level counts as sedentary).
+ */
+export function needsConservativeStart(p: {
+  age: number | null;
+  bmi: number | null;
+  activity: ActivityLevel | null;
+  injuries: string | null;
+  experience: Experience;
+}): boolean {
+  if (p.experience === "beginner" || (p.activity ?? "sedentary") === "sedentary") return true;
+  return safetyFlags(p).length > 0;
+}
 
 export function buildTrainingGuidelines(input: GuidelinesInput, currentYear: number): TrainingGuidelines {
   const missing: string[] = [];
@@ -583,7 +659,9 @@ export function buildTrainingGuidelines(input: GuidelinesInput, currentYear: num
 
   const age = input.birthYear !== null ? ageFromBirthYear(input.birthYear, currentYear) : null;
   const bmiValue = input.weightKg !== null && input.heightCm !== null ? bmi(input.weightKg, input.heightCm) : null;
-  const category = bmiValue !== null ? bmiCategory(bmiValue) : null;
+  const minor = isMinor(age);
+  // Adult BMI bands do not apply under 18 (youth BMI uses percentiles by age and sex).
+  const category = bmiValue !== null && !minor ? bmiCategory(bmiValue) : null;
   const lean = input.weightKg !== null && input.bodyFatPct !== null ? leanMassKg(input.weightKg, input.bodyFatPct) : null;
   const mifflin =
     input.weightKg !== null && input.heightCm !== null && age !== null && input.sex !== null
@@ -597,7 +675,7 @@ export function buildTrainingGuidelines(input: GuidelinesInput, currentYear: num
 
   let nutrition: NutritionGuidelines | null = null;
   if (bmrKcal !== null && tdeeKcal !== null && input.weightKg !== null) {
-    const calories = calorieTarget(tdeeKcal, bmrKcal, input.goal);
+    const calories = calorieTarget(tdeeKcal, bmrKcal, input.goal, { minor });
     const proteinG = proteinTarget({
       weightKg: input.weightKg,
       heightCm: input.heightCm,
@@ -613,8 +691,9 @@ export function buildTrainingGuidelines(input: GuidelinesInput, currentYear: num
       waterGlasses: waterGlasses(waterL),
     };
   }
+  // Minors get maintenance calories only, so there is no timeline towards a different weight.
   const weightGoal =
-    input.weightKg !== null && input.targetWeightKg != null
+    input.weightKg !== null && input.targetWeightKg != null && !minor
       ? weightGoalTimeline({
           currentKg: input.weightKg,
           targetKg: input.targetWeightKg,
@@ -633,17 +712,20 @@ export function buildTrainingGuidelines(input: GuidelinesInput, currentYear: num
   });
 
   const secondary = secondaryGoals(input.goals?.length ? input.goals : [input.goal], input.goal);
-  const flags = safetyFlags({ age, bmi: bmiValue, activity: input.activityLevel, injuries: input.injuries });
-  const conservativeStart = flags.length > 0 || input.experience === "beginner" || activity === "sedentary";
+  const risk = { age, bmi: bmiValue, activity: input.activityLevel, injuries: input.injuries, experience: input.experience };
+  const flags = safetyFlags(risk);
+  const conservativeStart = needsConservativeStart(risk);
+  const deconditioned = isDeconditioned(risk);
 
   return {
     goals: { primary: input.goal, secondary },
     body: {
       age,
+      minor,
       bmi: bmiValue,
       bmiCategory: category,
       bmiLabel: category ? BMI_CATEGORY_LABELS[category] : null,
-      bmiGauge: bmiValue !== null ? bmiGauge(bmiValue) : null,
+      bmiGauge: bmiValue !== null && !minor ? bmiGauge(bmiValue) : null,
       leanMassKg: lean,
       bmrMifflin: mifflin,
       bmrKatchMcArdle: katch,
@@ -652,7 +734,7 @@ export function buildTrainingGuidelines(input: GuidelinesInput, currentYear: num
     },
     nutrition,
     split: recommendSplit(input.daysPerWeek, input.sessionMinutes ?? DEFAULT_SESSION_MINUTES, input.experience),
-    reps: repRanges(input.goal, secondary),
+    reps: repRanges(input.goal, secondary, { deconditioned }),
     cardio: cardioGuidance(activity, input.goal, secondary),
     rest: restBetweenSets(input.goal),
     weightGoal,
@@ -660,6 +742,7 @@ export function buildTrainingGuidelines(input: GuidelinesInput, currentYear: num
     safety: {
       conservativeStart,
       startRpe: conservativeStart ? { min: 6, max: 7 } : { min: 7, max: 8 },
+      deconditioned,
       flags,
       disclaimer: SAFETY_DISCLAIMER,
     },

@@ -10,7 +10,9 @@ import {
   calorieTarget,
   cardioGuidance,
   exercisesPerSession,
+  isDeconditioned,
   leanMassKg,
+  needsConservativeStart,
   proteinTarget,
   recommendSplit,
   repRanges,
@@ -287,5 +289,132 @@ describe("buildTrainingGuidelines", () => {
     expect(g.cardio.minutesPerSession).toEqual({ min: 10, max: 20 });
     expect(g.safety).toMatchObject({ conservativeStart: true, startRpe: { min: 6, max: 7 } });
     expect(g.split.exercisesPerSession).toEqual({ min: 5, max: 6 });
+  });
+});
+
+describe("minors (14–17)", () => {
+  const teen: GuidelinesInput = {
+    birthYear: 2010,
+    sex: "female",
+    heightCm: 160,
+    weightKg: 70,
+    bodyFatPct: null,
+    activityLevel: "light",
+    goal: "fat_loss",
+    experience: "beginner",
+    daysPerWeek: 3,
+    sessionMinutes: 45,
+    injuries: null,
+    targetWeightKg: 60,
+    startDate: "2026-12-14",
+  };
+
+  it("get maintenance calories only, whatever the goal", () => {
+    const g = buildTrainingGuidelines(teen, 2026);
+    expect(g.body).toMatchObject({ age: 16, minor: true });
+    const tdeeKcal = g.body.tdeeKcal!;
+    expect(g.nutrition!.calories.target).toBe(Math.round(tdeeKcal / 10) * 10);
+    expect(g.nutrition!.calories.min).toBeGreaterThanOrEqual(Math.round((tdeeKcal * 0.95) / 10) * 10);
+    for (const goal of ["hypertrophy", "recomposition", "strength"] as const) {
+      expect(buildTrainingGuidelines({ ...teen, goal }, 2026).nutrition!.calories.target).toBe(g.nutrition!.calories.target);
+    }
+    expect(calorieTarget(2000, 1400, "fat_loss", { minor: true })).toMatchObject({ target: 2000, min: 1900, max: 2100 });
+  });
+
+  it("flag the adult BMI bands as not applicable and skip the weight-loss timeline", () => {
+    const g = buildTrainingGuidelines(teen, 2026);
+    expect(g.body.bmi).toBe(27.3);
+    expect(g.body).toMatchObject({ bmiCategory: null, bmiLabel: null, bmiGauge: null });
+    expect(g.weightGoal).toBeNull();
+    expect(g.weightRecommendation.healthy).toBeNull();
+  });
+
+  it("get a youth note and the conservative start", () => {
+    const g = buildTrainingGuidelines({ ...teen, experience: "intermediate", activityLevel: "active" }, 2026);
+    expect(g.safety.flags[0]!.code).toBe("minor");
+    expect(g.safety.flags[0]!.message).toMatch(/menos de 18 años/);
+    expect(g.safety.conservativeStart).toBe(true);
+  });
+
+  it("adults from 18 keep the usual deficit and BMI bands", () => {
+    const g = buildTrainingGuidelines({ ...teen, birthYear: 2008 }, 2026);
+    expect(g.body).toMatchObject({ age: 18, minor: false, bmiCategory: "overweight" });
+    expect(g.nutrition!.calories.target).toBeLessThan(g.body.tdeeKcal!);
+    expect(g.weightGoal).not.toBeNull();
+    expect(g.safety.flags.map((f) => f.code)).not.toContain("minor");
+  });
+});
+
+describe("deconditioned start", () => {
+  it("over 65, BMI over 35, or a beginner who barely moves", () => {
+    const fit = { age: 40, bmi: 24, activity: "moderate" as const, experience: "beginner" as const };
+    expect(isDeconditioned(fit)).toBe(false);
+    expect(isDeconditioned({ ...fit, age: 66 })).toBe(true);
+    expect(isDeconditioned({ ...fit, age: 65 })).toBe(false);
+    expect(isDeconditioned({ ...fit, bmi: 35.1 })).toBe(true);
+    expect(isDeconditioned({ ...fit, activity: "sedentary" })).toBe(true);
+    expect(isDeconditioned({ ...fit, activity: "light" })).toBe(true);
+    expect(isDeconditioned({ ...fit, activity: "sedentary", experience: "intermediate" })).toBe(false);
+  });
+
+  it("uses moderate rep ranges whatever the goal (no heavy low-rep work)", () => {
+    for (const goal of ["strength", "hypertrophy", "fat_loss"] as const) {
+      const reps = repRanges(goal, ["strength"], { deconditioned: true });
+      expect(reps.compound).toEqual({ min: 8, max: 12 });
+      expect(reps.firstCompound).toBeUndefined();
+    }
+  });
+
+  it("an 85-year-old at BMI 59 gets the deconditioned plan and a note about it", () => {
+    const g = buildTrainingGuidelines(
+      {
+        birthYear: 1941,
+        sex: "female",
+        heightCm: 155,
+        weightKg: 142,
+        bodyFatPct: null,
+        activityLevel: "sedentary",
+        goal: "strength",
+        experience: "beginner",
+        daysPerWeek: 3,
+        sessionMinutes: 45,
+        injuries: null,
+      },
+      2026,
+    );
+    expect(g.safety.deconditioned).toBe(true);
+    expect(g.reps.compound).toEqual({ min: 8, max: 12 });
+    expect(g.safety.flags.map((f) => f.code)).toContain("gentle_start");
+  });
+
+  it("needsConservativeStart matches the guidelines", () => {
+    const risk = { age: 30, bmi: 24, activity: "moderate" as const, injuries: null, experience: "intermediate" as const };
+    expect(needsConservativeStart(risk)).toBe(false);
+    expect(needsConservativeStart({ ...risk, activity: null })).toBe(true);
+    expect(needsConservativeStart({ ...risk, injuries: "rodilla" })).toBe(true);
+    expect(needsConservativeStart({ ...risk, age: 16 })).toBe(true);
+  });
+});
+
+describe("activity factor", () => {
+  it("already counts the training: nothing adds workout calories on top", () => {
+    const g = buildTrainingGuidelines(
+      {
+        birthYear: 1996,
+        sex: "male",
+        heightCm: 180,
+        weightKg: 80,
+        bodyFatPct: null,
+        activityLevel: "moderate",
+        goal: "general",
+        experience: "intermediate",
+        daysPerWeek: 6,
+        sessionMinutes: 90,
+        injuries: null,
+      },
+      2026,
+    );
+    expect(g.body.tdeeKcal).toBe(tdee(g.body.bmrKcal!, "moderate"));
+    expect(g.nutrition!.calories.target).toBe(Math.round(g.body.tdeeKcal! / 10) * 10);
   });
 });

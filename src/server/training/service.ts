@@ -16,6 +16,7 @@ import { mesocyclePhase, phaseTarget, type PhaseTarget } from "@/domain/periodiz
 import { GUIDE_IMAGE_PATH_RE } from "@/domain/exerciseGuide";
 import {
   buildWarmUp,
+  cardioMinutesThatFit,
   dayRestSeconds,
   estimateSessionMinutes,
   isCompoundExercise,
@@ -28,7 +29,7 @@ import { ensureProfileRow } from "../athlete/repository";
 import { today } from "../clock";
 import { UserFacingError } from "../errors";
 import { getTrainingStreak } from "../gamification/service";
-import { getRecommendations, type CycleContext } from "../progression/service";
+import { cycleContextOf, getRecommendations } from "../progression/service";
 import { getActiveRoutine } from "../routines/service";
 import { finishSessionSchema, trainingDayOverrideSchema, type FinishSessionInput } from "../schemas";
 import { exerciseVisibleTo } from "../exercises/visibility";
@@ -127,7 +128,7 @@ export async function getTrainingPlan(
   ]);
   const byId = new Map(rows.map((r) => [r.id, r]));
   const loggedToday = new Set(logged);
-  const cycle: CycleContext = { anchorDate: routine.cycleAnchor, experience: profile.experience };
+  const cycle = cycleContextOf(profile, routine, date);
 
   const usable = planned.filter((e) => byId.has(e.exerciseId));
   const recommendations = await getRecommendations(
@@ -202,6 +203,23 @@ export async function getTrainingPlan(
     })),
     equipment,
   );
+  // A cardio block never stretches the session past the length the athlete chose.
+  let usedMinutes = estimateSessionMinutes(
+    items.filter((i) => !i.cardio).map((i) => ({ type: "strength" as const, sets: i.strength?.sets ?? 0, restSec: i.restSec })),
+    warmUp.minutes,
+  );
+  for (const item of items) {
+    if (!item.cardio) continue;
+    const fit = cardioMinutesThatFit(item.cardio.durationMin, profile.sessionMinutes, usedMinutes);
+    if (fit < item.cardio.durationMin) {
+      item.cardio = {
+        ...item.cardio,
+        durationMin: fit,
+        reason: `${fit} minutos, para que la sesión no pase de los ${profile.sessionMinutes} min que elegiste. Si tienes más tiempo, puedes seguir a ritmo cómodo.`,
+      };
+    }
+    usedMinutes += item.cardio.durationMin;
+  }
   const estimatedMinutes = estimateSessionMinutes(
     items.map((i) =>
       i.cardio ? { type: "cardio", durationMin: i.cardio.durationMin } : { type: "strength", sets: i.strength?.sets ?? 0, restSec: i.restSec },
@@ -228,7 +246,7 @@ export async function getTrainingPlan(
     routineName: routine.name,
     isToday: isoDayOfWeek(date) === dayOfWeek,
     goal: profile.goal,
-    phase: phaseTarget(mesocyclePhase({ anchorDate: routine.cycleAnchor, date, experience: profile.experience })),
+    phase: phaseTarget(mesocyclePhase({ anchorDate: routine.cycleAnchor, date, experience: profile.experience, starter: cycle.starter })),
     items,
     warmUp,
     estimatedMinutes,

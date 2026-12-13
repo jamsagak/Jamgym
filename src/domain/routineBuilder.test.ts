@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { cardioGuidance, recommendSplit, repRanges } from "./bodyMetrics";
+import { buildTrainingGuidelines, cardioGuidance, recommendSplit, repRanges } from "./bodyMetrics";
 import { isAvailableWithEquipment } from "./equipment";
-import { buildStarterRoutine, isEquipmentCompatible, spreadTrainingDays, type CatalogExercise } from "./routineBuilder";
+import { isCompoundExercise } from "./training";
+import {
+  buildStarterRoutine,
+  buildStarterRoutineFor,
+  isEquipmentCompatible,
+  routineVolume,
+  spreadTrainingDays,
+  type CatalogExercise,
+} from "./routineBuilder";
 import type { MuscleGroup } from "./types";
 
 let n = 0;
@@ -242,5 +250,146 @@ describe("buildStarterRoutine: split balance and injuries", () => {
 
     const shoulder = buildStarterRoutine({ ...base, trainingDays: [1, 3, 5], split, injuryAreas: ["shoulder"] });
     expect(names(shoulder).some((n) => /Press militar|Press de hombros/.test(n))).toBe(false);
+  });
+});
+
+describe("buildStarterRoutine: deconditioned starts, compounds and short sessions", () => {
+  const GYM: CatalogExercise[] = [
+    ...CATALOG,
+    ex("Peso muerto", "back", "Barra", 3, 6),
+    ex("Dominadas", "back", "Peso corporal", 4, 10),
+    ex("Dominada asistida", "back", "Máquina"),
+    ex("Remo sentado en máquina", "back", "Máquina"),
+    ex("Press de pecho en máquina", "chest", "Máquina"),
+    ex("Press de hombros en máquina", "shoulders", "Máquina"),
+    ex("Sentadilla hack", "legs", "Máquina"),
+    ex("Extensión de cuádriceps", "legs", "Máquina", 10, 15),
+  ];
+  const gymById = new Map(GYM.map((e) => [e.id, e]));
+  const names = (r: ReturnType<typeof buildStarterRoutine>) => r.days.flatMap((d) => d.exercises.map((e) => gymById.get(e.exerciseId)!.name));
+  const base = {
+    trainingDays: [1, 3, 5],
+    split: recommendSplit(3, 60, "beginner"),
+    reps: repRanges("strength"),
+    cardio: cardioGuidance("sedentary", "strength"),
+    equipmentAccess: "full_gym" as const,
+    conservativeStart: true,
+    catalog: GYM,
+  };
+
+  it("the plain routine uses barbell squats, deadlifts and pull-ups", () => {
+    const plain = names(buildStarterRoutine(base));
+    expect(plain).toEqual(expect.arrayContaining(["Sentadilla", "Peso muerto"]));
+  });
+
+  it("deconditioned: machine or dumbbell variants instead of barbell squat, deadlift and pull-ups", () => {
+    const routine = buildStarterRoutine({ ...base, reps: repRanges("strength", [], { deconditioned: true }), deconditioned: true });
+    const list = names(routine);
+    for (const risky of ["Sentadilla", "Peso muerto", "Dominadas", "Dominada asistida", "Sentadilla hack", "Remo con barra", "Press militar", "Swing con kettlebell"]) {
+      expect(list).not.toContain(risky);
+    }
+    // Machines lead each muscle: leg press, machine chest press, a machine or cable row.
+    const [a] = routine.days.map((d) => d.exercises.map((e) => gymById.get(e.exerciseId)!));
+    expect(a!.slice(0, 2).map((e) => e.name)).toEqual(["Prensa", "Press de pecho en máquina"]);
+    expect(["Máquina", "Polea"]).toContain(a![2]!.equipment);
+    // Rotated days keep a compound, non-barbell main lift.
+    for (const day of routine.days) {
+      const main = gymById.get(day.exercises[0]!.exerciseId)!;
+      expect(main.muscleGroup).toBe("legs");
+      expect(main.equipment).not.toBe("Barra");
+      expect(isCompoundExercise(main)).toBe(true);
+    }
+    // Moderate reps on the main lifts (8–12), never heavy.
+    const strength = routine.days.flatMap((d) => d.exercises).filter((e) => gymById.get(e.exerciseId)!.type === "strength" && e.repMin < 20);
+    for (const e of strength) expect(e.repMin).toBeGreaterThanOrEqual(8);
+  });
+
+  it("a compound lift gets the compound range wherever it lands; heavy lifts never go above 10 reps", () => {
+    // Full body: the back slot is the third one; the deadlift used to get the 10–15 accessory range.
+    const routine = buildStarterRoutine({ ...base, reps: repRanges("general"), conservativeStart: false });
+    const deadlifts = routine.days.flatMap((d) => d.exercises).filter((e) => gymById.get(e.exerciseId)!.name === "Peso muerto");
+    expect(deadlifts.length).toBeGreaterThan(0);
+    for (const e of deadlifts) expect(e).toMatchObject({ repMin: 8, repMax: 10 });
+    const squats = routine.days.flatMap((d) => d.exercises).filter((e) => gymById.get(e.exerciseId)!.name === "Sentadilla");
+    for (const e of squats) expect(e.repMax).toBeLessThanOrEqual(10);
+  });
+
+  it("30-minute sessions get no cardio block on strength days; longer ones keep it", () => {
+    const cardioDays = (r: ReturnType<typeof buildStarterRoutine>) =>
+      r.days.filter((d) => d.exercises.some((e) => gymById.get(e.exerciseId)!.type === "cardio")).length;
+    expect(cardioDays(buildStarterRoutine({ ...base, sessionMinutes: 30 }))).toBe(0);
+    expect(cardioDays(buildStarterRoutine({ ...base, sessionMinutes: 45 }))).toBe(2);
+    // Cardio-and-core days are cardio days whatever the length.
+    const five = buildStarterRoutine({
+      ...base,
+      trainingDays: [1, 2, 3, 4, 5],
+      split: recommendSplit(5, 30, "beginner"),
+      sessionMinutes: 30,
+    });
+    expect(cardioDays(five)).toBe(1);
+  });
+});
+
+describe("buildStarterRoutineFor and routineVolume", () => {
+  const guidelines = buildTrainingGuidelines(
+    {
+      birthYear: 1996,
+      sex: "male",
+      heightCm: 180,
+      weightKg: 80,
+      bodyFatPct: null,
+      activityLevel: "moderate",
+      goal: "hypertrophy",
+      experience: "intermediate",
+      daysPerWeek: 3,
+      sessionMinutes: 60,
+      injuries: "me molesta la rodilla",
+    },
+    2026,
+  );
+  const profile = {
+    trainingDays: [1, 3, 5],
+    daysPerWeek: 3,
+    equipmentAccess: "full_gym" as const,
+    equipment: null,
+    focusAreas: null,
+    injuries: "me molesta la rodilla",
+    sessionMinutes: 60,
+  };
+
+  it("builds the same routine as buildStarterRoutine with the guidelines (injuries included)", () => {
+    const built = buildStarterRoutineFor(profile, guidelines, CATALOG);
+    expect(built).toEqual(
+      buildStarterRoutine({
+        trainingDays: [1, 3, 5],
+        split: guidelines.split,
+        reps: guidelines.reps,
+        cardio: guidelines.cardio,
+        equipmentAccess: "full_gym",
+        equipment: null,
+        focusAreas: null,
+        conservativeStart: guidelines.safety.conservativeStart,
+        deconditioned: false,
+        sessionMinutes: 60,
+        catalog: CATALOG,
+        injuryAreas: ["knee"],
+      }),
+    );
+    expect(built.days.flatMap((d) => d.exercises.map((e) => byId.get(e.exerciseId)!.name))).not.toContain("Sentadilla");
+  });
+
+  it("counts the weekly sets per muscle the routine actually has", () => {
+    const built = buildStarterRoutineFor(profile, guidelines, CATALOG);
+    const volume = routineVolume(built, CATALOG);
+    const expected: Record<string, number> = {};
+    for (const e of built.days.flatMap((d) => d.exercises)) {
+      const ex = byId.get(e.exerciseId)!;
+      if (ex.type === "strength") expected[ex.muscleGroup] = (expected[ex.muscleGroup] ?? 0) + e.sets;
+    }
+    expect(volume.setsByMuscle).toEqual(expected);
+    expect(volume.exercisesPerDay).toEqual({ min: 5, max: 5 });
+    expect(volume.setsPerExercise).toEqual({ min: 3, max: 3 });
+    expect(volume.cardioDays).toBe(2);
+    expect(routineVolume({ name: "x", days: [] }, CATALOG)).toEqual({ setsByMuscle: {}, exercisesPerDay: null, setsPerExercise: null, cardioDays: 0 });
   });
 });

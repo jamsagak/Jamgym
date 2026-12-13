@@ -238,6 +238,19 @@ export function estimateSessionMinutes(items: readonly DurationItem[], warmUpMin
   return Math.round(seconds / 60 + warmUpMinutes);
 }
 
+/** Shortest cardio block the plan prescribes when it has to be trimmed to the session length. */
+export const MIN_CARDIO_BLOCK_MIN = 5;
+
+/**
+ * Minutes of a planned cardio block that fit in the chosen session length once the strength
+ * work and warm-up (`otherMinutes`) are done: the planned minutes when they fit (or without a
+ * session length), otherwise what is left, never under MIN_CARDIO_BLOCK_MIN.
+ */
+export function cardioMinutesThatFit(plannedMin: number, sessionMinutes: number | null, otherMinutes: number): number {
+  if (!sessionMinutes || sessionMinutes <= 0) return plannedMin;
+  return Math.min(plannedMin, Math.max(MIN_CARDIO_BLOCK_MIN, Math.floor(sessionMinutes - otherMinutes)));
+}
+
 // ---------------------------------------------------------------------------
 // Effort chips
 // ---------------------------------------------------------------------------

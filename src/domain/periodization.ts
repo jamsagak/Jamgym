@@ -16,6 +16,10 @@
  * - Week 4 "Descarga": ~40 % fewer sets (at least 2, or 1 if the exercise has a single
  *   set), ~10 % less load rounded to the increment, RPE 5–6; cardio ~30 % shorter.
  *
+ * Conservative start: when the athlete needs it (beginners, sedentary, safety flags), the first
+ * STARTER_DAYS (2 weeks) after a new routine starts are capped at RPE 6–7. It ends on its own:
+ * from day 15 the cycle's normal effort applies.
+ *
  * Anchor: cycles start on a Monday. A routine started Monday–Thursday anchors to the
  * Monday of that week (week 1 already counts). Started Friday–Sunday, the few days left
  * are not a training week: the anchor is the next Monday and those days are "Semana 0 ·
@@ -32,6 +36,24 @@ export const DELOAD_WEEK_INDEX = 3;
 export const DELOAD_SETS_FACTOR = 0.6;
 export const DELOAD_LOAD_FACTOR = 0.9;
 export const DELOAD_CARDIO_FACTOR = 0.7;
+
+/** Length of the conservative start of a new routine, in days (2 weeks). */
+export const STARTER_DAYS = 14;
+const STARTER_RPE: EffortRange = { min: 6, max: 7 };
+const STARTER_EXPLANATION =
+  "Primeras 2 semanas de tu rutina: esfuerzo moderado (te quedan 3–4 repeticiones) para que tu cuerpo se adapte. Después sigue el ciclo normal.";
+const STARTER_NOTE = "Primeras 2 semanas de tu rutina: termina cada serie con 3–4 repeticiones en reserva. Después subimos el esfuerzo.";
+
+/** The conservative start of a routine: from its first day (inclusive) to `until` (exclusive). */
+export interface StarterWindow {
+  from: string;
+  until: string;
+}
+
+/** The 2-week conservative start of a routine that started on `routineStartedOn`. */
+export function starterWindow(routineStartedOn: string): StarterWindow {
+  return { from: routineStartedOn, until: addDays(routineStartedOn, STARTER_DAYS) };
+}
 
 export type MesocyclePhaseKey = "adaptation" | "base" | "load" | "peak" | "deload";
 
@@ -58,6 +80,8 @@ export interface MesocycleWeek {
 export interface MesocyclePhase extends MesocycleWeek {
   /** 1, 2, 3…; 0 during the adaptation days before the first cycle. */
   cycle: number;
+  /** Inside the 2-week conservative start of the routine (effort capped at RPE 6–7). */
+  starter: boolean;
   /** "Ciclo 1 · Semana 2 — Carga" or "Semana 0 · Adaptación". */
   title: string;
   anchorDate: string;
@@ -157,16 +181,30 @@ function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 }
 
-/** Phase of the training week that contains `date`. */
-export function mesocyclePhase({
-  anchorDate,
-  date,
-  experience,
-}: {
+/**
+ * Phase of the training week that contains `date`. Dates inside `starter` (see starterWindow)
+ * are in the conservative start: effort capped at RPE 6–7 (deload weeks keep their lighter target).
+ */
+export function mesocyclePhase(input: {
   anchorDate: string;
   date: string;
   experience: Experience;
+  starter?: StarterWindow | null;
 }): MesocyclePhase {
+  const phase = cyclePhase(input);
+  const { starter, date } = input;
+  if (!starter || date < starter.from || date >= starter.until || phase.phase === "deload") return phase;
+  const rpeRange = { min: Math.min(phase.rpeRange.min, STARTER_RPE.min), max: Math.min(phase.rpeRange.max, STARTER_RPE.max) };
+  return {
+    ...phase,
+    starter: true,
+    rpeRange,
+    rirRange: { min: 10 - rpeRange.max, max: 10 - rpeRange.min },
+    explanation: STARTER_EXPLANATION,
+  };
+}
+
+function cyclePhase({ anchorDate, date, experience }: { anchorDate: string; date: string; experience: Experience }): MesocyclePhase {
   const { start, end } = isoWeekRange(date);
   const days = daysBetween(anchorDate, date);
 
@@ -175,6 +213,7 @@ export function mesocyclePhase({
     return {
       ...week,
       cycle: 0,
+      starter: false,
       title: "Semana 0 · Adaptación",
       anchorDate,
       weekStart: start,
@@ -192,6 +231,7 @@ export function mesocyclePhase({
   return {
     ...week,
     cycle,
+    starter: false,
     title: `Ciclo ${cycle} · Semana ${index + 1} — ${week.label}`,
     anchorDate,
     weekStart: start,
@@ -237,14 +277,14 @@ export interface PhaseTarget {
   /** "Esta semana: esfuerzo 7–8 → te quedan 2–3 repeticiones". */
   effort: string;
   deload: boolean;
-  /** Deload weeks: why the prescription is lighter. Null otherwise. */
+  /** Deload weeks and the conservative start: why the prescription is lighter. Null otherwise. */
   note: string | null;
 }
 
 const DELOAD_NOTE =
   "Semana de descarga: hoy toca más ligero a propósito. Menos series, menos peso y cardio más corto para recuperarte y empezar el siguiente ciclo más fuerte.";
 
-/** The week's effort target (and, in deload weeks, why it is lighter). */
+/** The week's effort target (and, in deload weeks or the conservative start, why it is lighter). */
 export function phaseTarget(phase: MesocyclePhase): PhaseTarget {
   return {
     phase: phase.phase,
@@ -254,7 +294,7 @@ export function phaseTarget(phase: MesocyclePhase): PhaseTarget {
     rirRange: phase.rirRange,
     effort: `Esta semana: ${effortText(phase)}`,
     deload: phase.phase === "deload",
-    note: phase.phase === "deload" ? DELOAD_NOTE : null,
+    note: phase.phase === "deload" ? DELOAD_NOTE : phase.starter ? STARTER_NOTE : null,
   };
 }
 
