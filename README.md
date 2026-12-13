@@ -306,12 +306,14 @@ The app talks to TNT (the gym's member system) through one port, `TntGateway`
 Contract: `${TNT_API_URL}/api/integrations/jamgym/v1/…` (TNT's documented base URL
 `https://<tnt-api host>/api/integrations/jamgym/v1`) with header `x-tnt-jamgym-secret` —
 `members/resolve-email`, `members/:id/summary`, `link/challenge`, `link/verify`, `staff/resolve-email`,
-`trainer/member-lookup`. The HTTP adapter uses a 4 s timeout, retries idempotent GETs once, opens a circuit
+`trainer/member-lookup`, `members/:id/access-events/latest`. The HTTP adapter uses a 4 s timeout, retries idempotent GETs once, opens a circuit
 breaker after 5 consecutive failures (30 s), validates every response with zod (`src/server/tnt/schemas.ts`)
 and maps failures to typed errors (`disabled`, `unavailable`, `not_found`, `rate_limited`, `invalid`, plus
-`forbidden`, `no_contact`, `otp_invalid`). Only a 404 with the contract body `{"error":"not_found"}` is
+`forbidden`, `no_contact`, `otp_invalid`, `unsupported`). Only a 404 with the contract body `{"error":"not_found"}` is
 `not_found`; any other 404 (wrong base URL, routes not deployed, a proxy page) is `unavailable`, so it never
-revokes trainers, clears caches or the offline QR. Logs carry the operation and error kind only. Everything under
+revokes trainers, clears caches or the offline QR. The one exception is the newer, optional
+`access-events/latest` route: there a plain 404 means a TNT deployed before it, so it is `unsupported` (no
+retry, never counted by the breaker) and the welcome simply does not appear. Logs carry the operation and error kind only. Everything under
 `src/server/tnt/` is server-only; the secret never reaches the browser.
 
 **Environment** (app service on Easypanel):
@@ -339,6 +341,14 @@ revokes trainers, clears caches or the offline QR. Logs carry the operation and 
   keeps an offline copy in `localStorage` (`jamgym.access.v1`, shown by `public/sw.js` when offline) that is
   cleared on sign-out, unlink, or when TNT says the member is gone. The payload is never stored server-side
   or sent to the coach, friends, notifications or logs.
+- **Door welcome** (`/acceso`): while the QR is on screen and the page is visible, the page polls
+  `GET /api/access-events/latest` every 2.5 s (at most 10 min). The endpoint takes no member id: it asks TNT
+  for the session user's own link and answers `{ supported, event }` with `Cache-Control: no-store` (503 when
+  TNT cannot answer, so the page polls again). The first answer is the baseline; only a different, newer event
+  id opens a full-screen "¡Bienvenido, {nombre}!" (with today's session and "Empezar entrenamiento") or "No se
+  pudo abrir la puerta" with TNT's reason. Events are never stored or logged. Unlinked, TNT off or an older
+  TNT: `supported: false` and the QR screen works as before. With the fake TNT a new check-in arrives about 6 s
+  into each visit; `/acceso?demo=denegado` makes it a denial.
 - **Trainers** (`trainer_profiles`): granted when the email resolves to an active TNT staff user with role
   `trainer`, re-verified at sign-in and every 24 h (72 h grace while TNT is down), revoked when TNT says
   inactive. Admins can grant/revoke by hand in Perfil → Entrenadores (testing); an admin revoke is final

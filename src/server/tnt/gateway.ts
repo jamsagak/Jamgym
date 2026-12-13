@@ -11,14 +11,21 @@ import { DisabledTntGateway, type TntGateway } from "./port";
 
 assertServerSide();
 
+/**
+ * Bumped whenever the TntGateway port gains a method, so a development server's hot
+ * reload replaces the shared instance instead of keeping one without the new method.
+ */
+const PORT_VERSION = 2;
+
 const store = globalThis as unknown as { __jamgymTnt?: { key: string; gateway: TntGateway }; __jamgymTntOverride?: TntGateway | null };
 
 export function getTntGateway(): TntGateway {
   if (store.__jamgymTntOverride) return store.__jamgymTntOverride;
   const http = tntHttpConfig();
-  const key = http ? `http:${http.baseUrl}` : isDevFakeTntEnabled() ? "dev-fake" : "disabled";
+  const mode = http ? `http:${http.baseUrl}` : isDevFakeTntEnabled() ? "dev-fake" : "disabled";
+  const key = `v${PORT_VERSION}:${mode}`;
   if (store.__jamgymTnt?.key !== key) {
-    const gateway = http ? new HttpTntGateway(http) : key === "dev-fake" ? new DevFakeTntGateway() : new DisabledTntGateway();
+    const gateway = http ? new HttpTntGateway(http) : mode === "dev-fake" ? new DevFakeTntGateway() : new DisabledTntGateway();
     store.__jamgymTnt = { key, gateway };
   }
   return store.__jamgymTnt.gateway;

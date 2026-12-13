@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 import type { AccessPass } from "@/server/tnt/membership";
 import { clearAccessPass, loadAccessPass, saveAccessPass, type StoredAccessPass } from "./accessStore";
+import { AccessResultOverlay, useAccessEventWatch, type WelcomeInfo } from "./AccessWelcome";
 import { renderBrandedQrSvg } from "./brandedQr";
 
 /** Keeps the screen on while the QR is open (where the browser supports it). */
@@ -51,12 +52,16 @@ const TONE: Record<string, string> = {
  * a large branded QR (see brandedQr.ts) generated
  * on the device from TNT's payload, the member code as text, the member's name (no photo) and the status
  * TNT reports (information only). Offline it shows the copy saved on this device.
+ *
+ * While the QR is on screen it watches for the door scan (useAccessEventWatch) and shows
+ * the welcome or the denial full screen. Without that TNT route nothing changes here.
  */
-export function AccessQr({ pass, userId }: { pass: AccessPass; userId: string }) {
+export function AccessQr({ pass, userId, welcome }: { pass: AccessPass; userId: string; welcome: WelcomeInfo }) {
   const [view, setView] = useState<StoredAccessPass | null>(null);
   const [offline, setOffline] = useState(false);
   const [ready, setReady] = useState(false);
   useWakeLock();
+  const [result, closeResult] = useAccessEventWatch(ready && view !== null, welcome.demo);
 
   useEffect(() => {
     if (pass.state === "ok") {
@@ -99,7 +104,8 @@ export function AccessQr({ pass, userId }: { pass: AccessPass; userId: string })
 
   return (
     <div className="onb-shell fixed inset-0 z-50 overflow-y-auto px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
-      <div className="mx-auto flex w-full max-w-xl flex-col gap-6">
+      {result && <AccessResultOverlay event={result} welcome={welcome} onClose={closeResult} />}
+      <div className="mx-auto flex w-full max-w-xl flex-col gap-6" inert={result ? true : undefined}>
         {/* Always back to Hoy (never history back, which could leave the app from a shortcut). */}
         <PageHeader
           title="Acceso"

@@ -8,3 +8,8 @@ current), `-expired`, `-pending-payment` and `-minimal` (no membership). Every s
 carries TNT's access verdict `membership.isCurrent` / `membership.blockReason`, and
 `access.qrPayload` is exactly the member code. Contract 404 bodies are exactly
 `{"error":"not_found"}`.
+
+Access events (`members/:id/access-events/latest`): `access-events-latest.granted.200.json`
+(a check-in), `.denied.200.json` (a denial with its member-facing reason) and
+`.none.200.json` (nothing in the last 12 hours). A TNT deployed before this route answers
+Hono's plain `404 Not Found` text for the path, which the adapter reads as "unsupported".

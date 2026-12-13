@@ -6,7 +6,7 @@
  * down; every 2xx body is validated with zod; failures become typed TntErrors.
  *
  * Logs carry the operation name and the error kind only: never request or response
- * bodies, member ids, emails, document numbers, QR payloads or the secret.
+ * bodies, member ids, emails, document numbers, QR payloads, access events or the secret.
  */
 import type { z } from "zod";
 import type { DocumentType } from "@/domain/tntLink";
@@ -16,6 +16,7 @@ import {
   TntError,
   type TntErrorKind,
   type TntGateway,
+  type TntLatestAccessEvent,
   type TntLinkChallenge,
   type TntMemberMatch,
   type TntMemberSummary,
@@ -24,6 +25,7 @@ import {
 } from "./port";
 import {
   errorBody,
+  latestAccessEventResponse,
   linkChallengeResponse,
   linkVerifyResponse,
   memberMatchResponse,
@@ -48,6 +50,14 @@ export interface HttpTntGatewayOptions {
 }
 
 type Method = "GET" | "POST";
+
+interface CallOptions {
+  /**
+   * The route is newer than some TNT deploys: a 404 without the contract's body means
+   * "this TNT does not have it" (`unsupported`), not TNT being down.
+   */
+  optionalRoute?: boolean;
+}
 
 export class HttpTntGateway implements TntGateway {
   readonly kind = "http" as const;
@@ -96,9 +106,33 @@ export class HttpTntGateway implements TntGateway {
     return body.member;
   }
 
+  async latestAccessEvent(memberId: string): Promise<TntLatestAccessEvent> {
+    try {
+      const body = await this.call(
+        "access-events/latest",
+        "GET",
+        `members/${encodeURIComponent(memberId)}/access-events/latest`,
+        undefined,
+        latestAccessEventResponse,
+        { optionalRoute: true },
+      );
+      return { supported: true, event: body.event };
+    } catch (error) {
+      if (isTntError(error, "unsupported")) return { supported: false };
+      throw error;
+    }
+  }
+
   // -------------------------------------------------------------------------
 
-  private async call<S extends z.ZodType>(operation: string, method: Method, path: string, body: unknown, schema: S): Promise<z.output<S>> {
+  private async call<S extends z.ZodType>(
+    operation: string,
+    method: Method,
+    path: string,
+    body: unknown,
+    schema: S,
+    options: CallOptions = {},
+  ): Promise<z.output<S>> {
     if (!this.breaker.canRequest()) throw new TntError("unavailable", operation);
     // Only idempotent reads are retried: a repeated POST could send a second email code.
     const attempts = method === "GET" ? 2 : 1;
@@ -109,7 +143,7 @@ export class HttpTntGateway implements TntGateway {
         if (!this.breaker.canRequest()) break;
       }
       try {
-        const result = await this.once(operation, method, path, body, schema);
+        const result = await this.once(operation, method, path, body, schema, options);
         this.breaker.recordSuccess();
         return result;
       } catch (error) {
@@ -128,7 +162,14 @@ export class HttpTntGateway implements TntGateway {
     throw lastError;
   }
 
-  private async once<S extends z.ZodType>(operation: string, method: Method, path: string, body: unknown, schema: S): Promise<z.output<S>> {
+  private async once<S extends z.ZodType>(
+    operation: string,
+    method: Method,
+    path: string,
+    body: unknown,
+    schema: S,
+    options: CallOptions,
+  ): Promise<z.output<S>> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     let response: Response;
@@ -166,7 +207,11 @@ export class HttpTntGateway implements TntGateway {
     // Only the contract's 404 (body exactly {"error":"not_found"}) means "no such member/staff".
     // Any other 404 (wrong base URL, routes not deployed yet, a proxy page, a different body)
     // must not revoke roles, wipe caches or block members: treat it as TNT being unreachable.
-    if (response.status === 404) throw new TntError(isContractNotFound(json) ? "not_found" : "unavailable", operation, 404);
+    // On an optional route it is an older TNT without that route: `unsupported` (TNT is up).
+    if (response.status === 404) {
+      const kind = isContractNotFound(json) ? "not_found" : options.optionalRoute ? "unsupported" : "unavailable";
+      throw new TntError(kind, operation, 404);
+    }
 
     if (!response.ok) throw new TntError(kindForStatus(response.status), operation, response.status);
 

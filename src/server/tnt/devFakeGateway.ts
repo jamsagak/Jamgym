@@ -14,11 +14,18 @@
  * | pendiente@example.com / TNT1005   | Membership pending payment, Sede Demo Norte (DNI 33334444)   |
  * | entrenador@example.com            | Active trainer of Sede Demo Centro (assigned trainer of TNT1005) |
  * | The emailed code is always 123456.|                                                              |
+ *
+ * Access events (the /acceso welcome): each member's latest event is a check-in from two
+ * hours ago; about 6 s after the first call of a visit (a pause of 15 s or more starts a
+ * new visit) a new check-in arrives. The "denied" scenario (dev only, `/acceso?demo=denegado`)
+ * makes that new event a denial instead.
  */
 import type { DocumentType } from "@/domain/tntLink";
 import {
   TntError,
+  type TntAccessEvent,
   type TntGateway,
+  type TntLatestAccessEvent,
   type TntLinkChallenge,
   type TntMemberMatch,
   type TntMemberSummary,
@@ -168,9 +175,27 @@ const STAFF: (TntStaff & { email: string })[] = [
 
 export const DEV_FAKE_OTP = "123456";
 
+/** Which kind of new event the access demo produces (development only). */
+export type DevAccessScenario = "granted" | "denied";
+
+/** The new check-in arrives this long after the first call of a visit. */
+export const DEV_ACCESS_EVENT_DELAY_MS = 6_000;
+/** A pause between calls at least this long means a new visit to /acceso: the demo plays again. */
+export const DEV_ACCESS_NEW_VISIT_MS = 15_000;
+const DEV_DENIED_REASON = "Tu membresía no permite el ingreso a esta sede.";
+
+interface AccessDemo {
+  lastCallAt: number;
+  /** When the next new event appears (null: already delivered in this visit). */
+  arrivesAt: number | null;
+  latest: TntAccessEvent;
+  sequence: number;
+}
+
 export class DevFakeTntGateway implements TntGateway {
   readonly kind = "dev-fake" as const;
   private readonly challenges = new Map<string, string>();
+  private readonly accessDemos = new Map<string, AccessDemo>();
 
   constructor() {
     if (process.env.NODE_ENV === "production") throw new Error("The fake TNT gateway cannot run in production");
@@ -259,5 +284,34 @@ export class DevFakeTntGateway implements TntGateway {
         .map((g) => g.name)
         .sort(),
     };
+  }
+
+  async latestAccessEvent(memberId: string, scenario: DevAccessScenario = "granted", now: number = Date.now()): Promise<TntLatestAccessEvent> {
+    const m = this.find((x) => x.summary.member.id === memberId, "access-events/latest");
+    const gymName = m.summary.homeGym?.name ?? null;
+    let demo = this.accessDemos.get(memberId);
+    if (!demo) {
+      const occurredAt = new Date(now - 2 * 3_600_000).toISOString();
+      demo = {
+        lastCallAt: now,
+        arrivesAt: now + DEV_ACCESS_EVENT_DELAY_MS,
+        latest: { id: `att_demo_${memberId}_0`, occurredAt, outcome: "granted", reason: null, gymName },
+        sequence: 0,
+      };
+      this.accessDemos.set(memberId, demo);
+    } else if (now - demo.lastCallAt >= DEV_ACCESS_NEW_VISIT_MS) {
+      demo.arrivesAt = now + DEV_ACCESS_EVENT_DELAY_MS;
+    }
+    demo.lastCallAt = now;
+    if (demo.arrivesAt !== null && now >= demo.arrivesAt) {
+      demo.sequence += 1;
+      const occurredAt = new Date(demo.arrivesAt).toISOString();
+      demo.latest =
+        scenario === "denied"
+          ? { id: `den_demo_${memberId}_${demo.sequence}`, occurredAt, outcome: "denied", reason: DEV_DENIED_REASON, gymName }
+          : { id: `att_demo_${memberId}_${demo.sequence}`, occurredAt, outcome: "granted", reason: null, gymName };
+      demo.arrivesAt = null;
+    }
+    return { supported: true, event: { ...demo.latest } };
   }
 }

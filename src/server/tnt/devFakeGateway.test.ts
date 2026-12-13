@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DOCUMENT_TYPES } from "@/domain/tntLink";
-import { DevFakeTntGateway } from "./devFakeGateway";
+import { DEV_ACCESS_EVENT_DELAY_MS, DEV_ACCESS_NEW_VISIT_MS, DevFakeTntGateway } from "./devFakeGateway";
 import { isTntError } from "./port";
 
 const kindOf = (promise: Promise<unknown>) => promise.then(() => "ok", (e: unknown) => (isTntError(e) ? e.kind : "other"));
@@ -39,5 +39,33 @@ describe("DevFakeTntGateway follows the contract", () => {
 
   it("document types are exactly the contract's (dni, ce, passport)", () => {
     expect([...DOCUMENT_TYPES]).toEqual(["dni", "ce", "passport"]);
+  });
+
+  it("access events: the baseline at first, a new check-in ~6 s into a visit, again on the next visit", async () => {
+    const fake = new DevFakeTntGateway();
+    const t0 = 1_800_000_000_000;
+    const first = await fake.latestAccessEvent("demo-member-1001", "granted", t0);
+    expect(first).toMatchObject({ supported: true, event: { outcome: "granted", reason: null, gymName: "Sede Demo Centro" } });
+    const baseline = first.supported ? first.event! : null;
+    expect(Date.parse(baseline!.occurredAt)).toBeLessThan(t0);
+
+    // Polling every 2.5 s: same event until the delay has passed, then a new granted one.
+    expect(await fake.latestAccessEvent("demo-member-1001", "granted", t0 + 2_500)).toEqual(first);
+    const arrived = await fake.latestAccessEvent("demo-member-1001", "granted", t0 + DEV_ACCESS_EVENT_DELAY_MS);
+    expect(arrived).toMatchObject({ supported: true, event: { outcome: "granted", occurredAt: new Date(t0 + DEV_ACCESS_EVENT_DELAY_MS).toISOString() } });
+    expect(arrived.supported && arrived.event!.id).not.toBe(baseline!.id);
+    // Only one per visit.
+    expect(await fake.latestAccessEvent("demo-member-1001", "granted", t0 + 8_500)).toEqual(arrived);
+
+    // A later visit plays it again; the denied scenario makes it a denial with a member-facing reason.
+    const visit = t0 + 8_500 + DEV_ACCESS_NEW_VISIT_MS;
+    expect(await fake.latestAccessEvent("demo-member-1001", "denied", visit)).toEqual(arrived);
+    const denied = await fake.latestAccessEvent("demo-member-1001", "denied", visit + DEV_ACCESS_EVENT_DELAY_MS);
+    expect(denied).toMatchObject({ supported: true, event: { outcome: "denied", reason: expect.stringMatching(/^Tu membresía/) } });
+    expect(denied.supported && denied.event!.id.startsWith("den_")).toBe(true);
+
+    // Each member has their own demo; unknown members are a contract 404.
+    expect((await fake.latestAccessEvent("demo-member-1002", "granted", visit)).supported).toBe(true);
+    expect(await kindOf(fake.latestAccessEvent("nobody"))).toBe("not_found");
   });
 });

@@ -305,6 +305,105 @@ describe("HttpTntGateway: typed errors", () => {
   });
 });
 
+describe("HttpTntGateway: access-events/latest", () => {
+  it("GET with the secret header; granted, denied and no event", async () => {
+    const { g, calls } = gateway([
+      { status: 200, body: fixture("access-events-latest.granted.200.json") },
+      { status: 200, body: fixture("access-events-latest.denied.200.json") },
+      { status: 200, body: fixture("access-events-latest.none.200.json") },
+    ]);
+    expect(await g.latestAccessEvent("mbr_000123")).toEqual({
+      supported: true,
+      event: { id: "att_000981", occurredAt: "2026-12-12T07:42:10.000-05:00", outcome: "granted", reason: null, gymName: "Sede Centro Demo" },
+    });
+    expect(calls[0]).toMatchObject({ method: "GET", url: `http://tnt-api.internal:3000${TNT_BASE_PATH}/members/mbr_000123/access-events/latest` });
+    expect(calls[0]!.headers[TNT_SECRET_HEADER]).toBe(SECRET);
+    expect(await g.latestAccessEvent("mbr_000123")).toEqual({
+      supported: true,
+      event: { id: "den_000077", occurredAt: "2026-12-12T07:43:02.000-05:00", outcome: "denied", reason: "Tu membresía está congelada.", gymName: "Sede Norte Demo" },
+    });
+    expect(await g.latestAccessEvent("mbr_000123")).toEqual({ supported: true, event: null });
+  });
+
+  it("keeps only the contract's fields (no QR payload, document or staff data even if TNT sent them)", async () => {
+    const granted = fixture("access-events-latest.granted.200.json") as { event: Record<string, unknown> };
+    const { g } = gateway([
+      {
+        status: 200,
+        body: { event: { ...granted.event, qrPayload: "TNT0123", documentNumber: "40404040", staffName: "Recepción Demo", photoUrl: "https://example.com/p.jpg" }, member: { code: "TNT0123" } },
+      },
+    ]);
+    const result = await g.latestAccessEvent("m");
+    expect(JSON.stringify(result)).not.toMatch(/TNT0123|40404040|Recepción|photo/);
+    expect(result).toEqual({ supported: true, event: { id: "att_000981", occurredAt: "2026-12-12T07:42:10.000-05:00", outcome: "granted", reason: null, gymName: "Sede Centro Demo" } });
+  });
+
+  it("a reason is kept only on denials, trimmed, and only when it is a short sentence", async () => {
+    const denied = (fixture("access-events-latest.denied.200.json") as { event: Record<string, unknown> }).event;
+    const { g } = gateway([
+      { status: 200, body: { event: { ...denied, outcome: "granted", reason: "Bienvenida" } } },
+      { status: 200, body: { event: { ...denied, reason: "  Acércate a recepción.  ", gymName: "  " } } },
+      { status: 200, body: { event: { ...denied, reason: "x".repeat(161) } } },
+      { status: 200, body: { event: { ...denied, reason: undefined, gymName: undefined } } },
+    ]);
+    expect((await g.latestAccessEvent("m")) as unknown).toMatchObject({ event: { outcome: "granted", reason: null } });
+    expect((await g.latestAccessEvent("m")) as unknown).toMatchObject({ event: { reason: "Acércate a recepción.", gymName: null } });
+    expect((await g.latestAccessEvent("m")) as unknown).toMatchObject({ event: { reason: null } });
+    expect((await g.latestAccessEvent("m")) as unknown).toMatchObject({ event: { reason: null, gymName: null } });
+  });
+
+  it("unexpected shapes → invalid (bad outcome, no offset, missing id)", async () => {
+    const granted = (fixture("access-events-latest.granted.200.json") as { event: Record<string, unknown> }).event;
+    for (const event of [
+      { ...granted, outcome: "voided" },
+      { ...granted, occurredAt: "2026-12-12 07:42" },
+      { ...granted, occurredAt: "yesterday" },
+      { ...granted, id: "" },
+    ]) {
+      const { g } = gateway([{ status: 200, body: { event } }]);
+      await expectKind(g.latestAccessEvent("m"), "invalid");
+    }
+    const { g } = gateway([{ status: 200, body: {} }]);
+    await expectKind(g.latestAccessEvent("m"), "invalid");
+  });
+
+  it("unknown member: the contract's 404 → not_found", async () => {
+    const { g } = gateway([{ status: 404, body: fixture("error.not-found.json") }]);
+    await expectKind(g.latestAccessEvent("nobody"), "not_found");
+  });
+
+  it("a TNT without the route (plain 404) → unsupported: not member-not-found, no retry, never trips the breaker", async () => {
+    for (const reply of [{ status: 404, raw: "404 Not Found" }, { status: 404 }, { status: 404, body: { message: "Not Found" } }]) {
+      const { g, calls } = gateway(() => reply, { threshold: 2 });
+      for (let i = 0; i < 5; i += 1) expect(await g.latestAccessEvent("m")).toEqual({ supported: false });
+      expect(calls).toHaveLength(5);
+      expect(g.breaker.state()).toBe("closed");
+    }
+  });
+
+  it("5xx and timeouts → unavailable, retried once and counted by the breaker", async () => {
+    const retry = gateway([{ status: 503 }, { status: 200, body: fixture("access-events-latest.none.200.json") }]);
+    expect(await retry.g.latestAccessEvent("m")).toEqual({ supported: true, event: null });
+    expect(retry.calls).toHaveLength(2);
+
+    const down = gateway(() => ({ status: 500 }), { threshold: 2 });
+    await expectKind(down.g.latestAccessEvent("m"), "unavailable");
+    expect(down.g.breaker.state()).toBe("open");
+    await expectKind(down.g.latestAccessEvent("m"), "unavailable");
+    expect(down.calls).toHaveLength(2);
+
+    const timeout = gateway(["hang", "hang"], { timeoutMs: 20 });
+    await expectKind(timeout.g.latestAccessEvent("m"), "unavailable");
+  });
+
+  it("never logs the event (only the operation and the error kind)", async () => {
+    const { g, logs } = gateway([{ status: 200, body: { event: { id: "att_1", occurredAt: "nope", outcome: "denied", reason: "Tu membresía está congelada.", gymName: "Sede" } } }, { status: 500 }, { status: 500 }]);
+    await expectKind(g.latestAccessEvent("mbr_secret"), "invalid");
+    await expectKind(g.latestAccessEvent("mbr_secret"), "unavailable");
+    expect(logs.join("\n")).not.toMatch(/att_1|congelada|mbr_secret|Sede/);
+  });
+});
+
 describe("isTntError", () => {
   it("recognises TntErrors from another copy of the module (Next.js bundle layers)", () => {
     const foreign = Object.assign(new Error("TNT x: not_found"), { name: "TntError", kind: "not_found" });
@@ -325,5 +424,6 @@ describe("DisabledTntGateway", () => {
     await expectKind(g.verifyLinkChallenge(), "disabled");
     await expectKind(g.resolveStaffByEmail(), "disabled");
     await expectKind(g.trainerMemberLookup(), "disabled");
+    await expectKind(g.latestAccessEvent(), "disabled");
   });
 });

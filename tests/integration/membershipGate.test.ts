@@ -118,6 +118,7 @@ describe.skipIf(!TEST_URL)("membership gate (real database, real currentUser, fa
         return { id: `s-${email}`, role, active: true, gymIds: ["g1"], external: false, displayName: "Staff Demo" };
       },
       trainerMemberLookup: () => Promise.reject(new port.TntError("forbidden", "trainer/member-lookup", 403)),
+      latestAccessEvent: () => Promise.resolve({ supported: false }),
     };
   }
 

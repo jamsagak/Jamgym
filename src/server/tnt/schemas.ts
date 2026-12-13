@@ -83,5 +83,37 @@ export const trainerLookupResponse = z.object({
   }),
 });
 
-/** Error bodies: `{ error: "no_contact" }`, `{ error: "invalid_or_expired" }`. */
+/** Longest denial reason shown to a member; anything longer is not a short sentence and is dropped. */
+export const MAX_ACCESS_REASON_LENGTH = 160;
+
+/**
+ * GET members/:id/access-events/latest. The event is the only data kept: anything else in
+ * the body is dropped. `reason` is kept only for denials and only as a short sentence
+ * (granted events, blank or overlong reasons become null).
+ */
+export const latestAccessEventResponse = z.object({
+  event: z
+    .object({
+      id: text.min(1).max(200),
+      occurredAt: z.iso.datetime({ offset: true }),
+      outcome: z.enum(["granted", "denied"]),
+      reason: nullableText,
+      gymName: nullableText,
+    })
+    .nullable()
+    .transform((event) => {
+      if (!event) return null;
+      const reason = event.reason?.trim() ?? "";
+      const gymName = event.gymName?.trim() ?? "";
+      return {
+        id: event.id,
+        occurredAt: event.occurredAt,
+        outcome: event.outcome,
+        reason: event.outcome === "denied" && reason && reason.length <= MAX_ACCESS_REASON_LENGTH ? reason : null,
+        gymName: gymName || null,
+      };
+    }),
+});
+
+/** Error bodies:`{ error: "no_contact" }`, `{ error: "invalid_or_expired" }`. */
 export const errorBody = z.object({ error: z.string() }).partial();

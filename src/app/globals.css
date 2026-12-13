@@ -566,6 +566,13 @@ h1.t-display::after {
     var(--color-canvas);
 }
 
+/* Access denied overlay (/acceso): the canvas with a faint danger glow (pink-magenta, never brand red). */
+.danger-shell {
+  background:
+    radial-gradient(120% 60% at 50% 0%, color-mix(in oklab, var(--color-danger) 16%, transparent) 0%, transparent 60%),
+    var(--color-canvas);
+}
+
 .no-scrollbar {
   scrollbar-width: none;
 }

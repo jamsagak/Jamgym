@@ -1,0 +1,9 @@
+{
+  "event": {
+    "id": "den_000077",
+    "occurredAt": "2026-12-12T07:43:02.000-05:00",
+    "outcome": "denied",
+    "reason": "Tu membresía está congelada.",
+    "gymName": "Sede Norte Demo"
+  }
+}

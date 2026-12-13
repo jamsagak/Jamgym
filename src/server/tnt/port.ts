@@ -53,12 +53,32 @@ export interface TntTrainerMemberLookup {
 }
 
 /**
+ * The member's latest door / check-in event (contract: GET members/:id/access-events/latest):
+ * the single most recent one of the last 12 hours. `id` is opaque, stable and unique across
+ * event sources. `reason` is a member-facing Spanish sentence, only for denials.
+ * Never logged, stored, or given to the coach, friends or notifications.
+ */
+export interface TntAccessEvent {
+  id: string;
+  /** ISO-8601 with offset (TNT's clock; never compared with the device clock). */
+  occurredAt: string;
+  outcome: "granted" | "denied";
+  reason: string | null;
+  gymName: string | null;
+}
+
+/** `supported: false`: this TNT does not have the access-events route yet (older deploy). */
+export type TntLatestAccessEvent = { supported: false } | { supported: true; event: TntAccessEvent | null };
+
+/**
  * Typed failures. `disabled`: integration not configured; `unavailable`: network error,
  * timeout, 5xx, rejected secret, open circuit or a 404 without the contract's error
  * body; `not_found`: 404 with `{"error":"not_found"}` (also TNT's generic
  * "no match"); `rate_limited`: 429; `invalid`: unexpected response shape or a 4xx we do
  * not model; `forbidden`: 403 (trainer outside their scope); `no_contact`: the member has
- * no email on file; `otp_invalid`: wrong or expired code.
+ * no email on file; `otp_invalid`: wrong or expired code;
+ * `unsupported`: an optional route this TNT does not have yet (a 404 without the
+ * contract's body on such a route; TNT is up, so it never counts against the breaker).
  */
 export type TntErrorKind =
   | "disabled"
@@ -68,7 +88,8 @@ export type TntErrorKind =
   | "invalid"
   | "forbidden"
   | "no_contact"
-  | "otp_invalid";
+  | "otp_invalid"
+  | "unsupported";
 
 export class TntError extends Error {
   constructor(
@@ -104,6 +125,8 @@ export interface TntGateway {
   verifyLinkChallenge(input: { challengeId: string; otp: string }): Promise<{ memberId: string }>;
   resolveStaffByEmail(email: string): Promise<TntStaff>;
   trainerMemberLookup(input: { staffId: string; code: string }): Promise<TntTrainerMemberLookup>;
+  /** Unknown member → `not_found`; a TNT without the route → `{ supported: false }`. */
+  latestAccessEvent(memberId: string): Promise<TntLatestAccessEvent>;
 }
 
 /** Adapter used when TNT_API_URL / JAMGYM_INTEGRATION_SECRET are not set: every call is `disabled`. */
@@ -126,5 +149,8 @@ export class DisabledTntGateway implements TntGateway {
   }
   trainerMemberLookup(): Promise<TntTrainerMemberLookup> {
     return Promise.reject(new TntError("disabled", "trainer/member-lookup"));
+  }
+  latestAccessEvent(): Promise<TntLatestAccessEvent> {
+    return Promise.reject(new TntError("disabled", "access-events/latest"));
   }
 }
