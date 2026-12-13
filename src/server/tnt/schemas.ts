@@ -4,6 +4,7 @@
  * half-parsed object. Unknown extra fields are dropped.
  */
 import { z } from "zod";
+import { TNT_PHOTO_STATUSES } from "@/domain/tntPhoto";
 
 const id = z.union([z.string().min(1), z.number().int()]).transform(String);
 const text = z.string();
@@ -30,6 +31,24 @@ const period = z.object({
   gymNames: z.array(text).default([]),
 });
 
+const instantOrNull = z
+  .string()
+  .refine((v) => !Number.isNaN(Date.parse(v)))
+  .nullable()
+  .optional()
+  .transform((v) => v ?? null);
+
+/**
+ * Optional `photo` of the summary (newer TNT): the status only, never bytes, keys or URLs.
+ * Absent on an older TNT; anything unexpected is dropped (undefined) instead of failing
+ * the whole summary, so membership and the access QR never depend on it.
+ */
+const photoStatus = z
+  .object({ status: z.enum(TNT_PHOTO_STATUSES), expiresAt: instantOrNull, graceUntil: instantOrNull })
+  .nullable()
+  .optional()
+  .catch(undefined);
+
 export const memberSummaryResponse = z.object({
   member: z.object({ id, code: text.min(1), displayName: text, status: text }),
   homeGym: z.object({ id, name: text, address: nullableText, district: nullableText }).nullable(),
@@ -49,6 +68,7 @@ export const memberSummaryResponse = z.object({
     })
     .nullable(),
   access: z.object({ qrPayload: text.min(1), qrFormat: z.literal("text") }),
+  photo: photoStatus,
 });
 
 export const linkChallengeResponse = z.object({
@@ -114,6 +134,13 @@ export const latestAccessEventResponse = z.object({
       };
     }),
 });
+
+/** The photo route's "no photo" body: exactly `{"error":"photo_not_found"}`. */
+export function isPhotoNotFound(json: unknown): boolean {
+  if (typeof json !== "object" || json === null || Array.isArray(json)) return false;
+  const keys = Object.keys(json);
+  return keys.length === 1 && keys[0] === "error" && (json as { error: unknown }).error === "photo_not_found";
+}
 
 /** Error bodies:`{ error: "no_contact" }`, `{ error: "invalid_or_expired" }`. */
 export const errorBody = z.object({ error: z.string() }).partial();

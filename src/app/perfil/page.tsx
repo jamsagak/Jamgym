@@ -1,8 +1,10 @@
+import { after } from "next/server";
 import { Award, Bell, ChevronDown, ClipboardList, Dumbbell, Ruler, Shield, ShieldCheck, UserRound, UserRoundCog, Users, Weight } from "lucide-react";
 import { coachModelConfig } from "@/ai/models";
 import { CoachCostPanel } from "@/components/admin/CoachCostPanel";
 import { InvitesPanel } from "@/components/admin/InvitesPanel";
 import { TrainersPanel } from "@/components/admin/TrainersPanel";
+import { MemberPhotoRow } from "@/components/tnt/MemberPhotoRow";
 import { TntCard } from "@/components/tnt/TntCard";
 import { AchievementIcon } from "@/components/game/AchievementBadge";
 import { PlayerCard, type HeroStat } from "@/components/game/PlayerCard";
@@ -20,6 +22,7 @@ import { ListRow } from "@/components/ui/ListRow";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { goalsOf } from "@/domain/goals";
+import { hasPhotoBytes, memberPhotoLine } from "@/domain/tntPhoto";
 import type { EquipmentItem, FocusArea, Motivation } from "@/domain/types";
 import { coachDailyLimit, isAuthEnabled, isDevLoginEnabled } from "@/lib/auth";
 import { getProfile } from "@/server/athlete/service";
@@ -33,6 +36,7 @@ import { getPrivacySettings } from "@/server/social/privacy";
 import { getAccountIdentity } from "@/server/social/usernames";
 import { getTntGateway } from "@/server/tnt/gateway";
 import { getActiveLink } from "@/server/tnt/links";
+import { getMemberPhotoCard, parseDevPhotoScenario } from "@/server/tnt/photo";
 import { getTrainerContext, listTrainers } from "@/server/trainer/profiles";
 import { requireUser } from "@/server/users/currentUser";
 import { listInvites, listUninvitedUsers } from "@/server/users/service";
@@ -40,10 +44,12 @@ import { listInvites, listUninvitedUsers } from "@/server/users/service";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Perfil" };
 
-export default async function ProfilePage({ searchParams }: { searchParams: Promise<{ health?: string }> }) {
+const lineProps = ({ text, tone }: ReturnType<typeof memberPhotoLine>) => ({ line: text, tone });
+
+export default async function ProfilePage({ searchParams }: { searchParams: Promise<{ health?: string; fotoDemo?: string }> }) {
   const user = await requireUser();
+  const query = await searchParams;
   const [
-    { health: healthFlash },
     profile,
     player,
     skills,
@@ -60,8 +66,8 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
     trainer,
     trainers,
     uninvited,
+    memberPhoto,
   ] = await Promise.all([
-    searchParams,
     getProfile(user.id),
     getPlayerLevel(user.id),
     getSkills(user.id),
@@ -78,7 +84,10 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
     getTrainerContext(user),
     user.isAdmin ? listTrainers(user) : Promise.resolve([]),
     user.isAdmin ? listUninvitedUsers(user) : Promise.resolve([]),
+    // The member's OWN TNT photo status (only here, never on friend or trainer views).
+    getMemberPhotoCard(user.id, { schedule: (task) => after(task), devScenario: parseDevPhotoScenario(query.fotoDemo) }),
   ]);
+  const healthFlash = query.health;
   const tntState = getTntGateway().kind === "disabled" ? "disabled" : tntLink ? "linked" : "unlinked";
   const timeZone = appTimeZone();
   const canSignOut = isAuthEnabled() || isDevLoginEnabled();
@@ -222,7 +231,15 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
       <section>
         <SectionHeader title="Gimnasio" />
         <div className="list-group">
-          <TntCard state={tntState} memberCode={tntLink?.memberCode ?? null} />
+          <TntCard
+            state={tntState}
+            memberCode={tntLink?.memberCode ?? null}
+            photoRow={
+              tntState === "linked" && memberPhoto ? (
+                <MemberPhotoRow {...lineProps(memberPhotoLine(memberPhoto, timeZone))} showPhoto={hasPhotoBytes(memberPhoto)} />
+              ) : undefined
+            }
+          />
           {trainer && !user.isAdmin && (
             <ListRow href="/entrenador" icon={Dumbbell} title="Entrenador" subtitle="Socios, fichas y plantillas de rutinas" chevron />
           )}

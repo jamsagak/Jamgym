@@ -1,12 +1,29 @@
 import { describe, expect, it } from "vitest";
 import { DOCUMENT_TYPES } from "@/domain/tntLink";
 import { DEV_ACCESS_EVENT_DELAY_MS, DEV_ACCESS_NEW_VISIT_MS, DevFakeTntGateway } from "./devFakeGateway";
-import { isTntError } from "./port";
+import { sniffImageType } from "./httpGateway";
+import { isTntError, TNT_PHOTO_MAX_BYTES } from "./port";
 
 const kindOf = (promise: Promise<unknown>) => promise.then(() => "ok", (e: unknown) => (isTntError(e) ? e.kind : "other"));
 
 describe("DevFakeTntGateway follows the contract", () => {
   const g = new DevFakeTntGateway();
+
+  it("photos: every status is previewable; a generated PNG for members with a photo, none for the others", async () => {
+    const statuses = await Promise.all(
+      ["demo-member-1001", "demo-member-1002", "demo-member-1003", "demo-member-1004"].map(async (id) => (await g.getMemberSummary(id)).photo?.status),
+    );
+    expect(statuses).toEqual(["current", "expired", "missing", "grace"]);
+    const photo = await g.memberPhoto("demo-member-1001");
+    expect(photo.kind).toBe("photo");
+    if (photo.kind !== "photo") return;
+    expect(photo.contentType).toBe("image/png");
+    expect(sniffImageType(photo.bytes)).toBe("image/png");
+    expect(photo.bytes.byteLength).toBeLessThan(TNT_PHOTO_MAX_BYTES);
+    expect(await g.memberPhoto("demo-member-1001", { ifNoneMatch: photo.etag })).toEqual({ kind: "not_modified", etag: photo.etag });
+    expect(await g.memberPhoto("demo-member-1003")).toEqual({ kind: "none" });
+    expect(await kindOf(g.memberPhoto("nobody"))).toBe("not_found");
+  });
 
   it("summary: TNT's isCurrent / blockReason, contract status strings, QR = member code", async () => {
     const frozen = await g.getMemberSummary("demo-member-1002");

@@ -4,6 +4,7 @@
  * friendly Spanish here (unknown values are shown as TNT sent them).
  */
 import { addDays } from "./dates";
+import type { TntPhotoInfo } from "./tntPhoto";
 
 export interface TntMembershipPeriod {
   planName: string;
@@ -38,6 +39,11 @@ export interface TntMembershipSnapshot {
     scheduled: TntMembershipPeriod | null;
   };
   freeze: TntFreeze | null;
+  /**
+   * TNT's status of the member's own photo (never the photo itself). Absent: this TNT does
+   * not report it yet; null: TNT gave no status. Shown only to the member, on Perfil.
+   */
+  photo?: TntPhotoInfo | null;
 }
 
 export type StatusTone = "success" | "warning" | "danger" | "neutral";

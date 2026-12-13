@@ -42,7 +42,10 @@ export type MembershipView =
 
 /** The summary without the access block (the only part the server caches). */
 export function toSnapshot(summary: TntMemberSummary): TntMembershipSnapshot {
-  return { member: summary.member, homeGym: summary.homeGym, membership: summary.membership, freeze: summary.freeze };
+  const snapshot: TntMembershipSnapshot = { member: summary.member, homeGym: summary.homeGym, membership: summary.membership, freeze: summary.freeze };
+  // The photo STATUS only (never the photo): kept so Perfil can show it to the member.
+  if (summary.photo !== undefined) snapshot.photo = summary.photo;
+  return snapshot;
 }
 
 async function saveSnapshot(userId: string, tntMemberId: string, summary: TntMemberSummary, now: Date): Promise<void> {

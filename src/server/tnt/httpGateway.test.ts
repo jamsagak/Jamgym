@@ -6,8 +6,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { createCircuitBreaker } from "./circuitBreaker";
-import { HttpTntGateway, TNT_BASE_PATH, TNT_SECRET_HEADER, tntBaseUrl } from "./httpGateway";
-import { DisabledTntGateway, isTntError, TntError, type TntErrorKind } from "./port";
+import { HttpTntGateway, safeEtag, sniffImageType, TNT_BASE_PATH, TNT_SECRET_HEADER, tntBaseUrl } from "./httpGateway";
+import { DisabledTntGateway, isTntError, TNT_PHOTO_MAX_BYTES, TntError, type TntErrorKind } from "./port";
+import { memberSummaryResponse } from "./schemas";
 
 const fixture = (name: string): unknown => JSON.parse(readFileSync(join(process.cwd(), "tests/fixtures/tnt", name), "utf8"));
 
@@ -425,5 +426,153 @@ describe("DisabledTntGateway", () => {
     await expectKind(g.resolveStaffByEmail(), "disabled");
     await expectKind(g.trainerMemberLookup(), "disabled");
     await expectKind(g.latestAccessEvent(), "disabled");
+    await expectKind(g.memberPhoto(), "disabled");
+  });
+});
+
+describe("members/:id/summary: optional photo status", () => {
+  const base = fixture("members-summary.200.json") as Record<string, unknown>;
+
+  it("absent on an older TNT (backward compatible); null and the contract's statuses pass through", () => {
+    expect(memberSummaryResponse.parse(base).photo).toBeUndefined();
+    expect(memberSummaryResponse.parse({ ...base, photo: null }).photo).toBeNull();
+    const photo = { status: "grace", expiresAt: "2026-06-01T15:00:00.000Z", graceUntil: "2027-01-10T05:00:00.000Z" };
+    expect(memberSummaryResponse.parse({ ...base, photo }).photo).toEqual(photo);
+    expect(memberSummaryResponse.parse({ ...base, photo: { status: "missing" } }).photo).toEqual({ status: "missing", expiresAt: null, graceUntil: null });
+  });
+
+  it("an unexpected photo shape is dropped, never failing the summary; keys and URLs never survive", () => {
+    for (const photo of [{ status: "weird" }, { status: "current", expiresAt: "not a date" }, "yes", 3]) {
+      const parsed = memberSummaryResponse.parse({ ...base, photo });
+      expect(parsed.photo).toBeUndefined();
+      expect(parsed.member).toBeTruthy();
+    }
+    const parsed = memberSummaryResponse.parse({ ...base, photo: { status: "current", expiresAt: null, graceUntil: null, photoKey: "members/1.webp", url: "https://x" } });
+    expect(JSON.stringify(parsed)).not.toMatch(/photoKey|members\/1|https:\/\/x/);
+  });
+});
+
+describe("HttpTntGateway: members/:id/photo", () => {
+  /** Synthetic image bytes (magic numbers + filler), never a real photo. */
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+  const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9, 9, 9]);
+  const WEBP = new Uint8Array([...new TextEncoder().encode("RIFF"), 4, 0, 0, 0, ...new TextEncoder().encode("WEBPVP8 ")]);
+
+  type PhotoReply = { status: number; bytes?: Uint8Array; json?: unknown; raw?: string; headers?: Record<string, string> } | "network";
+
+  function photoGateway(replies: PhotoReply[] | (() => PhotoReply), threshold = 5) {
+    const calls: Call[] = [];
+    const logs: string[] = [];
+    const queue = Array.isArray(replies) ? [...replies] : null;
+    const fn = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      calls.push({ url: String(url), method: init?.method ?? "GET", headers: { ...((init?.headers as Record<string, string>) ?? {}) }, body: undefined });
+      const reply = queue ? (queue.shift() ?? { status: 500 }) : (replies as () => PhotoReply)();
+      if (reply === "network") throw new TypeError("fetch failed");
+      const body = reply.bytes ? (reply.bytes as BodyInit) : reply.json !== undefined ? JSON.stringify(reply.json) : (reply.raw ?? null);
+      return new Response(reply.status === 304 ? null : body, { status: reply.status, headers: reply.headers });
+    });
+    const g = new HttpTntGateway({
+      baseUrl: BASE,
+      secret: SECRET,
+      fetch: fn as unknown as typeof fetch,
+      timeoutMs: 50,
+      retryDelayMs: 1,
+      breaker: createCircuitBreaker({ threshold, cooldownMs: 60_000 }),
+      log: (m) => logs.push(m),
+    });
+    return { g, calls, logs };
+  }
+
+  it("GET with the secret header; bytes, the detected type and the ETag for each allowed type", async () => {
+    for (const [bytes, type] of [
+      [PNG, "image/png"],
+      [JPEG, "image/jpeg"],
+      [WEBP, "image/webp"],
+    ] as const) {
+      const { g, calls } = photoGateway([{ status: 200, bytes, headers: { "content-type": `${type}; charset=binary`, etag: '"pv-7"' } }]);
+      const photo = await g.memberPhoto("mbr 1");
+      expect(photo).toEqual({ kind: "photo", bytes, contentType: type, etag: '"pv-7"' });
+      expect(calls[0]!.url).toBe(`http://tnt-api.internal:3000${TNT_BASE_PATH}/members/mbr%201/photo`);
+      expect(calls[0]!.headers[TNT_SECRET_HEADER]).toBe(SECRET);
+    }
+  });
+
+  it("passes If-None-Match through and maps 304 to not_modified; unsafe validators are never forwarded", async () => {
+    const { g, calls } = photoGateway([{ status: 304, headers: { etag: '"pv-7"' } }, { status: 200, bytes: PNG, headers: { "content-type": "image/png" } }]);
+    expect(await g.memberPhoto("m", { ifNoneMatch: '"pv-7"' })).toEqual({ kind: "not_modified", etag: '"pv-7"' });
+    expect(calls[0]!.headers["if-none-match"]).toBe('"pv-7"');
+    expect(await g.memberPhoto("m", { ifNoneMatch: 'x"\r\ninjected' })).toMatchObject({ kind: "photo", etag: null });
+    expect(calls[1]!.headers["if-none-match"]).toBeUndefined();
+  });
+
+  it("{\"error\":\"photo_not_found\"} → none; the contract's member 404 → not_found", async () => {
+    const none = photoGateway([{ status: 404, json: { error: "photo_not_found" } }]);
+    expect(await none.g.memberPhoto("m")).toEqual({ kind: "none" });
+    const unknown = photoGateway([{ status: 404, json: { error: "not_found" } }]);
+    await expectKind(unknown.g.memberPhoto("m"), "not_found");
+  });
+
+  it("an older TNT without the route (non-contract 404) → unsupported: no retry, never trips the breaker", async () => {
+    for (const reply of [{ status: 404, raw: "404 Not Found" }, { status: 404 }, { status: 404, json: { message: "Not Found" } }, { status: 404, json: { error: "photo_not_found", extra: 1 } }]) {
+      const { g, calls } = photoGateway(() => reply, 2);
+      for (let i = 0; i < 4; i += 1) expect(await g.memberPhoto("m")).toEqual({ kind: "unsupported" });
+      expect(calls).toHaveLength(4);
+      expect(g.breaker.state()).toBe("closed");
+    }
+  });
+
+  it("a type outside webp/jpeg/png, bytes that are not the declared type, an empty body or more than 2 MB → invalid", async () => {
+    const big = new Uint8Array(TNT_PHOTO_MAX_BYTES + 1);
+    big.set(PNG);
+    const replies: PhotoReply[] = [
+      { status: 200, bytes: PNG, headers: { "content-type": "image/svg+xml" } },
+      { status: 200, bytes: PNG, headers: { "content-type": "text/html" } },
+      { status: 200, bytes: PNG },
+      { status: 200, bytes: JPEG, headers: { "content-type": "image/png" } },
+      { status: 200, raw: "<svg/>", headers: { "content-type": "image/webp" } },
+      { status: 200, bytes: new Uint8Array(0), headers: { "content-type": "image/png" } },
+      { status: 200, bytes: big, headers: { "content-type": "image/png" } },
+      { status: 200, bytes: PNG, headers: { "content-type": "image/png", "content-length": String(TNT_PHOTO_MAX_BYTES + 10) } },
+    ];
+    for (const reply of replies) {
+      const { g } = photoGateway([reply]);
+      await expectKind(g.memberPhoto("m"), "invalid");
+    }
+  });
+
+  it("5xx and network errors → unavailable, retried once and counted by the breaker", async () => {
+    const retry = photoGateway([{ status: 503 }, { status: 200, bytes: PNG, headers: { "content-type": "image/png" } }]);
+    expect(await retry.g.memberPhoto("m")).toMatchObject({ kind: "photo" });
+    expect(retry.calls).toHaveLength(2);
+    const down = photoGateway(() => ({ status: 500 }), 2);
+    await expectKind(down.g.memberPhoto("m"), "unavailable");
+    expect(down.g.breaker.state()).toBe("open");
+    const network = photoGateway(["network", "network"]);
+    await expectKind(network.g.memberPhoto("m"), "unavailable");
+  });
+
+  it("logs nothing at all (no member id, bytes, types or failures)", async () => {
+    const { g, logs } = photoGateway([
+      { status: 200, bytes: PNG, headers: { "content-type": "image/gif" } },
+      { status: 500 },
+      { status: 500 },
+      { status: 200, bytes: PNG, headers: { "content-type": "image/png" } },
+    ]);
+    await expectKind(g.memberPhoto("mbr_secret"), "invalid");
+    await expectKind(g.memberPhoto("mbr_secret"), "unavailable");
+    await g.memberPhoto("mbr_secret");
+    expect(logs).toEqual([]);
+  });
+
+  it("sniffImageType and safeEtag", () => {
+    expect(sniffImageType(PNG)).toBe("image/png");
+    expect(sniffImageType(JPEG)).toBe("image/jpeg");
+    expect(sniffImageType(WEBP)).toBe("image/webp");
+    expect(sniffImageType(new TextEncoder().encode("GIF89a........"))).toBeNull();
+    expect(safeEtag('"abc"')).toBe('"abc"');
+    expect(safeEtag('W/"abc"')).toBe('W/"abc"');
+    expect(safeEtag("abc")).toBeNull();
+    expect(safeEtag('"a b"')).toBeNull();
+    expect(safeEtag(null)).toBeNull();
   });
 });

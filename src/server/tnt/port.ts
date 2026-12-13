@@ -7,6 +7,7 @@
  * from a client component.
  */
 import type { TntMembershipSnapshot } from "@/domain/tntMembership";
+import { IMAGE_TYPES, type ImageType } from "@/domain/imageType";
 import type { DocumentType } from "@/domain/tntLink";
 
 /** A member found by email (contract: POST members/resolve-email). */
@@ -66,6 +67,25 @@ export interface TntAccessEvent {
   reason: string | null;
   gymName: string | null;
 }
+
+/**
+ * The member's own TNT photo (contract: GET members/:id/photo). Identity data: only the
+ * member may see it. It is streamed to that member and never stored, cached publicly,
+ * logged, or shown to friends, trainers or the coach.
+ */
+export type TntMemberPhoto =
+  | { kind: "photo"; bytes: Uint8Array; contentType: TntPhotoContentType; etag: string | null }
+  /** TNT answered 304 to the caller's If-None-Match. */
+  | { kind: "not_modified"; etag: string | null }
+  /** `{"error":"photo_not_found"}`: the member has no usable photo. */
+  | { kind: "none" }
+  /** This TNT does not have the photo route yet (older deploy). */
+  | { kind: "unsupported" };
+
+export const TNT_PHOTO_CONTENT_TYPES = IMAGE_TYPES;
+export type TntPhotoContentType = ImageType;
+/** TNT's upload cap: a larger body is not a contract answer. */
+export const TNT_PHOTO_MAX_BYTES = 2 * 1024 * 1024;
 
 /** `supported: false`: this TNT does not have the access-events route yet (older deploy). */
 export type TntLatestAccessEvent = { supported: false } | { supported: true; event: TntAccessEvent | null };
@@ -127,6 +147,11 @@ export interface TntGateway {
   trainerMemberLookup(input: { staffId: string; code: string }): Promise<TntTrainerMemberLookup>;
   /** Unknown member → `not_found`; a TNT without the route → `{ supported: false }`. */
   latestAccessEvent(memberId: string): Promise<TntLatestAccessEvent>;
+  /**
+   * The member's current photo bytes. Unknown member → `not_found`; no photo → `none`;
+   * a TNT without the route → `unsupported`. `ifNoneMatch` is passed through (→ `not_modified`).
+   */
+  memberPhoto(memberId: string, options?: { ifNoneMatch?: string | null }): Promise<TntMemberPhoto>;
 }
 
 /** Adapter used when TNT_API_URL / JAMGYM_INTEGRATION_SECRET are not set: every call is `disabled`. */
@@ -152,5 +177,8 @@ export class DisabledTntGateway implements TntGateway {
   }
   latestAccessEvent(): Promise<TntLatestAccessEvent> {
     return Promise.reject(new TntError("disabled", "access-events/latest"));
+  }
+  memberPhoto(): Promise<TntMemberPhoto> {
+    return Promise.reject(new TntError("disabled", "members/photo"));
   }
 }

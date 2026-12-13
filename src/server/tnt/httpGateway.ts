@@ -9,22 +9,27 @@
  * bodies, member ids, emails, document numbers, QR payloads, access events or the secret.
  */
 import type { z } from "zod";
+import { isImageType as isPhotoContentType, sniffImageType } from "@/domain/imageType";
 import type { DocumentType } from "@/domain/tntLink";
 import { createCircuitBreaker, type CircuitBreaker } from "./circuitBreaker";
 import {
   isTntError,
+  TNT_PHOTO_CONTENT_TYPES,
+  TNT_PHOTO_MAX_BYTES,
   TntError,
   type TntErrorKind,
   type TntGateway,
   type TntLatestAccessEvent,
   type TntLinkChallenge,
   type TntMemberMatch,
+  type TntMemberPhoto,
   type TntMemberSummary,
   type TntStaff,
   type TntTrainerMemberLookup,
 } from "./port";
 import {
   errorBody,
+  isPhotoNotFound,
   latestAccessEventResponse,
   linkChallengeResponse,
   linkVerifyResponse,
@@ -106,6 +111,11 @@ export class HttpTntGateway implements TntGateway {
     return body.member;
   }
 
+  memberPhoto(memberId: string, options: { ifNoneMatch?: string | null } = {}): Promise<TntMemberPhoto> {
+    const ifNoneMatch = safeEtag(options.ifNoneMatch ?? null);
+    return this.resilient("members/photo", "GET", () => this.photoOnce(memberId, ifNoneMatch), true);
+  }
+
   async latestAccessEvent(memberId: string): Promise<TntLatestAccessEvent> {
     try {
       const body = await this.call(
@@ -125,7 +135,7 @@ export class HttpTntGateway implements TntGateway {
 
   // -------------------------------------------------------------------------
 
-  private async call<S extends z.ZodType>(
+  private call<S extends z.ZodType>(
     operation: string,
     method: Method,
     path: string,
@@ -133,17 +143,25 @@ export class HttpTntGateway implements TntGateway {
     schema: S,
     options: CallOptions = {},
   ): Promise<z.output<S>> {
+    return this.resilient(operation, method, () => this.once(operation, method, path, body, schema, options));
+  }
+
+  /**
+   * Breaker + retry around one attempt: idempotent GETs are retried once on `unavailable`;
+   * any other answer means TNT is up. `silent`: log nothing (the photo route).
+   */
+  private async resilient<T>(operation: string, method: Method, attempt: () => Promise<T>, silent = false): Promise<T> {
     if (!this.breaker.canRequest()) throw new TntError("unavailable", operation);
     // Only idempotent reads are retried: a repeated POST could send a second email code.
     const attempts = method === "GET" ? 2 : 1;
     let lastError: TntError = new TntError("unavailable", operation);
-    for (let attempt = 1; attempt <= attempts; attempt += 1) {
-      if (attempt > 1) {
+    for (let n = 1; n <= attempts; n += 1) {
+      if (n > 1) {
         await new Promise((resolve) => setTimeout(resolve, this.retryDelayMs));
         if (!this.breaker.canRequest()) break;
       }
       try {
-        const result = await this.once(operation, method, path, body, schema, options);
+        const result = await attempt();
         this.breaker.recordSuccess();
         return result;
       } catch (error) {
@@ -151,15 +169,79 @@ export class HttpTntGateway implements TntGateway {
         if (tntError.kind !== "unavailable") {
           // TNT answered: it is up, whatever the answer.
           this.breaker.recordSuccess();
-          if (tntError.kind === "invalid") this.log(`[tnt] ${operation}: unexpected response${tntError.status ? ` (HTTP ${tntError.status})` : ""}`);
+          if (tntError.kind === "invalid" && !silent) this.log(`[tnt] ${operation}: unexpected response${tntError.status ? ` (HTTP ${tntError.status})` : ""}`);
           throw tntError;
         }
         this.breaker.recordFailure();
         lastError = tntError;
       }
     }
-    this.log(`[tnt] ${operation}: unavailable${lastError.status ? ` (HTTP ${lastError.status})` : ""}`);
+    if (!silent) this.log(`[tnt] ${operation}: unavailable${lastError.status ? ` (HTTP ${lastError.status})` : ""}`);
     throw lastError;
+  }
+
+  /** One GET of the member's photo: bytes only, validated, at most TNT_PHOTO_MAX_BYTES. */
+  private async photoOnce(memberId: string, ifNoneMatch: string | null): Promise<TntMemberPhoto> {
+    const operation = "members/photo";
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    try {
+      let response: Response;
+      try {
+        response = await this.fetchImpl(`${this.baseUrl}/members/${encodeURIComponent(memberId)}/photo`, {
+          method: "GET",
+          headers: {
+            accept: TNT_PHOTO_CONTENT_TYPES.join(", "),
+            ...(ifNoneMatch ? { "if-none-match": ifNoneMatch } : {}),
+            [TNT_SECRET_HEADER]: this.secret,
+          },
+          signal: controller.signal,
+          cache: "no-store",
+        });
+      } catch {
+        throw new TntError("unavailable", operation);
+      }
+
+      if (response.status === 304) {
+        await response.body?.cancel().catch(() => undefined);
+        return { kind: "not_modified", etag: safeEtag(response.headers.get("etag")) };
+      }
+      if (!response.ok) {
+        // Error bodies are small JSON; anything else is read only to tell the 404s apart.
+        const raw = await readCapped(response, 4096).catch(() => null);
+        let json: unknown = null;
+        try {
+          json = raw ? JSON.parse(new TextDecoder().decode(raw)) : null;
+        } catch {
+          json = null;
+        }
+        if (response.status === 404) {
+          if (isPhotoNotFound(json)) return { kind: "none" };
+          if (isContractNotFound(json)) throw new TntError("not_found", operation, 404);
+          // An older TNT without the route: TNT is up, the feature is just not there.
+          return { kind: "unsupported" };
+        }
+        throw new TntError(kindForStatus(response.status), operation, response.status);
+      }
+
+      const contentType = (response.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+      const declared = Number(response.headers.get("content-length") ?? "0");
+      if (!isPhotoContentType(contentType) || declared > TNT_PHOTO_MAX_BYTES) {
+        await response.body?.cancel().catch(() => undefined);
+        throw new TntError("invalid", operation, response.status);
+      }
+      let bytes: Uint8Array | null;
+      try {
+        bytes = await readCapped(response, TNT_PHOTO_MAX_BYTES);
+      } catch {
+        throw new TntError("unavailable", operation);
+      }
+      // Too big, empty, or bytes that are not the declared image type (nosniff downstream).
+      if (!bytes || bytes.length === 0 || sniffImageType(bytes) !== contentType) throw new TntError("invalid", operation, response.status);
+      return { kind: "photo", bytes, contentType, etag: safeEtag(response.headers.get("etag")) };
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   private async once<S extends z.ZodType>(
@@ -235,6 +317,39 @@ export function isContractNotFound(json: unknown): boolean {
   if (typeof json !== "object" || json === null || Array.isArray(json)) return false;
   const keys = Object.keys(json);
   return keys.length === 1 && keys[0] === "error" && (json as { error: unknown }).error === "not_found";
+}
+
+export { sniffImageType };
+
+/** An ETag safe to pass along (a short quoted token, optionally weak), else null. */
+export function safeEtag(value: string | null): string | null {
+  const v = value?.trim() ?? "";
+  return /^(W\/)?"[\x21\x23-\x7e]{1,128}"$/.test(v) ? v : null;
+}
+
+/** The body, or null once it grows past `max` bytes (the rest is not read). */
+async function readCapped(response: Response, max: number): Promise<Uint8Array | null> {
+  if (!response.body) return new Uint8Array(0);
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
 }
 
 function kindForStatus(status: number): TntErrorKind {

@@ -19,11 +19,19 @@
  * hours ago; about 6 s after the first call of a visit (a pause of 15 s or more starts a
  * new visit) a new check-in arrives. The "denied" scenario (dev only, `/acceso?demo=denegado`)
  * makes that new event a denial instead.
+ *
+ * Member photos (Perfil → "Tu foto de socio"): TNT1001 current, TNT1002 expired, TNT1004 in
+ * grace (all three with a generated silhouette PNG, never a real person), TNT1003 and
+ * TNT1005 without a photo. `/perfil?fotoDemo=vigente|vencida|plazo|sin-foto` previews each
+ * status on the linked member (development only).
  */
 import type { DocumentType } from "@/domain/tntLink";
+import type { TntPhotoInfo } from "@/domain/tntPhoto";
+import { syntheticPortraitPng } from "./devPhoto";
 import {
   TntError,
   type TntAccessEvent,
+  type TntMemberPhoto,
   type TntGateway,
   type TntLatestAccessEvent,
   type TntLinkChallenge,
@@ -42,6 +50,9 @@ interface FakeMember {
   /** Sedes the current membership may enter ("all" = all_gyms). */
   accessGymIds: string[] | "all";
   assignedTrainerId: string | null;
+  photo: TntPhotoInfo;
+  /** Background of the generated silhouette (null: no photo in TNT). */
+  photoColor: readonly [number, number, number] | null;
 }
 
 const CENTRO = { id: "demo-gym-1", name: "Sede Demo Centro", address: "Av. Ejemplo 123", district: "Distrito Demo" };
@@ -49,6 +60,7 @@ const NORTE = { id: "demo-gym-2", name: "Sede Demo Norte", address: "Calle Prueb
 const GYMS = [CENTRO, NORTE];
 
 const addDaysIso = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+const addDaysInstant = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
 
 function members(): FakeMember[] {
   return [
@@ -59,6 +71,8 @@ function members(): FakeMember[] {
       document: { type: "dni", number: "12345678" },
       accessGymIds: "all",
       assignedTrainerId: null,
+      photo: { status: "current", expiresAt: addDaysInstant(120), graceUntil: null },
+      photoColor: [92, 110, 130],
       summary: {
         member: { id: "demo-member-1001", code: "TNT1001", displayName: "Ana T.", status: "active" },
         homeGym: CENTRO,
@@ -92,6 +106,8 @@ function members(): FakeMember[] {
       document: { type: "dni", number: "87654321" },
       accessGymIds: [NORTE.id],
       assignedTrainerId: null,
+      photo: { status: "expired", expiresAt: addDaysInstant(-15), graceUntil: null },
+      photoColor: [120, 98, 84],
       summary: {
         // Frozen is a membership state: the member stays "active" and the membership is current.
         member: { id: "demo-member-1002", code: "TNT1002", displayName: "Bruno R.", status: "active" },
@@ -119,6 +135,8 @@ function members(): FakeMember[] {
       document: { type: "dni", number: "11112222" },
       accessGymIds: [],
       assignedTrainerId: null,
+      photo: { status: "missing", expiresAt: null, graceUntil: null },
+      photoColor: null,
       summary: {
         member: { id: "demo-member-1003", code: "TNT1003", displayName: "Carla M.", status: "active" },
         homeGym: CENTRO,
@@ -133,6 +151,8 @@ function members(): FakeMember[] {
       document: { type: "dni", number: "22223333" },
       accessGymIds: [CENTRO.id],
       assignedTrainerId: null,
+      photo: { status: "grace", expiresAt: addDaysInstant(-5), graceUntil: addDaysInstant(20) },
+      photoColor: [84, 116, 98],
       summary: {
         member: { id: "demo-member-1004", code: "TNT1004", displayName: "Elena V.", status: "active" },
         homeGym: CENTRO,
@@ -159,6 +179,8 @@ function members(): FakeMember[] {
       document: { type: "dni", number: "33334444" },
       accessGymIds: [],
       assignedTrainerId: "demo-staff-1",
+      photo: { status: "missing", expiresAt: null, graceUntil: null },
+      photoColor: null,
       summary: {
         member: { id: "demo-member-1005", code: "TNT1005", displayName: "Pablo S.", status: "active" },
         homeGym: NORTE,
@@ -233,7 +255,16 @@ export class DevFakeTntGateway implements TntGateway {
       ...m.summary,
       membership: { ...m.summary.membership, isCurrent: m.summary.membership.isCurrent === true, blockReason: m.summary.membership.blockReason ?? "no_membership" },
       access: { qrPayload: m.summary.member.code, qrFormat: "text" },
+      photo: m.photo,
     };
+  }
+
+  async memberPhoto(memberId: string, options: { ifNoneMatch?: string | null } = {}): Promise<TntMemberPhoto> {
+    const m = this.find((x) => x.summary.member.id === memberId, "members/photo");
+    if (!m.photoColor) return { kind: "none" };
+    const etag = `"demo-photo-${m.summary.member.code}-1"`;
+    if (options.ifNoneMatch === etag) return { kind: "not_modified", etag };
+    return { kind: "photo", bytes: syntheticPortraitPng(240, m.photoColor), contentType: "image/png", etag };
   }
 
   async requestLinkChallenge(input: { code: string; documentType: DocumentType; documentNumber: string }): Promise<TntLinkChallenge> {

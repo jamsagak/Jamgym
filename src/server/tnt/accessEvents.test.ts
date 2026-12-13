@@ -24,6 +24,7 @@ function gatewayWith(latestAccessEvent: TntGateway["latestAccessEvent"]): TntGat
     resolveStaffByEmail: never,
     trainerMemberLookup: never,
     latestAccessEvent: vi.fn(latestAccessEvent),
+    memberPhoto: never,
   };
 }
 
