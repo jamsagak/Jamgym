@@ -407,6 +407,14 @@ export function weightEntries(points: GhReconciledDataPoint[]): WatchWeight[] {
 // Weight trend
 // ---------------------------------------------------------------------------
 
+/**
+ * Current body weight: the weigh-in history is the source of truth, the profile value only
+ * covers people who never logged a weigh-in.
+ */
+export function currentBodyweightKg(latestWeighInKg: number | null, profileKg: number | null): number | null {
+  return latestWeighInKg ?? profileKg;
+}
+
 export interface WeightTrend {
   latestKg: number;
   latestOn: string;

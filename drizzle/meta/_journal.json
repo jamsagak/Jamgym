@@ -134,6 +134,13 @@
       "when": 1797151797431,
       "tag": "0018_latam_spanish_copy",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797153070944,
+      "tag": "0019_weigh_in_source_of_truth",
+      "breakpoints": true
     }
   ]
 }

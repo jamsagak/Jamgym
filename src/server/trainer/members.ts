@@ -12,7 +12,9 @@ import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { athleteProfile, pendingTrainerRoutines, routines, tntMemberLinks, trainerMembers, users, type RoutineStatus } from "@/db/schema";
 import { goalsOf } from "@/domain/goals";
+import { currentBodyweightKg } from "@/domain/health";
 import type { MesocyclePhase } from "@/domain/periodization";
+import { getLatestWeightLog } from "../body/repository";
 import { today } from "../clock";
 import { getTrainingStreak } from "../gamification/service";
 import { getActiveRoutine, getCycleStatus, type RoutineView } from "../routines/service";
@@ -87,9 +89,10 @@ export async function getTrainerMemberView(trainer: TrainerContext, tntMemberId:
   if (!userId) return { member, image: null, training: null, sent: pendingItems };
 
   const date = today(now);
-  const [[person], [profileRow], routine, workouts, prs, streak, cycle, trend, sentRoutines] = await Promise.all([
+  const [[person], [profileRow], latestWeighIn, routine, workouts, prs, streak, cycle, trend, sentRoutines] = await Promise.all([
     db.select({ image: users.image, ...customAvatarColumns }).from(users).where(eq(users.id, userId)).limit(1),
     db.select().from(athleteProfile).where(eq(athleteProfile.userId, userId)).limit(1),
+    getLatestWeightLog(db, userId),
     getActiveRoutine(userId),
     recentWorkouts(db, userId, 8),
     topPrs(db, userId),
@@ -110,7 +113,7 @@ export async function getTrainerMemberView(trainer: TrainerContext, tntMemberId:
     age: profileRow?.birthYear ? currentYear - profileRow.birthYear : null,
     sex: profileRow?.sex ?? null,
     heightCm: profileRow?.heightCm ?? null,
-    weightKg: profileRow?.bodyweightKg ?? null,
+    weightKg: currentBodyweightKg(latestWeighIn?.weightKg ?? null, profileRow?.bodyweightKg ?? null),
     weightTrend: trend,
     bodyFatPct: profileRow?.bodyFatPct ?? null,
     experience: profileRow?.experience ?? "beginner",

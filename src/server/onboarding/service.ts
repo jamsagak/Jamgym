@@ -7,6 +7,8 @@ import { normalizeGoals, resolvePrimaryGoal } from "@/domain/goals";
 import { buildStarterRoutine, spreadTrainingDays } from "@/domain/routineBuilder";
 import type { EquipmentItem, FocusArea } from "@/domain/types";
 import { ensureProfileRow } from "../athlete/repository";
+import { recordWeightChange, withCurrentBodyweight } from "../body/currentWeight";
+import { today } from "../clock";
 import { guidelinesForProfile, sortDays } from "../athlete/service";
 import { UserFacingError } from "../errors";
 import { listExercises } from "../exercises/service";
@@ -47,34 +49,39 @@ export async function completeOnboarding(
   // The schema guarantees goals or the legacy single goal; the primary goal is derived.
   const goals = normalizeGoals(input.goals ?? [input.goal]);
 
-  const [profile] = await db
-    .update(athleteProfile)
-    .set({
-      name: input.name || current.name,
-      birthYear: input.birthYear,
-      sex: input.sex,
-      heightCm: input.heightCm,
-      bodyweightKg: input.bodyweightKg,
-      bodyFatPct: input.bodyFatPct ?? null,
-      targetWeightKg: input.targetWeightKg ?? null,
-      activityLevel: input.activityLevel,
-      goal: resolvePrimaryGoal(goals),
-      goals,
-      experience: input.experience,
-      trainingDays,
-      daysPerWeek: trainingDays.length,
-      sessionMinutes: input.sessionMinutes,
-      equipmentAccess,
-      equipment,
-      motivations: input.motivations.length ? input.motivations : null,
-      focusAreas: focusAreas.length ? focusAreas : null,
-      injuries: injuries || null,
-      onboardingCompletedAt: new Date(),
-      updatedAt: new Date(),
-    })
-    .where(and(eq(athleteProfile.id, current.id), eq(athleteProfile.userId, userId)))
-    .returning();
-  if (!profile) throw new Error("Profile update returned no row");
+  const profile = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(athleteProfile)
+      .set({
+        name: input.name || current.name,
+        birthYear: input.birthYear,
+        sex: input.sex,
+        heightCm: input.heightCm,
+        bodyweightKg: input.bodyweightKg,
+        bodyFatPct: input.bodyFatPct ?? null,
+        targetWeightKg: input.targetWeightKg ?? null,
+        activityLevel: input.activityLevel,
+        goal: resolvePrimaryGoal(goals),
+        goals,
+        experience: input.experience,
+        trainingDays,
+        daysPerWeek: trainingDays.length,
+        sessionMinutes: input.sessionMinutes,
+        equipmentAccess,
+        equipment,
+        motivations: input.motivations.length ? input.motivations : null,
+        focusAreas: focusAreas.length ? focusAreas : null,
+        injuries: injuries || null,
+        onboardingCompletedAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(and(eq(athleteProfile.id, current.id), eq(athleteProfile.userId, userId)))
+      .returning();
+    if (!row) throw new Error("Profile update returned no row");
+    // The questionnaire's weight is today's weigh-in, so Cuerpo and Perfil show the same number.
+    await recordWeightChange(tx, userId, input.bodyweightKg, today());
+    return withCurrentBodyweight(tx, row);
+  });
 
   const guidelines = guidelinesForProfile(profile);
   const routine = opts.createStarterRoutine ? await createStarterRoutine(userId, profile, guidelines) : null;
@@ -87,7 +94,8 @@ export async function createStarterRoutine(
   profile?: AthleteProfileRow,
   guidelines?: TrainingGuidelines,
 ): Promise<RoutineView> {
-  const p = profile ?? (await ensureProfileRow(getDb(), userId));
+  const db = getDb();
+  const p = profile ?? (await withCurrentBodyweight(db, await ensureProfileRow(db, userId)));
   const g = guidelines ?? guidelinesForProfile(p);
   const trainingDays = p.trainingDays?.length ? p.trainingDays : spreadTrainingDays(p.daysPerWeek);
   const catalog = await listExercises(userId);

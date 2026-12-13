@@ -5,30 +5,22 @@
  */
 import { and, desc, eq } from "drizzle-orm";
 import { getDb, type DbExecutor } from "@/db/client";
-import { athleteProfile, bodyWeightLogs, cardioLogs, exercises, workouts } from "@/db/schema";
+import { bodyWeightLogs, cardioLogs, exercises, workouts } from "@/db/schema";
 import { addDays } from "@/domain/dates";
-import { weightTrend, type WeightTrend } from "@/domain/health";
+import { currentBodyweightKg, weightTrend, type WeightTrend } from "@/domain/health";
 import type { RecoveryHint } from "@/domain/recovery";
 import { guidelinesForProfile } from "../athlete/service";
 import { ensureProfileRow } from "../athlete/repository";
 import { today } from "../clock";
 import { UserFacingError } from "../errors";
 import { logBodyWeightSchema, type LogBodyWeightInput } from "../schemas";
+import { syncProfileWeight } from "./currentWeight";
 import { getRecentDailyMetrics, getRecoveryHint, type DayMetrics } from "./metrics";
-import { getLatestWeightLog, listWeightLogs } from "./repository";
+import { listWeightLogs } from "./repository";
 
 export type { DayMetrics };
 
-/** Keeps the profile's bodyweight (used by the guidelines) equal to the latest weigh-in. */
-export async function syncProfileWeight(db: DbExecutor, userId: string): Promise<void> {
-  const latest = await getLatestWeightLog(db, userId);
-  if (!latest) return;
-  await ensureProfileRow(db, userId);
-  await db
-    .update(athleteProfile)
-    .set({ bodyweightKg: latest.weightKg, updatedAt: new Date() })
-    .where(eq(athleteProfile.userId, userId));
-}
+export { syncProfileWeight };
 
 export async function logBodyWeight(userId: string, raw: LogBodyWeightInput) {
   const input = logBodyWeightSchema.parse(raw);
@@ -99,7 +91,9 @@ export async function getBodyOverview(userId: string): Promise<BodyOverview> {
     getRecoveryHint(userId, date, db),
     listWatchWorkouts(userId, 5, db),
   ]);
-  const rec = guidelinesForProfile(profile, date).weightRecommendation;
+  // The latest weigh-in drives the guidelines (weights are sorted oldest first).
+  const latestKg = currentBodyweightKg(weights.at(-1)?.weightKg ?? null, profile.bodyweightKg);
+  const rec = guidelinesForProfile({ ...profile, bodyweightKg: latestKg }, date).weightRecommendation;
   const band = rec.bodyFat ?? rec.healthy;
   return {
     today: date,

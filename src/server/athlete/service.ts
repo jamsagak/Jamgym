@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import { getDb } from "@/db/client";
+import { getDb, type DbExecutor } from "@/db/client";
 import { athleteProfile, type AthleteProfileRow } from "@/db/schema";
 import { buildTrainingGuidelines, type TrainingGuidelines } from "@/domain/bodyMetrics";
 import { DAY_NAMES_ES, isoDayOfWeek } from "@/domain/dates";
@@ -11,6 +11,7 @@ import type { Mission } from "@/domain/missions";
 import { today } from "../clock";
 import { UserFacingError } from "../errors";
 import { getPlayerLevel, getSkills, getTrainingStreak, getWeeklyMissions, listRecentRecords } from "../gamification/service";
+import { recordWeightChange, withCurrentBodyweight } from "../body/currentWeight";
 import { getWatchSummary, type WatchSummaryForCoach } from "../body/metrics";
 import { getActiveRoutine, getCycleStatus, type RoutineView } from "../routines/service";
 import { updateProfileSchema, type UpdateProfileInput } from "../schemas";
@@ -19,8 +20,10 @@ import { getLastSessionDigest, type WorkoutDigest } from "../training/service";
 import { countWorkouts, getLastWorkoutDate } from "../workouts/repository";
 import { ensureProfileRow } from "./repository";
 
+/** The athlete's profile; `bodyweightKg` is the current body weight (latest weigh-in first). */
 export async function getProfile(userId: string): Promise<AthleteProfileRow> {
-  return ensureProfileRow(getDb(), userId);
+  const db = getDb();
+  return withCurrentBodyweight(db, await ensureProfileRow(db, userId));
 }
 
 const pick = <T>(value: T | undefined, current: T): T => (value === undefined ? current : value);
@@ -62,10 +65,15 @@ function resolveGoals(
 /**
  * Updates the profile. `appendCoachNote` adds a dated line to the coach notes.
  * `daysPerWeek` always follows `trainingDays` when training days are known.
+ * A new body weight is recorded as today's weigh-in (the weigh-in history is the source of
+ * truth); the returned row carries the current body weight.
  */
 export async function updateProfile(userId: string, raw: UpdateProfileInput): Promise<AthleteProfileRow> {
   const input = updateProfileSchema.parse(raw);
-  const db = getDb();
+  return getDb().transaction((tx) => applyProfileUpdate(tx, userId, input));
+}
+
+async function applyProfileUpdate(db: DbExecutor, userId: string, input: ReturnType<typeof updateProfileSchema.parse>): Promise<AthleteProfileRow> {
   const current = await ensureProfileRow(db, userId);
 
   const trainingDays = input.trainingDays === undefined ? current.trainingDays : input.trainingDays && sortDays(input.trainingDays);
@@ -119,7 +127,9 @@ export async function updateProfile(userId: string, raw: UpdateProfileInput): Pr
     })
     .where(and(eq(athleteProfile.id, current.id), eq(athleteProfile.userId, userId)))
     .returning();
-  return updated ?? current;
+
+  if (typeof input.bodyweightKg === "number") await recordWeightChange(db, userId, input.bodyweightKg, today());
+  return withCurrentBodyweight(db, updated ?? current);
 }
 
 /** Training guidelines computed from the profile (pure domain rules). */
@@ -206,7 +216,7 @@ export async function getAthleteSummary(userId: string): Promise<AthleteSummary>
   const date = today();
   const [profile, player, skills, totalWorkouts, lastWorkoutDate, records, weeklyMissions, activeRoutine, streak, lastSession, cycle, body, friendIds] =
     await Promise.all([
-      ensureProfileRow(db, userId),
+      ensureProfileRow(db, userId).then((row) => withCurrentBodyweight(db, row)),
       getPlayerLevel(userId, db),
       getSkills(userId, db),
       countWorkouts(db, userId),
