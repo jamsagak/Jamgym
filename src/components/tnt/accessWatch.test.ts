@@ -39,23 +39,29 @@ function run(answers: AccessAnswer[]) {
 }
 
 describe("access welcome poll", () => {
-  it("polls every 2.5 s for two minutes, then every 6 s, for at most 10 minutes", () => {
-    expect(ACCESS_POLL_INTERVAL_MS).toBe(2_500);
-    expect(ACCESS_WATCH_LIMIT_MS).toBe(600_000);
-    expect(pollDelay(0)).toBe(2_500);
-    expect(pollDelay(ACCESS_FAST_POLL_MS - 1)).toBe(2_500);
-    expect(pollDelay(ACCESS_FAST_POLL_MS)).toBe(ACCESS_SLOW_POLL_INTERVAL_MS);
-    expect(ACCESS_SLOW_POLL_INTERVAL_MS).toBe(6_000);
+  it("polls every 3 s for the first minute, then every 10 s, for at most 3 minutes (about 32 polls, TNT-03)", () => {
+    expect(ACCESS_POLL_INTERVAL_MS).toBe(3_000);
+    expect(ACCESS_FAST_POLL_MS).toBe(60_000);
+    expect(ACCESS_SLOW_POLL_INTERVAL_MS).toBe(10_000);
+    expect(ACCESS_WATCH_LIMIT_MS).toBe(180_000);
+    expect(pollDelay(0)).toBe(3_000);
+    expect(pollDelay(ACCESS_FAST_POLL_MS - 1)).toBe(3_000);
+    expect(pollDelay(ACCESS_FAST_POLL_MS)).toBe(10_000);
+    // Polls of one open QR with every answer immediate: the most it can ever cost TNT.
+    let polls = 0;
+    for (let t = 0; t < ACCESS_WATCH_LIMIT_MS; t += pollDelay(t)) polls += 1;
+    expect(polls).toBeLessThanOrEqual(32);
   });
 
   it("honours Retry-After seconds (never sooner than the interval, at most 30 s); ignores dates and junk", () => {
-    expect(pollDelay(0, "3")).toBe(3_000);
-    expect(pollDelay(0, "1")).toBe(2_500);
-    expect(pollDelay(ACCESS_FAST_POLL_MS, "10")).toBe(10_000);
+    expect(pollDelay(0, "5")).toBe(5_000);
+    expect(pollDelay(0, "1")).toBe(3_000);
+    expect(pollDelay(ACCESS_FAST_POLL_MS, "15")).toBe(15_000);
+    expect(pollDelay(ACCESS_FAST_POLL_MS, "3")).toBe(10_000);
     expect(pollDelay(0, "3600")).toBe(30_000);
-    expect(pollDelay(0, "Wed, 21 Oct 2026 07:28:00 GMT")).toBe(2_500);
-    expect(pollDelay(0, "-5")).toBe(2_500);
-    expect(pollDelay(0, null)).toBe(2_500);
+    expect(pollDelay(0, "Wed, 21 Oct 2026 07:28:00 GMT")).toBe(3_000);
+    expect(pollDelay(0, "-5")).toBe(3_000);
+    expect(pollDelay(0, null)).toBe(3_000);
   });
 
   it("the first answer is the baseline: an event already there never opens the welcome", () => {

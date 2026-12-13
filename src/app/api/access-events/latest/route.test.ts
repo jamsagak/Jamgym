@@ -76,6 +76,14 @@ describe("GET /api/access-events/latest", () => {
     expect(res.status).toBe(503);
     expect(res.headers.get("cache-control")).toContain("no-store");
     expect(await res.json()).toEqual({ error: "unavailable" });
+    expect(res.headers.get("retry-after")).toBe("3");
+  });
+
+  it("the welcome's TNT share used up → 503 with the longer Retry-After the service asks for", async () => {
+    service.latest.mockResolvedValue({ kind: "retry", retryAfterSeconds: 10 });
+    const res = await get();
+    expect(res.status).toBe(503);
+    expect(res.headers.get("retry-after")).toBe("10");
   });
 
   it("passes the development demo flag through (the service only honours it with the fake TNT)", async () => {

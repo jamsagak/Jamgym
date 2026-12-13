@@ -37,6 +37,24 @@ export function loadAccessPass(userId: string): StoredAccessPass | null {
   }
 }
 
+/** Last snapshot handed out, so an unchanged localStorage value yields the same object. */
+let snapshot: { raw: string | null; userId: string; pass: StoredAccessPass | null } | null = null;
+
+/**
+ * loadAccessPass with a stable identity while the stored value does not change, as
+ * useSyncExternalStore requires (a fresh parse on every render would loop).
+ */
+export function readAccessPassSnapshot(userId: string): StoredAccessPass | null {
+  let raw: string | null;
+  try {
+    raw = localStorage.getItem(ACCESS_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+  if (!snapshot || snapshot.raw !== raw || snapshot.userId !== userId) snapshot = { raw, userId, pass: loadAccessPass(userId) };
+  return snapshot.pass;
+}
+
 export function clearAccessPass(): void {
   try {
     localStorage.removeItem(ACCESS_STORAGE_KEY);

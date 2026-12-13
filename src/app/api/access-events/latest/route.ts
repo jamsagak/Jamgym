@@ -23,7 +23,8 @@ export async function GET(request: Request) {
   const devScenario = parseDevAccessScenario(new URL(request.url).searchParams.get("demo"));
   const result = await getLatestAccessEvent(user.id, { devScenario });
   if (result.kind === "retry") {
-    return NextResponse.json({ error: "unavailable" }, { status: 503, headers: { ...NO_STORE, "Retry-After": "3" } });
+    const retryAfter = String(result.retryAfterSeconds ?? 3);
+    return NextResponse.json({ error: "unavailable" }, { status: 503, headers: { ...NO_STORE, "Retry-After": retryAfter } });
   }
   return NextResponse.json(result.body, { headers: NO_STORE });
 }

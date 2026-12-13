@@ -11,7 +11,7 @@ Log workouts with forms **or** by chatting with the coach ("hice press de banca 
 
 - **Watch sync (Google Health)** — turned off by the gym (`GOOGLE_HEALTH_ENABLED=true` turns it back on; the code and tables stay). When on: connect a Samsung Galaxy Watch (Samsung Health → Health Connect → Google Health app → Google Health API) from **Perfil**: cardio sessions become workouts (with a "Reloj" badge, XP and achievements), and steps, sleep, resting heart rate, active minutes and weight feed the **Cuerpo** screen, a daily "Recuperación" hint on Hoy, a weekly steps mission and the coach.
 
-- **Friends** — usernames, mutual friend requests (search by exact username, or a 5+ character prefix, rate-limited and with an "Aparecer en la búsqueda" opt-out; or a personal link/QR at `/amigos/agregar/<token>`), blocking, friend profiles (`/amigos/<username>`), copying a friend's routine (custom exercises are duplicated, weights never), in-app notifications (bell on Hoy and Perfil) and "Amigos que entrenan hoy". Privacy is decided in one place (`src/domain/privacy.ts` via `src/server/social/access.ts`): friends see routine, achievements and workouts by default; the body weight trend only with an explicit opt-in; body fat, injuries, sleep, heart rate, sex, birth year and coach chat are never shared. The coach only knows the number of friends.
+- **Friends** — usernames, mutual friend requests (search by exact username, or a 5+ character prefix, rate-limited and with an "Aparecer en la búsqueda" opt-out; or a personal link/QR at `/amigos/agregar/<token>`; people who turn off "Aparecer en la búsqueda" can only be requested through that link, never by username, and their profile is not found by typing the username), blocking, friend profiles (`/amigos/<username>`), copying a friend's routine (custom exercises are duplicated, weights never), in-app notifications (bell on Hoy and Perfil) and "Amigos que entrenan hoy". Privacy is decided in one place (`src/domain/privacy.ts` via `src/server/social/access.ts`): friends see routine, achievements and workouts by default; the body weight trend only with an explicit opt-in; body fat, injuries, sleep, heart rate, sex, birth year and coach chat are never shared. The coach only knows the number of friends.
 
 - **Multi-user, invite-only** — sign in with Google (Auth.js v5). The owner (ADMIN_EMAILS) invites friends by email from **Perfil → Invitaciones**; each person has their own profile, workouts, routines, achievements, chat and custom exercises, while the exercise library is shared.
 
@@ -117,8 +117,10 @@ APP_PASSWORD=                 # fallback login as the owner when Google is not c
 # APP_TIMEZONE=Europe/Madrid  # optional, defines "today" (also for the coach limit)
 ```
 
-Without any auth variable the app runs as the owner user with no login, and `/login` offers a
-development-only "usuario de prueba" sign-in (any email) to try the app as another person.
+Without any auth variable **in development** (`npm run dev`) the app runs as the owner user with no
+login, and `/login` offers a development-only "usuario de prueba" sign-in (any email) to try the app as
+another person. Outside development a missing auth config fails closed: every page answers a 503
+"Estamos en mantenimiento" page and every API route a JSON 503, never the app as the owner.
 
 Then:
 
@@ -191,7 +193,8 @@ token counts the API returns — check Anthropic's invoice for real amounts.
 | --- | --- | --- |
 | Google | `AUTH_GOOGLE_ID` + `AUTH_GOOGLE_SECRET` set | "Continuar con Google", invite-only. The password form is hidden. |
 | Password fallback | no Google, `APP_PASSWORD` set | The password signs in as the **owner** user, so a deploy without Google can never lock you out. |
-| None | neither (local dev) | No login; requests act as the owner. Dev-only test sign-in on `/login`. |
+| None | neither, `NODE_ENV=development` only | No login; requests act as the owner. Dev-only test sign-in on `/login`. |
+| Misconfigured | neither, any other `NODE_ENV` (e.g. production lost its env vars) | Nothing is served: 503 maintenance page (API: JSON 503) until auth is configured again. |
 
 Sessions are Auth.js JWT cookies (30 days), signed with `AUTH_SECRET`. Access is re-checked on every
 request, so removing an invitation ends that person's access at once (their data is kept).
@@ -350,18 +353,20 @@ retry, never counted by the breaker) and the welcome simply does not appear. Log
   When TNT is down the cached data is shown with a warning.
 - **Access QR** (`/acceso`): full-screen, white, QR generated on the device (`qrcode`, error correction M,
   4-module quiet zone), member code below, Screen Wake Lock. TNT is asked on every online open; the device
-  keeps an offline copy in `localStorage` (`jamgym.access.v1`, shown by `public/sw.js` when offline) that is
+  keeps an offline copy in `localStorage` (`jamgym.access.v1`, shown by `public/sw.js` when offline, and on the
+  `/membresia-no-vigente` screen when TNT could not be reached past the grace window) that is
   cleared on sign-out, unlink, or when TNT says the member is gone. The payload is never stored server-side
   or sent to the coach, friends, notifications or logs.
 - **Door welcome** (`/acceso`): while the QR is on screen and the page is visible, the page polls
-  `GET /api/access-events/latest` every 2.5 s for the first 2 min, then every 6 s (at most 10 min; a
+  `GET /api/access-events/latest` every 3 s for the first minute, then every 10 s (at most 3 min, about 32 polls; a
   `Retry-After` on 429/503 is honoured up to 30 s; only 401/403 end it). The endpoint takes no member id: it asks TNT
   for the session user's own link and answers `{ supported, event }` with `Cache-Control: no-store` (503 when
   TNT or the database cannot answer, so the page polls again). The server shares one TNT answer per member while
-  it is in flight and for 2 s after (in memory, never logged), so extra tabs or a loop cost TNT at most one call
-  per member per 2 s. **TNT has a single rate limit per secret (default 600/min) for every Jamgym call**: welcome
-  polling shares it with the QR summary, the membership gate and linking, so about 25 members in their first two
-  minutes on the QR (or 60 later on) at the same moment can still starve those calls (429 → `unavailable` / cached data) until the window resets. The
+  it is in flight and for 3 s after (in memory, never logged), so extra tabs or a loop cost TNT at most one call
+  per member per 3 s. **TNT has a single rate limit per secret (default 600/min) for every Jamgym call**, shared
+  with the QR summary, the membership gate, sign-in codes and linking, so the welcome has a global cap of 240 TNT
+  calls per minute for all members together (`ACCESS_EVENT_TNT_CALLS_PER_MINUTE`): past it the endpoint answers 503
+  with `Retry-After: 10` without calling TNT, and the rest of the limit stays free for everything else. The
   first answer is the baseline; only a different, newer event id opens a full-screen "¡Hola, {nombre}!" (neutral
   wording; with today's session and "Empezar entrenamiento") or "Acceso denegado" with TNT's reason. A
   denial keeps the watch going (the member can fix it at reception and scan again); a granted event ends it.
@@ -432,6 +437,12 @@ Then use `/login` → "Entrar como usuario de prueba" with the fake identities (
    internal hostnames are never redirected. Keep the old domain attached to the service so it can redirect.
    Sessions are per host, so users sign in once more on the new domain, and a PWA installed from the old
    domain should be reinstalled from the new one.
+   Security headers come from `next.config.ts` (`securityHeaders()`): `frame-ancestors 'none'` plus
+   `X-Frame-Options: DENY`, `nosniff`, `strict-origin-when-cross-origin`, a `Permissions-Policy` (camera
+   only for the avatar photo) and, in production, `Strict-Transport-Security: max-age=31536000` (no
+   `includeSubDomains`/preload). If Easypanel/Traefik already sends HSTS, both say the same. There is no
+   script CSP (Next's inline scripts would need nonces). `robots.txt` disallows all crawling, and
+   `/robots.txt` and `/.well-known/*` skip the login middleware (app-link / TWA verification).
 5. Deploy. On every start the container runs the migrations and the idempotent seed (which also
    ensures the owner user exists), then `node server.js`. Upgrading from the single-user version:
    deploy, then sign in with the Google account in `ADMIN_EMAILS` — it takes over the owner user and

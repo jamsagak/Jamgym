@@ -5,7 +5,14 @@ import type { TntGateway } from "./port";
 const link = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("@/server/tnt/links", () => ({ getActiveLink: link.get }));
 
-const { ACCESS_EVENT_REUSE_MS, getLatestAccessEvent, parseDevAccessScenario } = await import("./accessEvents");
+const {
+  ACCESS_EVENT_BUDGET_RETRY_SECONDS,
+  ACCESS_EVENT_REUSE_MS,
+  ACCESS_EVENT_TNT_CALLS_PER_MINUTE,
+  getLatestAccessEvent,
+  parseDevAccessScenario,
+  resetAccessEventBudget,
+} = await import("./accessEvents");
 const { setTntGatewayForTests } = await import("./gateway");
 const { DevFakeTntGateway } = await import("./devFakeGateway");
 const { DisabledTntGateway, TntError } = await import("./port");
@@ -31,6 +38,7 @@ function gatewayWith(latestAccessEvent: TntGateway["latestAccessEvent"]): TntGat
 
 describe("getLatestAccessEvent", () => {
   beforeEach(() => {
+    resetAccessEventBudget();
     link.get.mockReset();
     link.get.mockResolvedValue({ userId: USER, tntMemberId: "m-ana", memberCode: "TNT0001" });
   });
@@ -119,6 +127,32 @@ describe("getLatestAccessEvent", () => {
       await vi.waitFor(() => expect(gateway.latestAccessEvent).toHaveBeenLastCalledWith("m-bruno"));
       answer({ supported: true, event: null } as never);
       expect(await other).toEqual({ kind: "answer", body: { supported: true, event: null } });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("never spends more than its share of TNT's rate limit, for all members together (TNT-03)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      expect(ACCESS_EVENT_TNT_CALLS_PER_MINUTE).toBeLessThanOrEqual(300); // at most half of TNT's default 600/min
+      const gateway = gatewayWith(async () => ({ supported: true, event: null }));
+      setTntGatewayForTests(gateway);
+      link.get.mockImplementation(async (userId: string) => ({ userId, tntMemberId: `m-${userId}`, memberCode: "X" }));
+      const answer = { kind: "answer", body: { supported: true, event: null } };
+      for (let i = 0; i < ACCESS_EVENT_TNT_CALLS_PER_MINUTE; i += 1) {
+        expect(await getLatestAccessEvent(`member-${i}`)).toEqual(answer);
+      }
+      expect(gateway.latestAccessEvent).toHaveBeenCalledTimes(ACCESS_EVENT_TNT_CALLS_PER_MINUTE);
+      // The share is used up: the next member is told to wait, and TNT is not called.
+      expect(await getLatestAccessEvent("member-late")).toEqual({ kind: "retry", retryAfterSeconds: ACCESS_EVENT_BUDGET_RETRY_SECONDS });
+      expect(gateway.latestAccessEvent).toHaveBeenCalledTimes(ACCESS_EVENT_TNT_CALLS_PER_MINUTE);
+      // A member whose answer is still being reused is served without a new call.
+      expect(await getLatestAccessEvent("member-0")).toEqual(answer);
+      // A minute later the share is back.
+      vi.advanceTimersByTime(60_000);
+      expect(await getLatestAccessEvent("member-late")).toEqual(answer);
+      expect(gateway.latestAccessEvent).toHaveBeenCalledTimes(ACCESS_EVENT_TNT_CALLS_PER_MINUTE + 1);
     } finally {
       vi.useRealTimers();
     }

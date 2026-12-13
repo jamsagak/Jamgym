@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { GateActions, GateBody, GateBrand, GateMessage, GateShell } from "@/components/gate/GateShell";
 import { SignOutForm } from "@/components/profile/SignOutForm";
 import { MembershipRecheck } from "@/components/tnt/MembershipRecheck";
+import { SavedAccessQr } from "@/components/tnt/SavedAccessQr";
 import { StatusChip } from "@/components/tnt/StatusChip";
 import { IconTile } from "@/components/ui/IconTile";
 import { membershipBlockCopy, membershipBlockPlan, membershipRecheckLabel } from "@/domain/membershipGate";
@@ -17,6 +18,7 @@ export const metadata: Metadata = { title: "Membresía no vigente" };
  * Blocking screen: TNT says the member's membership is not current (or it could not be
  * verified). Every other page sends blocked members here (requireUser). Their data is
  * kept; the re-check button ("Ya pagué…" only for payment reasons) asks TNT again.
+ * When TNT could not be reached ("unverified"), the QR saved on the device is shown too.
  */
 export default async function MembershipBlockedPage() {
   const current = await requireSignedInUser();
@@ -36,6 +38,9 @@ export default async function MembershipBlockedPage() {
         <GateMessage icon={Icon} tone="warning" title={copy.title}>
           <p>{copy.body}</p>
         </GateMessage>
+
+        {/* TNT unreachable past the grace window: the QR saved on this phone can still open the door. */}
+        {reason === "unverified" && <SavedAccessQr userId={current.user.id} />}
 
         {(sede || plan) && (
           <div className="list-group w-full text-left">

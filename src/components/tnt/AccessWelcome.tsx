@@ -33,7 +33,7 @@ export interface WelcomeInfo {
 
 /**
  * Polls the member's latest door event while `enabled` (the QR is on screen) and the page
- * is visible, every 2.5 s and then slower (see pollDelay), for at most 10 minutes. A denial
+ * is visible, every 3 s and then slower (see pollDelay), for at most 3 minutes. A denial
  * is shown and the watch goes on (the member may fix it at reception and scan again);
  * it stops for good once a granted event is shown, when the feature is unsupported, or
  * on an auth answer (401/403). Any other failure is tried again.

@@ -7,16 +7,21 @@
  * clock, so a phone with the wrong time still works.
  */
 
+/**
+ * Every poll can cost one call against TNT's single rate limit (shared with the QR, the
+ * membership gate and sign-in codes), so the watch is short and backs off early: at most
+ * about 32 polls per open QR (20 in the first minute, then 12), down from ~128.
+ */
 /** Poll interval while the QR is visible, for the first {@link ACCESS_FAST_POLL_MS}. */
-export const ACCESS_POLL_INTERVAL_MS = 2_500;
-/** Most members scan within a couple of minutes of opening the QR: after that the poll slows down. */
-export const ACCESS_FAST_POLL_MS = 2 * 60_000;
+export const ACCESS_POLL_INTERVAL_MS = 3_000;
+/** Most members scan within a minute of opening the QR at the door: after that the poll slows down. */
+export const ACCESS_FAST_POLL_MS = 60_000;
 /** Poll interval after {@link ACCESS_FAST_POLL_MS}. */
-export const ACCESS_SLOW_POLL_INTERVAL_MS = 6_000;
+export const ACCESS_SLOW_POLL_INTERVAL_MS = 10_000;
 /** The longest wait a Retry-After answer can impose (the welcome must still feel live). */
 export const ACCESS_MAX_RETRY_AFTER_MS = 30_000;
 /** The poll gives up after this long. */
-export const ACCESS_WATCH_LIMIT_MS = 10 * 60_000;
+export const ACCESS_WATCH_LIMIT_MS = 3 * 60_000;
 
 export interface WatchedAccessEvent {
   id: string;
@@ -79,7 +84,7 @@ export const endsWatch = (event: WatchedAccessEvent): boolean => event.outcome =
 export const isTerminalStatus = (status: number): boolean => status === 401 || status === 403;
 
 /**
- * Wait before the next poll: 2.5 s at first, slower after two minutes, and never sooner
+ * Wait before the next poll: 3 s at first, 10 s after the first minute, and never sooner
  * than a Retry-After (in seconds) from a 429/503, up to 30 s.
  */
 export function pollDelay(elapsedMs: number, retryAfter: string | null = null): number {

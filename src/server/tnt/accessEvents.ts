@@ -6,6 +6,7 @@
  * Events pass through to the member's own page only: they are never stored, logged, or
  * given to the coach, friends or notifications. Nothing else from TNT's answer is kept.
  */
+import { createRateLimiter } from "../rateLimit";
 import type { DevAccessScenario, DevFakeTntGateway } from "./devFakeGateway";
 import { getTntGateway } from "./gateway";
 import { getActiveLink } from "./links";
@@ -21,8 +22,11 @@ export interface AccessEventBody {
 
 export type AccessEventCheck =
   | { kind: "answer"; body: AccessEventBody }
-  /** TNT is down, slow, rate limited or answered something unexpected: ask again later. */
-  | { kind: "retry" };
+  /**
+   * TNT is down, slow, rate limited or answered something unexpected, or the welcome's
+   * share of TNT's rate limit is used up: ask again later (after `retryAfterSeconds`).
+   */
+  | { kind: "retry"; retryAfterSeconds?: number };
 
 const UNSUPPORTED: AccessEventCheck = { kind: "answer", body: { supported: false, event: null } };
 
@@ -56,7 +60,22 @@ export function parseDevAccessScenario(value: string | null | undefined): DevAcc
  * flight), however many requests ask: every Jamgym call shares TNT's single rate limit,
  * so a loop or several open /acceso tabs must not use it up for everyone else.
  */
-export const ACCESS_EVENT_REUSE_MS = 2_000;
+export const ACCESS_EVENT_REUSE_MS = 3_000;
+
+/**
+ * Most TNT calls the welcome may make per minute, for all members together. TNT has one
+ * rate limit per secret (600/min by default) for every Jamgym call; the welcome is the
+ * only nice-to-have among them, so it never takes more than this share and the QR,
+ * the membership gate, sign-in codes and linking always keep the rest.
+ */
+export const ACCESS_EVENT_TNT_CALLS_PER_MINUTE = 240;
+/** How long pages wait before polling again once that share is used up. */
+export const ACCESS_EVENT_BUDGET_RETRY_SECONDS = 10;
+
+/** One window for the whole server process (one Node instance). Never logged or persisted. */
+const tntBudget = createRateLimiter({ limit: ACCESS_EVENT_TNT_CALLS_PER_MINUTE, windowMs: 60_000 });
+export const resetAccessEventBudget = () => tntBudget.reset();
+const BUDGET_SPENT: AccessEventCheck = { kind: "retry", retryAfterSeconds: ACCESS_EVENT_BUDGET_RETRY_SECONDS };
 
 interface SharedCheck {
   promise: Promise<AccessEventCheck>;
@@ -78,6 +97,8 @@ function shared(gateway: TntGateway, key: string, load: () => Promise<AccessEven
   const hit = checks.get(key);
   if (hit && fresh(hit)) return hit.promise;
   for (const [k, check] of checks) if (!fresh(check)) checks.delete(k);
+  // Only real TNT calls count against the shared budget; a refusal is not cached.
+  if (!tntBudget.hit("tnt", now)) return Promise.resolve(BUDGET_SPENT);
   const check: SharedCheck = { promise: load(), settledAt: null };
   checks.set(key, check);
   void check.promise.finally(() => {
