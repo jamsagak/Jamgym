@@ -35,6 +35,8 @@ export function isCoachEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
 export interface CoachReply {
   reply: string;
   achievements: UnlockedAchievement[];
+  /** A tool changed the athlete's data this turn (the client then refreshes its cached pages). */
+  changed: boolean;
 }
 
 /** Starts the tool loop and yields every model message (one per API call). */
@@ -280,7 +282,7 @@ export async function runCoachTurn(
   }
 
   await saveChatMessage(user.id, "assistant", reply);
-  return { reply, achievements: ctx.unlocked };
+  return { reply, achievements: ctx.unlocked, changed: ctx.mutations.length > 0 };
 }
 
 /** Maps SDK errors to a friendly Spanish message. */

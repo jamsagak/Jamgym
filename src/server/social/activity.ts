@@ -8,7 +8,7 @@ import { trainingInvites, users } from "@/db/schema";
 import { isoDayOfWeek } from "@/domain/dates";
 import { decideProfileAccess } from "@/domain/privacy";
 import { today } from "../clock";
-import { getActiveRoutineRow } from "../routines/repository";
+import { getActiveRoutineRows } from "../routines/repository";
 import { listFriendIds } from "./access";
 import { getPrivacySettingsMap } from "./privacy";
 import { trainedOn } from "./profile";
@@ -61,7 +61,7 @@ export async function getFriendsTrainingToday(userId: string, date: string = tod
 
   const [trained, routines, people] = await Promise.all([
     trainedOn(db, trainedVisible, date),
-    Promise.all(sharingRoutine.map(async (id) => [id, await getActiveRoutineRow(db, id)] as const)),
+    getActiveRoutineRows(db, sharingRoutine),
     db
       .select({ userId: users.id, username: users.username, name: users.name, image: users.image, ...customAvatarColumns })
       .from(users)

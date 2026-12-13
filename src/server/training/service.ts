@@ -27,7 +27,7 @@ import { ensureProfileRow } from "../athlete/repository";
 import { today } from "../clock";
 import { UserFacingError } from "../errors";
 import { getTrainingStreak } from "../gamification/service";
-import { getRecommendation, type CycleContext } from "../progression/service";
+import { getRecommendations, type CycleContext } from "../progression/service";
 import { getActiveRoutine } from "../routines/service";
 import { finishSessionSchema, trainingDayOverrideSchema, type FinishSessionInput } from "../schemas";
 import { exerciseVisibleTo } from "../exercises/visibility";
@@ -118,51 +118,53 @@ export async function getTrainingPlan(
   const loggedToday = new Set(logged);
   const cycle: CycleContext = { anchorDate: routine.cycleAnchor, experience: profile.experience };
 
-  const items = await Promise.all(
-    planned
-      .filter((e) => byId.has(e.exerciseId))
-      .map(async (e): Promise<TrainingItem> => {
-        const row = byId.get(e.exerciseId)!;
-        const rec = await getRecommendation(userId, e.exerciseId, { sets: e.sets, repMin: e.repMin, repMax: e.repMax }, { date, cycle });
-        const compound = isCompoundExercise(row);
-        return {
-          exerciseId: row.id,
-          name: row.name,
-          type: row.type,
-          muscleGroup: row.muscleGroup,
-          equipment: row.equipment,
-          incrementKg: row.incrementKg,
-          compound,
-          restSec: restSeconds(profile.goal, compound),
-          guide: {
-            images: (row.guideImages ?? []).filter((p) => GUIDE_IMAGE_PATH_RE.test(p)).slice(0, 2),
-            instructions: row.instructions ?? [],
-          },
-          doneToday: loggedToday.has(row.id),
-          strength:
-            rec.type === "strength"
-              ? {
-                  sets: rec.recommendation.sets,
-                  repMin: e.repMin,
-                  repMax: e.repMax,
-                  targetReps: rec.recommendation.targetReps,
-                  weightKg: rec.recommendation.weightKg,
-                  bodyweight: isBodyweightExercise(row),
-                  reason: rec.recommendation.reason,
-                }
-              : null,
-          cardio:
-            rec.type === "cardio"
-              ? {
-                  durationMin: rec.recommendation.durationMin,
-                  speedKmh: rec.recommendation.speedKmh,
-                  inclinePct: rec.recommendation.inclinePct,
-                  reason: rec.recommendation.reason,
-                }
-              : null,
-        };
-      }),
+  const usable = planned.filter((e) => byId.has(e.exerciseId));
+  const recommendations = await getRecommendations(
+    userId,
+    usable.map((e) => ({ exerciseId: e.exerciseId, override: { sets: e.sets, repMin: e.repMin, repMax: e.repMax } })),
+    { date, cycle },
   );
+  const items = usable.map((e, index): TrainingItem => {
+    const row = byId.get(e.exerciseId)!;
+    const rec = recommendations[index]!;
+    const compound = isCompoundExercise(row);
+    return {
+      exerciseId: row.id,
+      name: row.name,
+      type: row.type,
+      muscleGroup: row.muscleGroup,
+      equipment: row.equipment,
+      incrementKg: row.incrementKg,
+      compound,
+      restSec: restSeconds(profile.goal, compound),
+      guide: {
+        images: (row.guideImages ?? []).filter((p) => GUIDE_IMAGE_PATH_RE.test(p)).slice(0, 2),
+        instructions: row.instructions ?? [],
+      },
+      doneToday: loggedToday.has(row.id),
+      strength:
+        rec.type === "strength"
+          ? {
+              sets: rec.recommendation.sets,
+              repMin: e.repMin,
+              repMax: e.repMax,
+              targetReps: rec.recommendation.targetReps,
+              weightKg: rec.recommendation.weightKg,
+              bodyweight: isBodyweightExercise(row),
+              reason: rec.recommendation.reason,
+            }
+          : null,
+      cardio:
+        rec.type === "cardio"
+          ? {
+              durationMin: rec.recommendation.durationMin,
+              speedKmh: rec.recommendation.speedKmh,
+              inclinePct: rec.recommendation.inclinePct,
+              reason: rec.recommendation.reason,
+            }
+          : null,
+    };
+  });
 
   // Strength as a secondary goal: the first compound lift rests like strength work.
   const rests = dayRestSeconds(profile.goal, secondaryGoals(goalsOf(profile), profile.goal), items);

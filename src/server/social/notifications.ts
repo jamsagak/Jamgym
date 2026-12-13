@@ -4,6 +4,7 @@
  * Always scoped by user. Session and challenge texts read the current invite/challenge row.
  */
 import { and, count, desc, eq, inArray, isNull, notExists, or, sql } from "drizzle-orm";
+import { cache } from "react";
 import { getDb, type DbExecutor } from "@/db/client";
 import {
   consistencyChallenges,
@@ -163,13 +164,14 @@ function sessionContext(date: string, time: string, status: InviteStatus | null,
   return { date, time: time.slice(0, 5), open: status === "pending" && date >= todayStr };
 }
 
-export async function countUnreadNotifications(userId: string): Promise<number> {
+/** Memoised per page render (React cache()): Hoy and Perfil pass it to TabTopBar, the other tabs share it through TabTopBar's preload. */
+export const countUnreadNotifications = cache(async (userId: string): Promise<number> => {
   const [row] = await getDb()
     .select({ n: count() })
     .from(notifications)
     .where(and(eq(notifications.userId, userId), isNull(notifications.readAt), actorNotBlocked));
   return row?.n ?? 0;
-}
+});
 
 /** Marks one of the user's notifications as read (another user's id is "not found"). */
 export async function markNotificationRead(userId: string, notificationId: string): Promise<void> {

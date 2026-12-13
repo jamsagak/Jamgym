@@ -3,7 +3,7 @@
  * executor (so it can run inside a transaction) and the user whose data it reads:
  * sets and cardio logs are scoped through their workout (`workouts.user_id`).
  */
-import { and, asc, between, count, countDistinct, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, between, count, countDistinct, desc, eq, inArray, lte, sql, type SQL } from "drizzle-orm";
 import type { DbExecutor } from "@/db/client";
 import { cardioLogs, exercises, strengthSets, workouts } from "@/db/schema";
 import type { PreviousBests } from "@/domain/achievements";
@@ -12,6 +12,7 @@ import { CYCLE_WEEKS, DELOAD_WEEK_INDEX } from "@/domain/periodization";
 import type { CardioSession, StrengthSession } from "@/domain/progression";
 import type { XpCardioEntry, XpStrengthEntry } from "@/domain/xp";
 import { appTimeZoneName } from "../clock";
+import { memoizePoolRead } from "../requestMemo";
 
 export interface StrengthSessionDetail extends StrengthSession {
   workoutId: string;
@@ -126,6 +127,115 @@ export async function getCardioSessions(
   return rows;
 }
 
+/**
+ * getStrengthSessions for several exercises in one query, keyed by exercise id (exercises
+ * without sessions are absent). Same sessions, days and set order as one call per exercise.
+ */
+export async function getStrengthSessionsByExercise(
+  db: DbExecutor,
+  userId: string,
+  exerciseIds: string[],
+  limit: number,
+  options: SessionQueryOptions = {},
+): Promise<Map<string, StrengthSessionDetail[]>> {
+  const ids = [...new Set(exerciseIds)];
+  const result = new Map<string, StrengthSessionDetail[]>();
+  if (!ids.length) return result;
+  // Every set of each exercise's `limit` most recent session days (deload weeks skipped).
+  const ranked = db
+    .select({
+      exerciseId: strengthSets.exerciseId,
+      workoutId: strengthSets.workoutId,
+      performedOn: workouts.performedOn,
+      createdAt: workouts.createdAt,
+      setNumber: strengthSets.setNumber,
+      weightKg: strengthSets.weightKg,
+      reps: strengthSets.reps,
+      rpe: strengthSets.rpe,
+      dayRank: sql<number>`dense_rank() over (partition by ${strengthSets.exerciseId} order by ${workouts.performedOn} desc)`.as("day_rank"),
+    })
+    .from(strengthSets)
+    .innerJoin(workouts, eq(workouts.id, strengthSets.workoutId))
+    .where(and(eq(workouts.userId, userId), inArray(strengthSets.exerciseId, ids), outsideDeloadWeeks(options.skipDeloadWeeksOf)))
+    .as("ranked");
+  const sets = await db.select().from(ranked).where(lte(ranked.dayRank, limit)).orderBy(asc(ranked.createdAt), asc(ranked.setNumber));
+
+  const byExercise = new Map<string, typeof sets>();
+  for (const set of sets) {
+    const list = byExercise.get(set.exerciseId);
+    if (list) list.push(set);
+    else byExercise.set(set.exerciseId, [set]);
+  }
+  for (const [exerciseId, exerciseSets] of byExercise) {
+    // Newest day first, like getStrengthSessions.
+    const days = [...new Set(exerciseSets.map((s) => s.performedOn))].sort().reverse();
+    result.set(
+      exerciseId,
+      days.map((performedOn) => {
+        const daySets = exerciseSets.filter((set) => set.performedOn === performedOn);
+        return {
+          workoutId: daySets.at(-1)?.workoutId ?? performedOn,
+          performedOn,
+          sets: daySets.map(({ weightKg, reps, rpe }, i) => ({ setNumber: i + 1, weightKg, reps, rpe })),
+        };
+      }),
+    );
+  }
+  return result;
+}
+
+/**
+ * getCardioSessions for several exercises in one query, keyed by exercise id (exercises
+ * without sessions are absent). Same rows and order as one call per exercise.
+ */
+export async function getCardioSessionsByExercise(
+  db: DbExecutor,
+  userId: string,
+  exerciseIds: string[],
+  limit: number,
+  options: SessionQueryOptions = {},
+): Promise<Map<string, CardioSessionDetail[]>> {
+  const ids = [...new Set(exerciseIds)];
+  const result = new Map<string, CardioSessionDetail[]>();
+  if (!ids.length) return result;
+  const ranked = db
+    .select({
+      exerciseId: cardioLogs.exerciseId,
+      workoutId: cardioLogs.workoutId,
+      performedOn: workouts.performedOn,
+      durationMin: cardioLogs.durationMin,
+      speedKmh: cardioLogs.speedKmh,
+      inclinePct: cardioLogs.inclinePct,
+      distanceKm: cardioLogs.distanceKm,
+      rpe: cardioLogs.rpe,
+      avgHeartRate: cardioLogs.avgHeartRate,
+      source: cardioLogs.source,
+      rowRank: sql<number>`row_number() over (partition by ${cardioLogs.exerciseId} order by ${workouts.performedOn} desc, ${workouts.createdAt} desc, ${cardioLogs.id} desc)`.as("row_rank"),
+    })
+    .from(cardioLogs)
+    .innerJoin(workouts, eq(workouts.id, cardioLogs.workoutId))
+    .where(and(eq(workouts.userId, userId), inArray(cardioLogs.exerciseId, ids), outsideDeloadWeeks(options.skipDeloadWeeksOf)))
+    .as("ranked");
+  const rows = await db.select().from(ranked).where(lte(ranked.rowRank, limit)).orderBy(asc(ranked.rowRank));
+  for (const r of rows) {
+    const session: CardioSessionDetail = {
+      workoutId: r.workoutId,
+      performedOn: r.performedOn,
+      durationMin: r.durationMin,
+      speedKmh: r.speedKmh,
+      inclinePct: r.inclinePct,
+      distanceKm: r.distanceKm,
+      rpe: r.rpe,
+      avgHeartRate: r.avgHeartRate,
+      source: r.source,
+    };
+    const list = result.get(r.exerciseId);
+    if (list) list.push(session);
+    else result.set(r.exerciseId, [session]);
+  }
+  return result;
+}
+
 /** Best marks per exercise across all history (computed with the domain formulas). */
 export async function getPreviousBests(
   db: DbExecutor,
@@ -161,24 +271,28 @@ export async function getPreviousBests(
   return result;
 }
 
-/** Everything needed to compute skill XP with the domain functions. */
-export async function getXpEntries(
-  db: DbExecutor,
-  userId: string,
-): Promise<{ strength: XpStrengthEntry[]; cardio: XpCardioEntry[] }> {
-  const strength = await db
-    .select({ muscleGroup: exercises.muscleGroup, weightKg: strengthSets.weightKg, reps: strengthSets.reps })
-    .from(strengthSets)
-    .innerJoin(workouts, eq(workouts.id, strengthSets.workoutId))
-    .innerJoin(exercises, eq(exercises.id, strengthSets.exerciseId))
-    .where(eq(workouts.userId, userId));
-  const cardio = await db
-    .select({ durationMin: cardioLogs.durationMin, inclinePct: cardioLogs.inclinePct, speedKmh: cardioLogs.speedKmh })
-    .from(cardioLogs)
-    .innerJoin(workouts, eq(workouts.id, cardioLogs.workoutId))
-    .where(eq(workouts.userId, userId));
-  return { strength, cardio };
-}
+/**
+ * Everything needed to compute skill XP with the domain functions. Memoised per page render
+ * on the pool (requestMemo.ts): the player level and the skills both need it.
+ */
+export const getXpEntries = memoizePoolRead(
+  async (db: DbExecutor, userId: string): Promise<{ strength: XpStrengthEntry[]; cardio: XpCardioEntry[] }> => {
+    const [strength, cardio] = await Promise.all([
+      db
+        .select({ muscleGroup: exercises.muscleGroup, weightKg: strengthSets.weightKg, reps: strengthSets.reps })
+        .from(strengthSets)
+        .innerJoin(workouts, eq(workouts.id, strengthSets.workoutId))
+        .innerJoin(exercises, eq(exercises.id, strengthSets.exerciseId))
+        .where(eq(workouts.userId, userId)),
+      db
+        .select({ durationMin: cardioLogs.durationMin, inclinePct: cardioLogs.inclinePct, speedKmh: cardioLogs.speedKmh })
+        .from(cardioLogs)
+        .innerJoin(workouts, eq(workouts.id, cardioLogs.workoutId))
+        .where(eq(workouts.userId, userId)),
+    ]);
+    return { strength, cardio };
+  },
+);
 
 export async function countWorkouts(db: DbExecutor, userId: string): Promise<number> {
   const [row] = await db.select({ n: count() }).from(workouts).where(eq(workouts.userId, userId));
@@ -290,6 +404,27 @@ export async function getExerciseIdsLoggedOn(db: DbExecutor, userId: string, dat
       where w.user_id = ${userId} and w.performed_on = ${date}
   `);
   return Array.from(rows, (r) => r.exercise_id);
+}
+
+/**
+ * getExerciseIdsLoggedOn for every date in `[start, end]` in one query, keyed by date
+ * (dates without logs are absent).
+ */
+export async function getExerciseIdsLoggedBetween(db: DbExecutor, userId: string, start: string, end: string): Promise<Map<string, string[]>> {
+  const rows = await db.execute<{ performed_on: string; exercise_id: string }>(sql`
+    select w.performed_on::text as performed_on, s.exercise_id from ${strengthSets} s join ${workouts} w on w.id = s.workout_id
+      where w.user_id = ${userId} and w.performed_on between ${start} and ${end}
+    union
+    select w.performed_on::text as performed_on, c.exercise_id from ${cardioLogs} c join ${workouts} w on w.id = c.workout_id
+      where w.user_id = ${userId} and w.performed_on between ${start} and ${end}
+  `);
+  const byDate = new Map<string, string[]>();
+  for (const { performed_on: date, exercise_id: exerciseId } of rows) {
+    const list = byDate.get(date);
+    if (list) list.push(exerciseId);
+    else byDate.set(date, [exerciseId]);
+  }
+  return byDate;
 }
 
 export async function getLastWorkoutDate(db: DbExecutor, userId: string): Promise<string | null> {

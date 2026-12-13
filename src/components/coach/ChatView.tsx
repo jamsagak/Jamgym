@@ -74,14 +74,14 @@ export function ChatView({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message }),
       });
-      const data = (await res.json()) as { reply?: string; error?: string | boolean; achievements?: ChatAchievement[] };
+      const data = (await res.json()) as { reply?: string; error?: string | boolean; achievements?: ChatAchievement[]; changed?: boolean };
       const reply = data.reply ?? (typeof data.error === "string" ? data.error : "No se pudo contactar con el coach.");
       const achievements = data.achievements ?? [];
       setMessages((m) => [...m, { id: `reply-${Date.now()}`, role: "assistant", content: reply, achievements }]);
-      if (achievements.length) {
-        showAchievements(achievements);
-        router.refresh();
-      }
+      if (achievements.length) showAchievements(achievements);
+      // The coach changed data (routine, profile, logs): drop the client's cached pages so
+      // the tabs show the change (router.refresh clears the router cache).
+      if (achievements.length || data.changed) router.refresh();
     } catch {
       setMessages((m) => [
         ...m,

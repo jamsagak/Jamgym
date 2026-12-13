@@ -1,13 +1,14 @@
 /** Privacy settings for friends (one optional row per user; defaults in domain/privacy.ts). */
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, type DbExecutor } from "@/db/client";
-import { userPrivacy } from "@/db/schema";
+import { userPrivacy, type UserPrivacyRow } from "@/db/schema";
 import { ACTIVITY_VISIBILITY, DEFAULT_PRIVACY, type PrivacySettings } from "@/domain/privacy";
 import { UserFacingError } from "../errors";
+import { memoizePoolRead } from "../requestMemo";
 
-export async function getPrivacySettings(userId: string, db: DbExecutor = getDb()): Promise<PrivacySettings> {
-  const [row] = await db.select().from(userPrivacy).where(eq(userPrivacy.userId, userId)).limit(1);
+/** A stored row as settings; no row means the defaults. */
+function toSettings(row: UserPrivacyRow | undefined): PrivacySettings {
   if (!row) return { ...DEFAULT_PRIVACY };
   return {
     activityVisibility: (ACTIVITY_VISIBILITY as readonly string[]).includes(row.activityVisibility) ? row.activityVisibility : "friends",
@@ -19,11 +20,23 @@ export async function getPrivacySettings(userId: string, db: DbExecutor = getDb(
   };
 }
 
-/** Settings of several users at once (missing rows → defaults). */
+/** Memoised per page render on the pool (requestMemo.ts). */
+const privacyRowOf = memoizePoolRead(async (db: DbExecutor, userId: string): Promise<UserPrivacyRow | undefined> => {
+  const [row] = await db.select().from(userPrivacy).where(eq(userPrivacy.userId, userId)).limit(1);
+  return row;
+});
+
+export async function getPrivacySettings(userId: string, db: DbExecutor = getDb()): Promise<PrivacySettings> {
+  return toSettings(await privacyRowOf(db, userId));
+}
+
+/** Settings of several users at once, in one query (missing rows → defaults). */
 export async function getPrivacySettingsMap(userIds: string[], db: DbExecutor = getDb()): Promise<Map<string, PrivacySettings>> {
-  const map = new Map<string, PrivacySettings>();
-  await Promise.all([...new Set(userIds)].map(async (id) => map.set(id, await getPrivacySettings(id, db))));
-  return map;
+  const ids = [...new Set(userIds)];
+  if (!ids.length) return new Map();
+  const rows = await db.select().from(userPrivacy).where(inArray(userPrivacy.userId, ids));
+  const byUser = new Map(rows.map((r) => [r.userId, r]));
+  return new Map(ids.map((id) => [id, toSettings(byUser.get(id))]));
 }
 
 export const updatePrivacySchema = z

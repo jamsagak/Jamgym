@@ -8,7 +8,7 @@ import { ExerciseThumb } from "@/components/exercises/ExerciseThumb";
 import { ExerciseRow } from "@/components/routine/ExerciseRow";
 import { StartTrainingButton, TrainThisDayButton } from "@/components/training/TrainingEntry";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { TabTopBar } from "@/components/nav/TabTopBar";
+import { preloadTabTopBar, TabTopBar } from "@/components/nav/TabTopBar";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { addDays, formatDayLabel } from "@/domain/dates";
 import type { WeekDayStatus } from "@/domain/routineWeek";
@@ -74,6 +74,7 @@ function parseOffset(raw: string | undefined): number | null {
 
 export default async function RoutinePage({ searchParams }: { searchParams: Promise<{ semana?: string }> }) {
   const user = await requireUser();
+  preloadTabTopBar(user.id);
   const coachOn = isCoachEnabled() && coachEntitled(user);
   const date = today();
   const requested = parseOffset((await searchParams).semana);

@@ -46,8 +46,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const coachOn = isCoachEnabled() && coachEntitled(user);
   // Right after sign-in: if the email matched a TNT member, ask "¿Eres tú?" first (once per device).
   const dismissed = (await cookies()).get(LINK_PROMPT_COOKIE)?.value === "dismissed";
-  if (await shouldPromptLink(user, dismissed)) redirect("/vincular");
-  const profile = await getProfile(user.id);
+  const [promptLink, profile] = await Promise.all([shouldPromptLink(user, dismissed), getProfile(user.id)]);
+  if (promptLink) redirect("/vincular");
   // First run: the questionnaire comes before everything else (other pages stay reachable).
   if (!profile.onboardingCompletedAt) redirect("/onboarding");
 

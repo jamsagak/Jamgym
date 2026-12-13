@@ -1,8 +1,10 @@
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { DbExecutor } from "@/db/client";
 import { routines, type RoutineRow } from "@/db/schema";
+import { memoizePoolRead } from "../requestMemo";
 
-export async function getActiveRoutineRow(db: DbExecutor, userId: string): Promise<RoutineRow | null> {
+/** The user's newest active routine. Memoised per page render on the pool (requestMemo.ts); treat it as read-only. */
+export const getActiveRoutineRow = memoizePoolRead(async (db: DbExecutor, userId: string): Promise<RoutineRow | null> => {
   const [row] = await db
     .select()
     .from(routines)
@@ -10,7 +12,7 @@ export async function getActiveRoutineRow(db: DbExecutor, userId: string): Promi
     .orderBy(desc(routines.createdAt))
     .limit(1);
   return row ?? null;
-}
+});
 
 /**
  * Active routine of each of `userIds` in one query, keyed by user id (users without one are

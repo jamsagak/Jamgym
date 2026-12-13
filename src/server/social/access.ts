@@ -8,6 +8,7 @@ import { and, eq, notExists, or, sql, type AnyColumn, type SQL } from "drizzle-o
 import { getDb, type DbExecutor } from "@/db/client";
 import { friendships, userBlocks, type FriendshipRow } from "@/db/schema";
 import { decideProfileAccess, type PrivacySettings, type ProfileAccess, type Relation } from "@/domain/privacy";
+import { memoizePoolRead } from "../requestMemo";
 import { getPrivacySettings } from "./privacy";
 
 /**
@@ -85,6 +86,12 @@ export async function getViewerAccess(viewerId: string, targetId: string, db: Db
  * out even if an accepted row survived (defence in depth: blocking deletes it).
  */
 export async function listFriendIds(userId: string, db: DbExecutor = getDb()): Promise<string[]> {
+  // A copy, so callers may change their list without touching the memoised one.
+  return [...(await friendIdsOf(db, userId))];
+}
+
+/** Memoised per page render on the pool (requestMemo.ts): Juntos and Hoy ask for it up to five times. */
+const friendIdsOf = memoizePoolRead(async (db: DbExecutor, userId: string): Promise<string[]> => {
   const rows = await db
     .select({
       other: sql<string>`case when ${friendships.requesterId} = ${userId} then ${friendships.addresseeId} else ${friendships.requesterId} end`,
@@ -98,4 +105,4 @@ export async function listFriendIds(userId: string, db: DbExecutor = getDb()): P
       ),
     );
   return rows.map((r) => r.other);
-}
+});

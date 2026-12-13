@@ -6,7 +6,7 @@ import { InviteList, type InviteListKind } from "@/components/together/InviteLis
 import { MyWeekProgress } from "@/components/together/MyWeekProgress";
 import { WeeklyRanking, hasRanking } from "@/components/together/WeeklyRanking";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { TabTopBar } from "@/components/nav/TabTopBar";
+import { preloadTabTopBar, TabTopBar } from "@/components/nav/TabTopBar";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -39,6 +39,7 @@ const STEPS = ["Invita", "Entrenen", "Suban en el ranking"];
 
 export default async function TrainTogetherPage() {
   const user = await requireUser();
+  preloadTabTopBar(user.id);
   const date = today();
   const [counts, invites, friendsToday, myWeek, ranking, challenges] = await Promise.all([
     getFriendCounts(user.id),

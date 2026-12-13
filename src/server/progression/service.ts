@@ -1,5 +1,6 @@
+import { and, inArray } from "drizzle-orm";
 import { getDb, type DbExecutor } from "@/db/client";
-import type { ExerciseRow } from "@/db/schema";
+import { exercises, type ExerciseRow } from "@/db/schema";
 import {
   applyPhaseToCardio,
   applyPhaseToStrength,
@@ -16,11 +17,15 @@ import {
 import type { Experience } from "@/domain/types";
 import { ensureProfileRow } from "../athlete/repository";
 import { today } from "../clock";
+import { UserFacingError } from "../errors";
 import { requireExercise } from "../exercises/service";
+import { exerciseVisibleTo } from "../exercises/visibility";
 import { getActiveRoutineRow } from "../routines/repository";
 import {
   getCardioSessions,
+  getCardioSessionsByExercise,
   getStrengthSessions,
+  getStrengthSessionsByExercise,
   type CardioSessionDetail,
   type StrengthSessionDetail,
 } from "../workouts/repository";
@@ -90,15 +95,69 @@ export async function getRecommendation(
     requireExercise(userId, exerciseId),
     options.cycle ?? getCycleContext(userId, db),
   ]);
-  const ref = { id: exercise.id, name: exercise.name, muscleGroup: exercise.muscleGroup };
   const query = { skipDeloadWeeksOf: cycle.anchorDate };
-  const phase = cycle.anchorDate
-    ? mesocyclePhase({ anchorDate: cycle.anchorDate, date: options.date ?? today(), experience: cycle.experience })
-    : null;
+  const sessions =
+    exercise.type === "cardio"
+      ? { cardio: await getCardioSessions(db, userId, exercise.id, CARDIO_SESSIONS, query), strength: [] }
+      : { cardio: [], strength: await getStrengthSessions(db, userId, exercise.id, STRENGTH_SESSIONS, query) };
+  return buildRecommendation(exercise, override, cycle, options.date ?? today(), sessions);
+}
+
+/** Sessions the engine progresses from. */
+const STRENGTH_SESSIONS = 3;
+const CARDIO_SESSIONS = 1;
+/** Same id check as getExercise (exercises/service.ts). */
+const UUID_RE = /^[0-9a-f-]{36}$/i;
+
+/**
+ * getRecommendation for several exercises with a handful of queries in total instead of
+ * three per exercise: the same results, in the order of `items`. Fails like
+ * getRecommendation when an exercise does not exist or the user cannot see it.
+ */
+export async function getRecommendations(
+  userId: string,
+  items: { exerciseId: string; override?: RangeOverride }[],
+  options: RecommendationOptions = {},
+): Promise<Recommendation[]> {
+  if (!items.length) return [];
+  const db = getDb();
+  const ids = [...new Set(items.map((i) => i.exerciseId))];
+  const valid = ids.filter((id) => UUID_RE.test(id));
+  const [rows, cycle] = await Promise.all([
+    valid.length ? db.select().from(exercises).where(and(inArray(exercises.id, valid), exerciseVisibleTo(userId))) : Promise.resolve([]),
+    options.cycle ?? getCycleContext(userId, db),
+  ]);
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  // Same error as requireExercise.
+  if (ids.some((id) => !byId.has(id))) throw new UserFacingError("No encontré ese ejercicio.");
+
+  const query = { skipDeloadWeeksOf: cycle.anchorDate };
+  const [cardio, strength] = await Promise.all([
+    getCardioSessionsByExercise(db, userId, rows.filter((r) => r.type === "cardio").map((r) => r.id), CARDIO_SESSIONS, query),
+    getStrengthSessionsByExercise(db, userId, rows.filter((r) => r.type !== "cardio").map((r) => r.id), STRENGTH_SESSIONS, query),
+  ]);
+  const date = options.date ?? today();
+  return items.map(({ exerciseId, override }) =>
+    buildRecommendation(byId.get(exerciseId)!, override ?? {}, cycle, date, {
+      cardio: cardio.get(exerciseId) ?? [],
+      strength: strength.get(exerciseId) ?? [],
+    }),
+  );
+}
+
+/** The engine's prescription with this week's phase applied, from already loaded sessions (pure). */
+function buildRecommendation(
+  exercise: ExerciseRow,
+  override: RangeOverride,
+  cycle: CycleContext,
+  date: string,
+  sessions: { cardio: CardioSessionDetail[]; strength: StrengthSessionDetail[] },
+): Recommendation {
+  const ref = { id: exercise.id, name: exercise.name, muscleGroup: exercise.muscleGroup };
+  const phase = cycle.anchorDate ? mesocyclePhase({ anchorDate: cycle.anchorDate, date, experience: cycle.experience }) : null;
 
   if (exercise.type === "cardio") {
-    const sessions = await getCardioSessions(db, userId, exercise.id, 1, query);
-    const last = sessions[0] ?? null;
+    const last = sessions.cardio[0] ?? null;
     const base = recommendCardio(last, cycle.experience);
     const phased = phase ? applyPhaseToCardio(base, phase) : null;
     return {
@@ -110,7 +169,6 @@ export async function getRecommendation(
     };
   }
 
-  const sessions = await getStrengthSessions(db, userId, exercise.id, 3, query);
   const base = recommendStrength(
     {
       repMin: override.repMin ?? exercise.repMin,
@@ -118,14 +176,14 @@ export async function getRecommendation(
       targetSets: override.sets ?? exercise.targetSets,
       incrementKg: exercise.incrementKg,
     },
-    sessions,
+    sessions.strength,
   );
   const phased = phase ? applyPhaseToStrength(base, phase, exercise.incrementKg) : null;
   return {
     type: "strength",
     exercise: ref,
     recommendation: phased?.recommendation ?? base,
-    lastSession: sessions[0] ?? null,
+    lastSession: sessions.strength[0] ?? null,
     phase: phased?.phase ?? null,
   };
 }

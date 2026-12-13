@@ -1,5 +1,6 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import { cache } from "react";
 import { getDb } from "@/db/client";
 import { exercises, routines, trainerProfiles, users, type RoutineDay } from "@/db/schema";
 import { addDays, DAY_NAMES_ES, isoDayOfWeek, isoWeekRange } from "@/domain/dates";
@@ -28,7 +29,7 @@ import type { ExerciseType } from "@/domain/types";
 import { today } from "../clock";
 import { UserFacingError } from "../errors";
 import { ensureProfileRow } from "../athlete/repository";
-import { getRecommendation, type CycleContext, type Recommendation } from "../progression/service";
+import { getRecommendations, type CycleContext, type Recommendation } from "../progression/service";
 import {
   createRoutineSchema,
   editRoutineSchema,
@@ -38,7 +39,7 @@ import {
   type SaveRoutineDayInput,
 } from "../schemas";
 import { exerciseVisibleTo } from "../exercises/visibility";
-import { getExerciseIdsLoggedOn } from "../workouts/repository";
+import { getExerciseIdsLoggedBetween, getExerciseIdsLoggedOn } from "../workouts/repository";
 import { getActiveRoutineRow } from "./repository";
 
 export interface RoutineView {
@@ -121,10 +122,11 @@ async function toView({
   };
 }
 
-export async function getActiveRoutine(userId: string): Promise<RoutineView | null> {
+/** Memoised per page render (React cache()): Hoy's plan, routine card and the week plan share one load. */
+export const getActiveRoutine = cache(async (userId: string): Promise<RoutineView | null> => {
   const row = await getActiveRoutineRow(getDb(), userId);
   return row ? toView(row) : null;
-}
+});
 
 // ---------------------------------------------------------------------------
 // Editing a day of the active routine (manual editor, guided player and coach)
@@ -325,18 +327,21 @@ export async function getTodayPlan(userId: string, date: string = today()): Prom
     cycleContextFor(userId, routine),
   ]);
   const logged = new Set(loggedIds);
-  const items = await Promise.all(
-    day.exercises.map(async (e) => ({
-      exerciseId: e.exerciseId,
-      exerciseName: e.exerciseName,
-      thumbnail: thumbnails.get(e.exerciseId) ?? null,
-      sets: e.sets,
-      repMin: e.repMin,
-      repMax: e.repMax,
-      doneToday: logged.has(e.exerciseId),
-      recommendation: await getRecommendation(userId, e.exerciseId, { sets: e.sets, repMin: e.repMin, repMax: e.repMax }, { date, cycle }),
-    })),
+  const recommendations = await getRecommendations(
+    userId,
+    day.exercises.map((e) => ({ exerciseId: e.exerciseId, override: { sets: e.sets, repMin: e.repMin, repMax: e.repMax } })),
+    { date, cycle },
   );
+  const items = day.exercises.map((e, i) => ({
+    exerciseId: e.exerciseId,
+    exerciseName: e.exerciseName,
+    thumbnail: thumbnails.get(e.exerciseId) ?? null,
+    sets: e.sets,
+    repMin: e.repMin,
+    repMax: e.repMax,
+    doneToday: logged.has(e.exerciseId),
+    recommendation: recommendations[i]!,
+  }));
   const phase = mesocyclePhase({ anchorDate: routine.cycleAnchor, date, experience: cycle.experience });
   return { routineName: routine.name, date, dayName: day.dayName, title: day.title, phase, items };
 }
@@ -371,61 +376,59 @@ export async function getWeekPlan(userId: string, date: string = today(), weekOf
   if (!routine) return null;
   const db = getDb();
   const { start, end } = isoWeekRange(weekOf);
-  const [thumbnails, cycle] = await Promise.all([
-    thumbnailsFor(routine.days.flatMap((d) => d.exercises.map((e) => e.exerciseId))),
-    cycleContextFor(userId, routine),
-  ]);
   // The displayed week's phase drives the prescriptions (e.g. next week's deload).
   const phaseDate = start <= date && date <= end ? date : start;
-
   // One recommendation per distinct exercise + range, shared by every day that uses it.
-  const recommendations = new Map<string, Promise<Recommendation>>();
-  const recommend = (e: { exerciseId: string; sets: number; repMin: number; repMax: number }) => {
-    const key = `${e.exerciseId}:${e.sets}:${e.repMin}:${e.repMax}`;
-    let rec = recommendations.get(key);
-    if (!rec) {
-      rec = getRecommendation(userId, e.exerciseId, { sets: e.sets, repMin: e.repMin, repMax: e.repMax }, { date: phaseDate, cycle });
-      recommendations.set(key, rec);
-    }
-    return rec;
-  };
+  const keyOf = (e: { exerciseId: string; sets: number; repMin: number; repMax: number }) =>
+    `${e.exerciseId}:${e.sets}:${e.repMin}:${e.repMax}`;
+  const distinct = [...new Map(routine.days.flatMap((d) => d.exercises).map((e) => [keyOf(e), e] as const)).values()];
+  // Only days up to today can have logs.
+  const loggedUntil = date < end ? date : end;
 
-  const days = await Promise.all(
-    [1, 2, 3, 4, 5, 6, 7].map(async (dayOfWeek): Promise<WeekPlanDay> => {
-      const dayDate = addDays(start, dayOfWeek - 1);
-      const day = routine.days.find((d) => d.dayOfWeek === dayOfWeek);
-      const logged = day && dayDate <= date ? new Set(await getExerciseIdsLoggedOn(db, userId, dayDate)) : new Set<string>();
-      const items = day
-        ? await Promise.all(
-            day.exercises.map(async (e) => ({
-              exerciseId: e.exerciseId,
-              exerciseName: e.exerciseName,
-              thumbnail: thumbnails.get(e.exerciseId) ?? null,
-              sets: e.sets,
-              repMin: e.repMin,
-              repMax: e.repMax,
-              doneToday: logged.has(e.exerciseId),
-              recommendation: await recommend(e),
-            })),
-          )
-        : [];
-      return {
-        dayOfWeek,
-        dayName: DAY_NAMES_ES[dayOfWeek] ?? "",
-        date: dayDate,
-        isToday: dayDate === date,
-        status: weekDayStatus({
-          date: dayDate,
-          today: date,
-          plannedExercises: items.length,
-          loggedExercises: items.filter((i) => i.doneToday).length,
-          routineStartedOn: routine.startedOn,
-        }),
-        title: day?.title ?? null,
-        items,
-      };
-    }),
+  const [thumbnails, cycle, loggedByDate] = await Promise.all([
+    thumbnailsFor(routine.days.flatMap((d) => d.exercises.map((e) => e.exerciseId))),
+    cycleContextFor(userId, routine),
+    start <= loggedUntil ? getExerciseIdsLoggedBetween(db, userId, start, loggedUntil) : Promise.resolve(new Map<string, string[]>()),
+  ]);
+  const recommendationList = await getRecommendations(
+    userId,
+    distinct.map((e) => ({ exerciseId: e.exerciseId, override: { sets: e.sets, repMin: e.repMin, repMax: e.repMax } })),
+    { date: phaseDate, cycle },
   );
+  const recommendations = new Map(distinct.map((e, i) => [keyOf(e), recommendationList[i]!]));
+
+  const days = [1, 2, 3, 4, 5, 6, 7].map((dayOfWeek): WeekPlanDay => {
+    const dayDate = addDays(start, dayOfWeek - 1);
+    const day = routine.days.find((d) => d.dayOfWeek === dayOfWeek);
+    const logged = day && dayDate <= date ? new Set(loggedByDate.get(dayDate)) : new Set<string>();
+    const items = day
+      ? day.exercises.map((e) => ({
+          exerciseId: e.exerciseId,
+          exerciseName: e.exerciseName,
+          thumbnail: thumbnails.get(e.exerciseId) ?? null,
+          sets: e.sets,
+          repMin: e.repMin,
+          repMax: e.repMax,
+          doneToday: logged.has(e.exerciseId),
+          recommendation: recommendations.get(keyOf(e))!,
+        }))
+      : [];
+    return {
+      dayOfWeek,
+      dayName: DAY_NAMES_ES[dayOfWeek] ?? "",
+      date: dayDate,
+      isToday: dayDate === date,
+      status: weekDayStatus({
+        date: dayDate,
+        today: date,
+        plannedExercises: items.length,
+        loggedExercises: items.filter((i) => i.doneToday).length,
+        routineStartedOn: routine.startedOn,
+      }),
+      title: day?.title ?? null,
+      items,
+    };
+  });
   return {
     routineName: routine.name,
     weekStart: start,

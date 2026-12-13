@@ -8,12 +8,23 @@ import { countUnreadNotifications } from "@/server/social/notifications";
 import { requireUser } from "@/server/users/currentUser";
 
 /**
+ * Starts TabTopBar's two reads (profile name, unread count) at the top of a page that does
+ * not pass them in, so they run alongside the page's own queries instead of after them.
+ * Both reads are memoised per request, so TabTopBar then awaits these same promises.
+ */
+export function preloadTabTopBar(userId: string): void {
+  // Errors surface where TabTopBar awaits the same promises.
+  void getProfile(userId).catch(() => undefined);
+  void countUnreadNotifications(userId).catch(() => undefined);
+}
+
+/**
  * Top row of the five bottom-nav tabs: the compact logo, then the account chip (avatar and
  * short name, linking to /perfil) and the notification bell.
  *
  * It loads its own data. The user is memoised per request (resolveCurrentUser), so only the
  * profile name and the unread count cost a query; pages that already loaded them pass them
- * in (`profileName`, `unread`) so nothing is fetched twice.
+ * in (`profileName`, `unread`), and the other pages start them early with preloadTabTopBar.
  */
 export async function TabTopBar({
   current,
