@@ -216,7 +216,7 @@ library is shared (`owner_user_id` NULL, from the seed); exercises a user or the
 owned by that user and visible only to them. Only admins can edit guides of the shared library.
 
 **Coach cost control.** Each non-admin user gets `COACH_DAILY_LIMIT` coach messages per day (default
-40, app time zone), at most `COACH_DAILY_USD_CAP` (default 0.5) and `COACH_MONTHLY_USD_CAP` (default 5)
+20, app time zone), at most `COACH_DAILY_USD_CAP` (default 0.5) and `COACH_MONTHLY_USD_CAP` (default 5)
 of estimated spend from `coach_usage_events`, and one turn at a time, with a friendly message after
 that. The check and the saved message happen in one transaction under a per-user lock, so parallel
 requests cannot get past it. Admins are unlimited (unless `COACH_CAPS_INCLUDE_ADMINS=true`) and can
