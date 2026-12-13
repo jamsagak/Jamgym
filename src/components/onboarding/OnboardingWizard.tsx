@@ -11,6 +11,7 @@ import {
   Flame,
   Footprints,
   HeartPulse,
+  Info,
   Leaf,
   Mars,
   Medal,
@@ -30,15 +31,15 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { completeOnboardingAction } from "@/app/actions";
+import { completeOnboardingAction, updateProfileFromQuestionnaireAction } from "@/app/actions";
 import { brand } from "@/brand";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { buildTrainingGuidelines } from "@/domain/bodyMetrics";
 import { DAY_NAMES_ES } from "@/domain/dates";
-import { normalizeEquipment, normalizeFocusAreas } from "@/domain/equipment";
+import { equipmentAccessFromItems, normalizeEquipment, normalizeFocusAreas } from "@/domain/equipment";
 import { describeGoalCombination, normalizeGoals, resolvePrimaryGoal } from "@/domain/goals";
 import { weightGoalTimeline } from "@/domain/plan";
-import { spreadTrainingDays } from "@/domain/routineBuilder";
+import { buildStarterRoutineFor, routineVolume, spreadTrainingDays, type CatalogExercise } from "@/domain/routineBuilder";
 import {
   ACTIVITY_DESCRIPTIONS,
   ACTIVITY_LABELS,
@@ -49,6 +50,7 @@ import {
   EXPERIENCE_LEVELS,
   FOCUS_AREA_LABELS,
   FOCUS_AREAS,
+  GOAL_TITLES,
   MOTIVATION_LABELS,
   MOTIVATIONS,
   SESSION_LENGTHS,
@@ -69,11 +71,13 @@ import { CreatingPlan } from "./CreatingPlan";
 import { PlanSummary } from "./PlanSummary";
 import { Chip, OptionCard, OptionGroup } from "./ui";
 import { WeightRecommendationCard } from "./WeightRecommendation";
+import { parseTypedNumber } from "./wheelScroll";
 import { WheelPicker } from "./WheelPicker";
 
 export interface WizardValues {
   /** Every chosen goal (at least one to continue); the primary one is derived. */
   goals: Goal[];
+  /** Optional. */
   motivations: Motivation[];
   focusAreas: FocusArea[];
   experience: Experience | "";
@@ -88,61 +92,51 @@ export interface WizardValues {
   targetWeightKg: number | null;
   bodyFatPct: string;
   equipment: EquipmentItem[];
-  daysPerWeek: number;
+  /** The chosen weekdays; their count is the weekly frequency. */
   trainingDays: number[];
   sessionMinutes: number;
   injuries: string;
 }
 
-const STEPS = [
-  "goal",
-  "motivation",
-  "focus",
-  "experience",
-  "activity",
-  "sex",
-  "age",
-  "height",
-  "weight",
-  "target",
-  "equipment",
-  "frequency",
-  "days",
-  "injuries",
-  "summary",
-] as const;
-type StepId = (typeof STEPS)[number];
-const LAST = STEPS.length - 1;
+/**
+ * Ten screens (nine for TNT members, who train at a full gym and skip the equipment one):
+ * motivations ride along the goal screen (optional), injuries along experience, sex with
+ * age, height with weight, and the weekly frequency is the number of chosen days.
+ */
+const ALL_STEPS = ["goal", "focus", "experience", "activity", "about", "measures", "target", "equipment", "schedule", "summary"] as const;
+type StepId = (typeof ALL_STEPS)[number];
 
 const COPY: Record<StepId, { title: string; subtitle?: string }> = {
   goal: { title: "¿Qué quieres conseguir?", subtitle: "Puedes elegir varios." },
-  motivation: { title: "¿Qué te motiva?", subtitle: "Elige todas las que quieras. Lo usamos para ajustar tu plan." },
   focus: { title: "¿En qué áreas quieres enfocarte?", subtitle: "Les daremos algo más de volumen en tu rutina." },
   experience: { title: "¿Cuál es tu nivel de experiencia?" },
-  activity: { title: "¿Cómo es tu día a día?", subtitle: "Sin contar el entrenamiento." },
-  sex: { title: "¿Cuál es tu sexo?", subtitle: "Solo se usa en las fórmulas de gasto energético." },
-  age: { title: "¿Cuántos años tienes?" },
-  height: { title: "¿Cuánto mides?" },
-  weight: { title: "¿Cuánto pesas ahora?" },
+  activity: {
+    title: "¿Cuánto te mueves en una semana normal?",
+    subtitle: "Cuenta tu trabajo, tus pasos y también los entrenamientos que vas a hacer con tu plan.",
+  },
+  about: { title: "Cuéntanos sobre ti", subtitle: "Tu sexo y tu edad solo se usan en las fórmulas de gasto energético." },
+  measures: { title: "¿Cuánto mides y cuánto pesas?" },
   target: { title: "¿Cuál es tu peso objetivo?", subtitle: "Si quieres mantenerte, déjalo igual que tu peso actual." },
   equipment: { title: "¿Qué material tienes?", subtitle: "Elige todo lo que tengas a mano." },
-  frequency: { title: "¿Cuántas veces por semana quieres entrenar?" },
-  days: { title: "¿Qué días entrenarás?" },
-  injuries: {
-    title: "¿Tienes alguna lesión o limitación?",
-    subtitle:
-      "Opcional. Si nombras la zona (rodilla, hombro, espalda baja, muñeca, codo o tobillo), dejamos fuera los ejercicios que más la cargan. Avísale también a tu entrenador en recepción.",
-  },
+  schedule: { title: "¿Cuándo vas a entrenar?" },
   summary: { title: "Tu plan", subtitle: "Calculado a partir de tus respuestas." },
 };
 
-const GOAL_OPTIONS: { value: Goal; title: string; description: string; icon: React.ReactNode }[] = [
-  { value: "hypertrophy", title: "Ganar músculo", description: "Más volumen muscular.", icon: <BicepsFlexed /> },
-  { value: "strength", title: "Ganar fuerza", description: "Levantar más peso en los ejercicios básicos.", icon: <Trophy /> },
-  { value: "fat_loss", title: "Perder grasa", description: "Bajar grasa conservando el músculo.", icon: <Flame /> },
-  { value: "recomposition", title: "Verse mejor", description: "Perder grasa y ganar músculo a la vez.", icon: <Sparkles /> },
-  { value: "general", title: "Mantenerse en forma", description: "Salud, energía y constancia.", icon: <HeartPulse /> },
-];
+const GOAL_DESCRIPTIONS: Record<Goal, string> = {
+  hypertrophy: "Más volumen muscular.",
+  strength: "Levantar más peso en los ejercicios básicos.",
+  fat_loss: "Bajar grasa conservando el músculo.",
+  recomposition: "Verte mejor: perder grasa y ganar músculo a la vez.",
+  general: "Salud, energía y constancia.",
+};
+const GOAL_ICONS: Record<Goal, React.ReactNode> = {
+  hypertrophy: <BicepsFlexed />,
+  strength: <Trophy />,
+  fat_loss: <Flame />,
+  recomposition: <Sparkles />,
+  general: <HeartPulse />,
+};
+const GOAL_ORDER: Goal[] = ["hypertrophy", "strength", "fat_loss", "recomposition", "general"];
 
 const MOTIVATION_ICONS: Record<Motivation, React.ReactNode> = {
   health: <HeartPulse />,
@@ -187,8 +181,10 @@ const CREATE_STEPS = (coachEnabled: boolean) => [
   "Creando tu rutina",
   coachEnabled ? "Preparando a tu coach" : "Preparando tu plan de hoy",
 ];
+const UPDATE_STEPS = ["Guardando tus datos", "Calculando tus guías"];
 
-const DRAFT_KEY = "jamgym.onboarding.v2";
+const DRAFT_KEY = "jamgym.onboarding.v3";
+const OLD_DRAFT_KEYS = ["jamgym.onboarding.v2"];
 const LB = 0.45359237;
 const round1 = (n: number) => Math.round(n * 10) / 10;
 const range = (from: number, to: number, step = 1) =>
@@ -214,22 +210,20 @@ function isStepValid(step: StepId, v: WizardValues): boolean {
   switch (step) {
     case "goal":
       return v.goals.length > 0;
-    case "motivation":
-      return v.motivations.length > 0;
     case "focus":
       return v.focusAreas.length > 0;
     case "experience":
       return v.experience !== "";
     case "activity":
       return v.activityLevel !== "";
-    case "sex":
+    case "about":
       return v.sex !== "";
     case "target":
       return parseBodyFat(v.bodyFatPct) !== "invalid";
     case "equipment":
       return v.equipment.length > 0;
-    case "days":
-      return v.trainingDays.length === v.daysPerWeek;
+    case "schedule":
+      return v.trainingDays.length > 0;
     default:
       return true;
   }
@@ -258,10 +252,12 @@ function toInput(v: WizardValues, currentYear: number): OnboardingInput {
 
 const toggle = <T,>(list: T[], item: T): T[] => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
 
-/** Drafts saved before multi-goal stored a single `goal`: it becomes `goals: [goal]`. */
-function migrateDraft({ goal, goals, ...rest }: Partial<WizardValues> & { goal?: unknown }): Partial<WizardValues> {
-  const list = normalizeGoals(Array.isArray(goals) ? goals : [goal]);
-  return Array.isArray(goals) || list.length ? { ...rest, goals: list } : rest;
+function clearDraft() {
+  try {
+    sessionStorage.removeItem(DRAFT_KEY);
+  } catch {
+    // ignore
+  }
 }
 
 export function OnboardingWizard({
@@ -270,18 +266,34 @@ export function OnboardingWizard({
   today,
   coachEnabled,
   repeat,
+  exitHref,
+  activeRoutineName,
+  skipEquipment,
+  catalog,
 }: {
   initial: WizardValues;
   currentYear: number;
   today: string;
   coachEnabled: boolean;
+  /** Repeating the questionnaire (a profile and usually a routine already exist). */
   repeat: boolean;
+  /** Where the exit (X) goes; null on the first questionnaire, which has nowhere to go back to. */
+  exitHref: string | null;
+  /** The routine a new plan would replace (repeat only). */
+  activeRoutineName: string | null;
+  /** TNT members train at a full gym: the equipment screen is skipped. */
+  skipEquipment: boolean;
+  /** Exercise catalog, to show the volume of the routine the server will build. */
+  catalog: CatalogExercise[];
 }) {
   const router = useRouter();
+  const steps = useMemo<readonly StepId[]>(() => (skipEquipment ? ALL_STEPS.filter((s) => s !== "equipment") : ALL_STEPS), [skipEquipment]);
+  const last = steps.length - 1;
   const [values, setValues] = useState<WizardValues>(initial);
   const [step, setStep] = useState(0);
   const [restored, setRestored] = useState(false);
   const [phase, setPhase] = useState<"questions" | "creating">("questions");
+  const [mode, setMode] = useState<"routine" | "profile">("routine");
   const [done, setDone] = useState(0);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -290,34 +302,37 @@ export function OnboardingWizard({
   /** The suggested target is preselected once, the first time the target step is shown. */
   const targetPrefilled = useRef(false);
   const ticker = useRef<ReturnType<typeof setInterval> | null>(null);
-  const createSteps = CREATE_STEPS(coachEnabled);
-  const id = STEPS[step]!;
+  const createSteps = mode === "profile" ? UPDATE_STEPS : CREATE_STEPS(coachEnabled);
+  const id = steps[step]!;
 
   // Restore an in-progress draft (a refresh must not lose answers).
   useEffect(() => {
     try {
+      for (const key of OLD_DRAFT_KEYS) sessionStorage.removeItem(key);
       const raw = sessionStorage.getItem(DRAFT_KEY);
-      const draft = raw ? (JSON.parse(raw) as { values?: Partial<WizardValues> & { goal?: unknown }; step?: number }) : null;
+      const draft = raw ? (JSON.parse(raw) as { values?: Partial<WizardValues>; step?: string }) : null;
       if (draft?.values) {
-        const restoredValues = migrateDraft(draft.values);
+        const restoredValues = draft.values;
         setValues((v) => ({ ...v, ...restoredValues }));
       }
-      if (typeof draft?.step === "number") setStep(Math.min(LAST, Math.max(0, draft.step)));
+      const index = steps.indexOf(draft?.step as StepId);
+      if (index > 0) setStep(index);
     } catch {
       // Ignore a corrupt draft.
     }
     setRestored(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     // Untouched answers are just the saved profile: no draft needed (and none to go stale).
     if (!restored || (values === initial && step === 0)) return;
     try {
-      sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ values, step }));
+      sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ values, step: steps[step] }));
     } catch {
       // Storage full or disabled: the wizard still works, just without persistence.
     }
-  }, [values, step, restored, initial]);
+  }, [values, step, restored, initial, steps]);
 
   // Move focus to the new question (screen readers) and back to the top.
   useEffect(() => {
@@ -334,7 +349,7 @@ export function OnboardingWizard({
 
   const go = (to: number) => {
     navigated.current = true;
-    setStep(Math.min(LAST, Math.max(0, to)));
+    setStep(Math.min(last, Math.max(0, to)));
   };
 
   const valid = isStepValid(id, values);
@@ -356,7 +371,7 @@ export function OnboardingWizard({
               goal: resolvePrimaryGoal(values.goals),
               goals: values.goals,
               experience: values.experience || "beginner",
-              daysPerWeek: values.trainingDays.length || values.daysPerWeek,
+              daysPerWeek: values.trainingDays.length || 3,
               sessionMinutes: values.sessionMinutes,
               injuries: values.injuries,
               targetWeightKg: values.targetWeightKg ?? values.weightKg,
@@ -367,6 +382,26 @@ export function OnboardingWizard({
         : null,
     [id, values, currentYear, today],
   );
+
+  // The routine the server will create from these answers (same pure builder), for the summary's numbers.
+  const volume = useMemo(() => {
+    if (id !== "summary" || !guidelines || !catalog.length) return null;
+    const equipment = normalizeEquipment(values.equipment);
+    const routine = buildStarterRoutineFor(
+      {
+        trainingDays: values.trainingDays,
+        daysPerWeek: values.trainingDays.length,
+        equipmentAccess: equipmentAccessFromItems(equipment),
+        equipment,
+        focusAreas: normalizeFocusAreas(values.focusAreas),
+        injuries: values.injuries.trim() || null,
+        sessionMinutes: values.sessionMinutes,
+      },
+      guidelines,
+      catalog,
+    );
+    return routine.days.length ? routineVolume(routine, catalog) : null;
+  }, [id, guidelines, catalog, values.equipment, values.trainingDays, values.focusAreas, values.injuries, values.sessionMinutes]);
 
   // First visit to the target step with an untouched target (= current weight): preselect the suggestion.
   const suggestedTargetKg = guidelines?.weightRecommendation.suggestedTargetKg ?? null;
@@ -379,30 +414,29 @@ export function OnboardingWizard({
     }
   }, [restored, id, suggestedTargetKg, values.targetWeightKg, values.weightKg]);
 
-  function submit() {
+  function submit(as: "routine" | "profile" = mode) {
+    const labels = as === "profile" ? UPDATE_STEPS : CREATE_STEPS(coachEnabled);
     navigated.current = true;
+    setMode(as);
     setPhase("creating");
     setSubmitError(null);
     setDone(0);
     if (ticker.current) clearInterval(ticker.current);
     // Labels advance on the client; the last one waits for the server action.
-    ticker.current = setInterval(() => setDone((d) => Math.min(d + 1, createSteps.length - 1)), 900);
+    ticker.current = setInterval(() => setDone((d) => Math.min(d + 1, labels.length - 1)), 900);
     void (async () => {
+      const action = as === "profile" ? updateProfileFromQuestionnaireAction : completeOnboardingAction;
       let result: Awaited<ReturnType<typeof completeOnboardingAction>>;
       try {
-        result = await completeOnboardingAction(toInput(values, currentYear));
+        result = await action(toInput(values, currentYear));
       } catch {
         result = { ok: false, error: "Revisa tu conexión e inténtalo de nuevo." };
       }
       if (ticker.current) clearInterval(ticker.current);
       if (result.ok) {
-        setDone(createSteps.length);
-        try {
-          sessionStorage.removeItem(DRAFT_KEY);
-        } catch {
-          // ignore
-        }
-        const next = result.data.next;
+        setDone(labels.length);
+        clearDraft();
+        const next = as === "profile" ? (exitHref ?? result.data.next) : result.data.next;
         setTimeout(() => router.push(next), 400);
       } else {
         setDone(0);
@@ -414,12 +448,13 @@ export function OnboardingWizard({
   function onContinue(e: React.FormEvent) {
     e.preventDefault();
     if (!valid) return;
-    if (id === "summary") submit();
+    if (id === "summary") submit("routine");
     else go(step + 1);
   }
 
+  /** Picks a weekly frequency: a well-spread set of that many days (unless the chosen days already match). */
   const setFrequency = (n: number) =>
-    setValues((v) => ({ ...v, daysPerWeek: n, trainingDays: v.trainingDays.length === n ? v.trainingDays : spreadTrainingDays(n) }));
+    setValues((v) => ({ ...v, trainingDays: v.trainingDays.length === n ? v.trainingDays : spreadTrainingDays(n) }));
 
   const toggleFocus = (area: FocusArea) =>
     setValues((v) => {
@@ -437,30 +472,22 @@ export function OnboardingWizard({
 
   const creating = phase === "creating";
   const copy = creating
-    ? { title: "Creando tu plan", subtitle: "Un momento: estamos preparando todo con tus respuestas." }
+    ? mode === "profile"
+      ? { title: "Actualizando tus datos", subtitle: "Un momento: tu rutina actual no cambia." }
+      : { title: "Creando tu plan", subtitle: "Un momento: estamos preparando todo con tus respuestas." }
     : COPY[id];
+  const isSummary = id === "summary";
+  const offerUpdateOnly = repeat && isSummary;
+  const current = creating ? steps.length : step + 1;
 
   return (
     <div className="onb-shell fixed inset-0 z-50 flex flex-col text-ink">
       <header className="mx-auto w-full max-w-xl px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <div className="flex h-12 items-center gap-3">
           {!creating && step > 0 ? (
-            <button
-              type="button"
-              onClick={() => go(step - 1)}
-              aria-label="Atrás"
-              className="btn-icon -ml-1"
-            >
+            <button type="button" onClick={() => go(step - 1)} aria-label="Atrás" className="btn-icon -ml-1">
               <ArrowLeft className="size-5" strokeWidth={1.75} aria-hidden="true" />
             </button>
-          ) : !creating && repeat ? (
-            <Link
-              href="/perfil"
-              aria-label="Salir del cuestionario"
-              className="btn-icon -ml-1"
-            >
-              <X className="size-5" strokeWidth={1.75} aria-hidden="true" />
-            </Link>
           ) : (
             <span className="-ml-1 size-11 shrink-0" aria-hidden />
           )}
@@ -468,30 +495,54 @@ export function OnboardingWizard({
             role="progressbar"
             aria-label="Progreso del cuestionario"
             aria-valuemin={1}
-            aria-valuemax={STEPS.length}
-            aria-valuenow={creating ? STEPS.length : step + 1}
-            aria-valuetext={creating ? "Creando tu plan" : `Paso ${step + 1} de ${STEPS.length}`}
-            className="h-[3px] flex-1 overflow-hidden rounded-full bg-track"
+            aria-valuemax={steps.length}
+            aria-valuenow={current}
+            aria-valuetext={creating ? "Guardando tus respuestas" : `Paso ${current} de ${steps.length}`}
+            className="flex flex-1 gap-1"
           >
-            <div
-              className="h-full rounded-full motion-safe:transition-[width] motion-safe:duration-(--dur-slow) motion-safe:ease-(--ease-out-quart)"
-              style={{ backgroundImage: "var(--gradient-progress)", width: `${((creating ? STEPS.length : step + 1) / STEPS.length) * 100}%` }}
-            />
+            {steps.map((s, i) => (
+              <span
+                key={s}
+                className="h-1 flex-1 rounded-full bg-track motion-safe:transition-colors motion-safe:duration-(--dur-slow)"
+                style={i < current ? { backgroundImage: "var(--gradient-progress)" } : undefined}
+              />
+            ))}
           </div>
-          <span className="t-meta num w-11 shrink-0 text-right" aria-hidden>
-            {creating ? "" : `${step + 1}/${STEPS.length}`}
+          <span className="t-meta num shrink-0 text-right whitespace-nowrap" aria-hidden>
+            {creating ? "" : `Paso ${current} de ${steps.length}`}
           </span>
+          {exitHref && !creating ? (
+            <Link href={exitHref} onClick={clearDraft} aria-label="Salir sin guardar cambios" className="btn-icon -mr-1">
+              <X className="size-5" strokeWidth={1.75} aria-hidden="true" />
+            </Link>
+          ) : exitHref ? (
+            <span className="-mr-1 size-11 shrink-0" aria-hidden />
+          ) : null}
         </div>
       </header>
 
       <form onSubmit={onContinue} className="flex min-h-0 flex-1 flex-col" noValidate>
         <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
-          <div key={creating ? "creating" : id} className="onb-step mx-auto w-full max-w-xl px-5 pt-4 pb-[calc(8rem+env(safe-area-inset-bottom))]">
-            {!creating && step === 0 && (
+          <div
+            key={creating ? "creating" : id}
+            className={`onb-step mx-auto w-full max-w-xl px-5 pt-4 ${
+              offerUpdateOnly ? "pb-[calc(15rem+env(safe-area-inset-bottom))]" : "pb-[calc(8rem+env(safe-area-inset-bottom))]"
+            }`}
+          >
+            {!creating && step === 0 && !repeat && (
               <div className="mb-8 flex flex-col items-center pt-2">
                 <BrandLogo width={168} tagline />
                 <p className="t-meta mt-4 max-w-[34ch] text-center">Te damos la bienvenida a la app de {brand.name}. Responde unas preguntas y tendrás tu plan.</p>
               </div>
+            )}
+            {!creating && step === 0 && repeat && (
+              <p className="t-meta mb-6 flex gap-2 rounded-control border border-hairline bg-surface p-3 text-ink-2">
+                <Info className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
+                <span>
+                  Al final eliges: crear una rutina nueva, que reemplaza {activeRoutineName ? `«${activeRoutineName}»` : "tu rutina activa"}, o solo
+                  actualizar tus datos sin tocar tu rutina. Si sales con la X, no se guarda nada.
+                </span>
+              </p>
             )}
             <h1 ref={headingRef} tabIndex={-1} className="t-display outline-none">
               {copy.title}
@@ -503,7 +554,7 @@ export function OnboardingWizard({
                   steps={createSteps}
                   done={done}
                   error={submitError}
-                  onRetry={submit}
+                  onRetry={() => submit()}
                   onBack={() => {
                     setPhase("questions");
                     setSubmitError(null);
@@ -518,7 +569,7 @@ export function OnboardingWizard({
                   toggleFocus={toggleFocus}
                   toggleEquipment={toggleEquipment}
                   guidelines={guidelines}
-                  goToFrequency={() => go(STEPS.indexOf("frequency"))}
+                  volume={volume}
                 />
               )}
             </div>
@@ -530,10 +581,21 @@ export function OnboardingWizard({
             className="pointer-events-none fixed inset-x-0 bottom-0 pt-10"
             style={{ background: "linear-gradient(to top, var(--brand-canvas) 70%, transparent)" }}
           >
-            <div className="pointer-events-auto mx-auto w-full max-w-xl px-5 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <div className="pointer-events-auto mx-auto flex w-full max-w-xl flex-col gap-2 px-5 pb-[max(1rem,env(safe-area-inset-bottom))]">
+              {offerUpdateOnly && activeRoutineName && (
+                <p className="t-meta text-center text-ink-2">
+                  «Crear mi nueva rutina» reemplaza «{activeRoutineName}». Tu rutina actual queda en Rutinas guardadas y tu historial se
+                  conserva.
+                </p>
+              )}
               <button type="submit" disabled={!valid} className="btn-primary btn-lg w-full text-lg">
-                {id === "summary" ? "Crear mi plan" : "Continuar"}
+                {isSummary ? (repeat ? "Crear mi nueva rutina" : "Crear mi plan") : "Continuar"}
               </button>
+              {offerUpdateOnly && (
+                <button type="button" onClick={() => submit("profile")} className="btn-secondary h-12 w-full">
+                  Solo actualizar mis datos
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -550,7 +612,7 @@ function StepBody({
   toggleFocus,
   toggleEquipment,
   guidelines,
-  goToFrequency,
+  volume,
 }: {
   id: StepId;
   values: WizardValues;
@@ -559,7 +621,7 @@ function StepBody({
   toggleFocus: (area: FocusArea) => void;
   toggleEquipment: (item: EquipmentItem) => void;
   guidelines: ReturnType<typeof buildTrainingGuidelines> | null;
-  goToFrequency: () => void;
+  volume: ReturnType<typeof routineVolume> | null;
 }) {
   const iconBox = (icon: React.ReactNode) => (
     <span className="contents [&>svg]:size-5 [&>svg]:stroke-[1.75]" aria-hidden>
@@ -573,42 +635,47 @@ function StepBody({
       return (
         <>
           <OptionGroup label="Objetivos" single={false}>
-            {GOAL_OPTIONS.map((o) => (
+            {GOAL_ORDER.map((goal) => (
               <OptionCard
-                key={o.value}
+                key={goal}
                 type="checkbox"
                 name="goals"
-                checked={v.goals.includes(o.value)}
-                onChange={() => set("goals", normalizeGoals(toggle(v.goals, o.value)))}
-                title={o.title}
-                description={o.description}
-                icon={iconBox(o.icon)}
+                checked={v.goals.includes(goal)}
+                onChange={() => set("goals", normalizeGoals(toggle(v.goals, goal)))}
+                title={GOAL_TITLES[goal]}
+                description={GOAL_DESCRIPTIONS[goal]}
+                icon={iconBox(GOAL_ICONS[goal])}
               />
             ))}
           </OptionGroup>
           <p className="t-meta mt-3 min-h-10 text-ink-2" aria-live="polite">
             {combination}
           </p>
+          <section className="mt-4" aria-labelledby="motivation-label">
+            <h2 id="motivation-label" className="label mb-3">
+              ¿Qué te motiva? <span className="font-normal text-muted">(opcional)</span>
+            </h2>
+            <div role="group" aria-labelledby="motivation-label" className="flex flex-wrap gap-2">
+              {MOTIVATIONS.map((m) => (
+                <Chip
+                  key={m}
+                  type="checkbox"
+                  name="motivations"
+                  checked={v.motivations.includes(m)}
+                  onChange={() => set("motivations", toggle(v.motivations, m))}
+                  className="h-11 gap-2 px-4 text-sm"
+                >
+                  <span className="inline-flex items-center gap-2 [&>svg]:size-4 [&>svg]:stroke-[1.75]">
+                    {MOTIVATION_ICONS[m]}
+                    {MOTIVATION_LABELS[m]}
+                  </span>
+                </Chip>
+              ))}
+            </div>
+          </section>
         </>
       );
     }
-
-    case "motivation":
-      return (
-        <OptionGroup label="Motivaciones" single={false}>
-          {MOTIVATIONS.map((m) => (
-            <OptionCard
-              key={m}
-              type="checkbox"
-              name="motivations"
-              checked={v.motivations.includes(m)}
-              onChange={() => set("motivations", toggle(v.motivations, m))}
-              title={MOTIVATION_LABELS[m]}
-              icon={iconBox(MOTIVATION_ICONS[m])}
-            />
-          ))}
-        </OptionGroup>
-      );
 
     case "focus":
       return (
@@ -624,20 +691,40 @@ function StepBody({
 
     case "experience":
       return (
-        <OptionGroup label="Nivel de experiencia" single>
-          {EXPERIENCE_LEVELS.map((x) => (
-            <OptionCard
-              key={x}
-              type="radio"
-              name="experience"
-              checked={v.experience === x}
-              onChange={() => set("experience", x)}
-              title={EXPERIENCE_LABELS[x]}
-              description={EXPERIENCE_HINTS[x]}
-              icon={iconBox(EXPERIENCE_ICONS[x])}
+        <div className="flex flex-col gap-8">
+          <OptionGroup label="Nivel de experiencia" single>
+            {EXPERIENCE_LEVELS.map((x) => (
+              <OptionCard
+                key={x}
+                type="radio"
+                name="experience"
+                checked={v.experience === x}
+                onChange={() => set("experience", x)}
+                title={EXPERIENCE_LABELS[x]}
+                description={EXPERIENCE_HINTS[x]}
+                icon={iconBox(EXPERIENCE_ICONS[x])}
+              />
+            ))}
+          </OptionGroup>
+          <label className="flex flex-col gap-2">
+            <span className="label">
+              ¿Tienes alguna lesión o limitación? <span className="font-normal text-muted">(opcional)</span>
+            </span>
+            <textarea
+              value={v.injuries}
+              onChange={(e) => set("injuries", e.target.value)}
+              rows={3}
+              maxLength={1000}
+              placeholder="Ej.: me molesta la rodilla derecha al hacer sentadilla profunda"
+              aria-describedby="injuries-hint"
+              className="input bg-surface p-4"
             />
-          ))}
-        </OptionGroup>
+            <span id="injuries-hint" className="t-meta">
+              Si nombras la zona (rodilla, hombro, espalda baja, muñeca, codo o tobillo), dejamos fuera los ejercicios que más la cargan.
+              Avísale también a tu entrenador en recepción. Si no tienes ninguna, déjalo vacío.
+            </span>
+          </label>
+        </div>
       );
 
     case "activity":
@@ -658,60 +745,80 @@ function StepBody({
         </OptionGroup>
       );
 
-    case "sex":
+    case "about":
       return (
-        <OptionGroup label="Sexo" single>
-          {SEXES.map((s) => (
-            <OptionCard
-              key={s}
-              type="radio"
-              name="sex"
-              checked={v.sex === s}
-              onChange={() => set("sex", s)}
-              title={SEX_LABELS[s]}
-              icon={iconBox(s === "male" ? <Mars /> : <Venus />)}
-            />
-          ))}
-        </OptionGroup>
-      );
-
-    case "age":
-      return (
-        <WheelPicker values={AGES} value={v.age} onChange={(n) => set("age", n)} format={String} label="Edad" unit="años" />
-      );
-
-    case "height":
-      return (
-        <div className="flex flex-col gap-6">
-          <UnitToggle
-            name="height-unit"
-            options={[
-              ["cm", "cm"],
-              ["ft", "ft"],
-            ]}
-            value={v.heightUnit}
-            onChange={(u) => set("heightUnit", u as WizardValues["heightUnit"])}
-          />
-          {v.heightUnit === "cm" ? (
-            <WheelPicker key="cm" values={HEIGHTS_CM} value={v.heightCm} onChange={(n) => set("heightCm", n)} format={String} label="Estatura" unit="cm" />
-          ) : (
-            <WheelPicker
-              key="ft"
-              values={HEIGHTS_IN}
-              value={Math.round(v.heightCm / 2.54)}
-              onChange={(inches) => set("heightCm", round1(inches * 2.54))}
-              format={formatInches}
-              label="Estatura en pies y pulgadas"
-            />
-          )}
+        <div className="flex flex-col gap-8">
+          <OptionGroup label="Sexo" single className="grid grid-cols-2 gap-3">
+            {SEXES.map((s) => (
+              <OptionCard
+                key={s}
+                type="radio"
+                name="sex"
+                checked={v.sex === s}
+                onChange={() => set("sex", s)}
+                title={SEX_LABELS[s]}
+                icon={iconBox(s === "male" ? <Mars /> : <Venus />)}
+              />
+            ))}
+          </OptionGroup>
+          <section className="flex flex-col gap-3">
+            <h2 className="label text-center">Edad</h2>
+            <WheelPicker values={AGES} value={v.age} onChange={(n) => set("age", n)} format={String} label="Edad" unit="años" parse={parseTypedNumber} />
+            {v.age < 18 && (
+              <p className="t-meta text-center">Tienes menos de 18 años: tu plan de comidas será de mantenimiento, sin dietas para bajar de peso.</p>
+            )}
+          </section>
         </div>
       );
 
-    case "weight":
+    case "measures":
       return (
-        <div className="flex flex-col gap-6">
-          <WeightUnitToggle value={v.weightUnit} onChange={(u) => set("weightUnit", u)} />
-          <WeightWheel unit={v.weightUnit} kg={v.weightKg} onChange={(kg) => set("weightKg", kg)} label="Peso actual" />
+        <div className="flex flex-col gap-8">
+          <section className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="label">Estatura</h2>
+              <UnitToggle
+                name="height-unit"
+                label="Unidad de estatura"
+                options={[
+                  ["cm", "cm"],
+                  ["ft", "ft"],
+                ]}
+                value={v.heightUnit}
+                onChange={(u) => set("heightUnit", u as WizardValues["heightUnit"])}
+              />
+            </div>
+            {v.heightUnit === "cm" ? (
+              <WheelPicker
+                key="cm"
+                values={HEIGHTS_CM}
+                value={v.heightCm}
+                onChange={(n) => set("heightCm", n)}
+                format={String}
+                label="Estatura"
+                unit="cm"
+                parse={parseTypedNumber}
+                visible={3}
+              />
+            ) : (
+              <WheelPicker
+                key="ft"
+                values={HEIGHTS_IN}
+                value={Math.round(v.heightCm / 2.54)}
+                onChange={(inches) => set("heightCm", round1(inches * 2.54))}
+                format={formatInches}
+                label="Estatura en pies y pulgadas"
+                visible={3}
+              />
+            )}
+          </section>
+          <section className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="label">Peso actual</h2>
+              <WeightUnitToggle value={v.weightUnit} onChange={(u) => set("weightUnit", u)} />
+            </div>
+            <WeightWheel unit={v.weightUnit} kg={v.weightKg} onChange={(kg) => set("weightKg", kg)} label="Peso actual" visible={3} />
+          </section>
         </div>
       );
 
@@ -719,19 +826,29 @@ function StepBody({
       const target = v.targetWeightKg ?? v.weightKg;
       const timeline = weightGoalTimeline({ currentKg: v.weightKg, targetKg: target, heightCm: v.heightCm, startDate: null });
       const bodyFat = parseBodyFat(v.bodyFatPct);
+      const minor = v.age < 18;
       return (
         <div className="flex flex-col gap-6">
-          <WeightUnitToggle value={v.weightUnit} onChange={(u) => set("weightUnit", u)} />
+          <div className="flex justify-center">
+            <WeightUnitToggle value={v.weightUnit} onChange={(u) => set("weightUnit", u)} />
+          </div>
           <WeightWheel unit={v.weightUnit} kg={target} onChange={(kg) => set("targetWeightKg", kg)} label="Peso objetivo" />
           <p className="t-body text-center" aria-live="polite">
             {timeline.kind === "maintain"
               ? "Objetivo: mantener tu peso actual."
               : `${timeline.deltaKg > 0 ? "+" : "−"}${formatKg(Math.abs(timeline.deltaKg))} kg respecto a tu peso actual.`}
           </p>
-          {timeline.kind === "unrealistic" && (
-            <p role="alert" className="t-meta rounded-control border border-warning/30 bg-warning/10 p-3 text-warning-soft">
-              {timeline.warning}
+          {minor ? (
+            <p className="t-meta rounded-control border border-hairline bg-surface p-3 text-ink-2">
+              Como tienes menos de 18 años, tu plan será de mantenimiento: lo guardamos como referencia, sin calorías para bajar o subir de
+              peso. Si quieres cambiarlo, consúltalo con tu médico.
             </p>
+          ) : (
+            timeline.kind === "unrealistic" && (
+              <p role="alert" className="t-meta rounded-control border border-warning/30 bg-warning/10 p-3 text-warning-soft">
+                {timeline.warning}
+              </p>
+            )
           )}
           {guidelines && (
             <WeightRecommendationCard
@@ -785,38 +902,61 @@ function StepBody({
         </OptionGroup>
       );
 
-    case "frequency":
+    case "schedule": {
+      const count = v.trainingDays.length;
+      const dayNames = v.trainingDays.map((d) => DAY_NAMES_ES[d]?.toLowerCase()).join(", ");
       return (
         <div className="flex flex-col gap-8">
-          <div className="text-center">
-            <p className="num-display text-[88px] leading-none text-ink" aria-hidden>
-              {v.daysPerWeek}x
+          <section>
+            <h2 id="frequency-label" className="label mb-3">
+              Días por semana
+            </h2>
+            <div role="radiogroup" aria-labelledby="frequency-label" className="grid grid-cols-7 gap-1.5">
+              {[1, 2, 3, 4, 5, 6, 7].map((n) => (
+                <Chip
+                  key={n}
+                  type="radio"
+                  name="frequency"
+                  checked={count === n}
+                  onChange={() => setFrequency(n)}
+                  label={`${n} ${n === 1 ? "día" : "días"} por semana`}
+                  className="num h-12 text-base"
+                >
+                  {n}
+                </Chip>
+              ))}
+            </div>
+          </section>
+          <section>
+            <h2 id="days-label" className="label mb-1">
+              ¿Qué días?
+            </h2>
+            <p className="t-meta mb-3">Al elegir el número te proponemos días repartidos. Tócalos para cambiarlos.</p>
+            <div role="group" aria-labelledby="days-label" className="flex justify-between gap-1.5">
+              {[1, 2, 3, 4, 5, 6, 7].map((day) => (
+                <Chip
+                  key={day}
+                  type="checkbox"
+                  name="days"
+                  checked={v.trainingDays.includes(day)}
+                  onChange={() => set("trainingDays", toggle(v.trainingDays, day).sort((a, b) => a - b))}
+                  label={DAY_NAMES_ES[day]}
+                  className="size-12 text-base"
+                >
+                  {WEEKDAY_SHORT_ES[day]}
+                </Chip>
+              ))}
+            </div>
+            <p className={`t-meta mt-3 ${count ? "text-ink-2" : "text-warning"}`} aria-live="polite">
+              {count
+                ? `${count} ${count === 1 ? "día" : "días"} por semana: ${dayNames}. Mejor si dejas un día de descanso entre sesiones.`
+                : "Elige al menos un día."}
             </p>
-            <p className="t-body mt-2" aria-hidden>
-              {v.daysPerWeek} {v.daysPerWeek === 1 ? "entrenamiento" : "entrenamientos"} a la semana
-            </p>
-          </div>
-          <label className="flex flex-col gap-2">
-            <span className="sr-only">Entrenamientos por semana</span>
-            <input
-              type="range"
-              min={1}
-              max={7}
-              step={1}
-              value={v.daysPerWeek}
-              onChange={(e) => setFrequency(Number(e.target.value))}
-              aria-valuetext={`${v.daysPerWeek} ${v.daysPerWeek === 1 ? "entrenamiento" : "entrenamientos"} a la semana`}
-              className="h-2 w-full cursor-pointer accent-brand-strong"
-            />
-            <span className="t-meta num flex justify-between" aria-hidden>
-              <span>1</span>
-              <span>7</span>
-            </span>
-          </label>
-          <div>
-            <p id="session-length" className="label mb-3">
+          </section>
+          <section>
+            <h2 id="session-length" className="label mb-3">
               Duración de cada sesión
-            </p>
+            </h2>
             <div role="radiogroup" aria-labelledby="session-length" className="grid grid-cols-4 gap-2">
               {sessionOptions(v.sessionMinutes).map((m) => (
                 <Chip
@@ -831,67 +971,28 @@ function StepBody({
                 </Chip>
               ))}
             </div>
-          </div>
-        </div>
-      );
-
-    case "days": {
-      const count = v.trainingDays.length;
-      return (
-        <div className="flex flex-col gap-5">
-          <div role="group" aria-label="Días de entrenamiento" className="flex justify-between gap-1.5">
-            {[1, 2, 3, 4, 5, 6, 7].map((day) => (
-              <Chip
-                key={day}
-                type="checkbox"
-                name="days"
-                checked={v.trainingDays.includes(day)}
-                onChange={() => set("trainingDays", toggle(v.trainingDays, day).sort((a, b) => a - b))}
-                label={DAY_NAMES_ES[day]}
-                className="size-12 text-base"
-              >
-                {WEEKDAY_SHORT_ES[day]}
-              </Chip>
-            ))}
-          </div>
-          <p className={`t-meta ${count === v.daysPerWeek ? "text-ink-2" : "text-warning"}`} aria-live="polite">
-            {count === v.daysPerWeek
-              ? `${count} de ${v.daysPerWeek} días elegidos. Puedes cambiarlos: mejor si dejas un día de descanso entre sesiones.`
-              : `Elige exactamente ${v.daysPerWeek} ${v.daysPerWeek === 1 ? "día" : "días"} (llevas ${count}).`}
-          </p>
-          <button type="button" onClick={goToFrequency} className="btn-ghost btn-sm -ml-3 self-start">
-            Cambiar la frecuencia
-          </button>
+            <p className="t-meta mt-3">
+              {v.sessionMinutes <= 30
+                ? "En 30 minutos tu sesión es solo de fuerza: el cardio lo haces aparte, cuando puedas."
+                : "Todo cabe en ese tiempo, cardio incluido."}
+            </p>
+          </section>
         </div>
       );
     }
-
-    case "injuries":
-      return (
-        <label className="flex flex-col gap-2">
-          <span className="sr-only">Lesiones o limitaciones</span>
-          <textarea
-            value={v.injuries}
-            onChange={(e) => set("injuries", e.target.value)}
-            rows={5}
-            maxLength={1000}
-            placeholder="Ej.: me molesta la rodilla derecha al hacer sentadilla profunda"
-            className="input bg-surface p-4"
-          />
-          <span className="t-meta">Si no tienes ninguna, deja el campo vacío y continúa.</span>
-        </label>
-      );
 
     case "summary":
       return guidelines && v.goals.length && v.experience && v.activityLevel ? (
         <PlanSummary
           guidelines={guidelines}
+          volume={volume}
           profile={{
             goals: normalizeGoals(v.goals),
             experience: v.experience,
             activityLevel: v.activityLevel,
             focusAreas: normalizeFocusAreas(v.focusAreas),
             motivations: v.motivations,
+            equipment: normalizeEquipment(v.equipment),
             daysPerWeek: v.trainingDays.length,
             sessionMinutes: v.sessionMinutes,
           }}
@@ -918,24 +1019,26 @@ function FocusCard({ area, checked, onChange }: { area: FocusArea; checked: bool
 
 function UnitToggle({
   name,
+  label,
   options,
   value,
   onChange,
 }: {
   name: string;
+  label: string;
   options: [string, string][];
   value: string;
   onChange: (value: string) => void;
 }) {
   return (
-    <div role="radiogroup" aria-label="Unidad" className="mx-auto flex gap-1 rounded-full border border-hairline bg-surface p-1">
-      {options.map(([key, label]) => (
+    <div role="radiogroup" aria-label={label} className="flex gap-1 rounded-full border border-hairline bg-surface p-1">
+      {options.map(([key, text]) => (
         <label
           key={key}
-          className="t-meta flex min-h-11 w-20 cursor-pointer items-center justify-center rounded-full font-semibold transition-colors has-[:checked]:bg-raised has-[:checked]:text-ink has-[:checked]:shadow-[inset_0_1px_0_var(--color-highlight)] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent/70"
+          className="t-meta flex min-h-11 w-16 cursor-pointer items-center justify-center rounded-full font-semibold transition-colors has-[:checked]:bg-raised has-[:checked]:text-ink has-[:checked]:shadow-[inset_0_1px_0_var(--color-highlight)] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent/70"
         >
           <input type="radio" name={name} checked={value === key} onChange={() => onChange(key)} className="sr-only" />
-          {label}
+          {text}
         </label>
       ))}
     </div>
@@ -946,6 +1049,7 @@ function WeightUnitToggle({ value, onChange }: { value: "kg" | "lbs"; onChange: 
   return (
     <UnitToggle
       name="weight-unit"
+      label="Unidad de peso"
       options={[
         ["kg", "kg"],
         ["lbs", "lbs"],
@@ -956,9 +1060,21 @@ function WeightUnitToggle({ value, onChange }: { value: "kg" | "lbs"; onChange: 
   );
 }
 
-function WeightWheel({ unit, kg, onChange, label }: { unit: "kg" | "lbs"; kg: number; onChange: (kg: number) => void; label: string }) {
+function WeightWheel({
+  unit,
+  kg,
+  onChange,
+  label,
+  visible,
+}: {
+  unit: "kg" | "lbs";
+  kg: number;
+  onChange: (kg: number) => void;
+  label: string;
+  visible?: 3 | 5;
+}) {
   return unit === "kg" ? (
-    <WheelPicker key="kg" values={WEIGHTS_KG} value={kg} onChange={onChange} format={formatKg} label={label} unit="kg" />
+    <WheelPicker key="kg" values={WEIGHTS_KG} value={kg} onChange={onChange} format={formatKg} label={label} unit="kg" parse={parseTypedNumber} visible={visible} />
   ) : (
     <WheelPicker
       key="lbs"
@@ -968,6 +1084,8 @@ function WeightWheel({ unit, kg, onChange, label }: { unit: "kg" | "lbs"; kg: nu
       format={String}
       label={label}
       unit="lbs"
+      parse={parseTypedNumber}
+      visible={visible}
     />
   );
 }

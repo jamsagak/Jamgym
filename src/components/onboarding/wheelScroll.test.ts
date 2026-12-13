@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { WHEEL_SETTLE_MS, WheelScrollController, type WheelScrollState } from "./wheelScroll";
+import { nearestIndex, parseTypedNumber, WHEEL_SETTLE_MS, WheelScrollController, type WheelScrollState } from "./wheelScroll";
 
 const ITEM = 48;
 const VALUES = [60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70];
@@ -92,5 +92,22 @@ describe("WheelScrollController", () => {
     controller.cancelUserScroll();
     vi.advanceTimersByTime(WHEEL_SETTLE_MS * 2);
     expect(state.onChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("typing a value", () => {
+  it("parses a decimal comma or point; anything else is not a number", () => {
+    expect(parseTypedNumber("72,5")).toBe(72.5);
+    expect(parseTypedNumber(" 180 ")).toBe(180);
+    expect(parseTypedNumber("72.5")).toBe(72.5);
+    expect(parseTypedNumber("")).toBeNull();
+    expect(parseTypedNumber("abc")).toBeNull();
+  });
+
+  it("snaps to the closest value on the wheel, clamped to its ends", () => {
+    const kg = [30, 30.5, 31, 31.5];
+    expect(nearestIndex(kg, 30.7)).toBe(1);
+    expect(nearestIndex(kg, 10)).toBe(0);
+    expect(nearestIndex(kg, 999)).toBe(3);
   });
 });

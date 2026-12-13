@@ -115,7 +115,7 @@ export default async function RoutinePage({ searchParams }: { searchParams: Prom
                       <MessageCircle className="size-4" aria-hidden="true" /> Pedir rutina
                     </Link>
                   )}
-                  <Link href="/onboarding" className={coachOn ? "btn-ghost" : "btn-primary"}>
+                  <Link href="/onboarding?from=/rutina" className={coachOn ? "btn-ghost" : "btn-primary"}>
                     Cuestionario
                   </Link>
                 </>

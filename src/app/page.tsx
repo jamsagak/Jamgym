@@ -217,7 +217,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                     <MessageCircle className="size-4" aria-hidden="true" /> Hablar con el coach
                   </Link>
                 ) : (
-                  <Link href="/onboarding" className="btn-primary flex-1 px-4">
+                  <Link href="/onboarding?from=/" className="btn-primary flex-1 px-4">
                     <ClipboardList className="size-4" aria-hidden="true" /> Cuestionario
                   </Link>
                 )}

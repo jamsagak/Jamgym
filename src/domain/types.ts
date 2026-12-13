@@ -49,6 +49,15 @@ export const GOAL_LABELS: Record<Goal, string> = {
   recomposition: "Recomposición corporal",
 };
 
+/** Member-facing goal names: the questionnaire and its summary use the same words. */
+export const GOAL_TITLES: Record<Goal, string> = {
+  hypertrophy: "Ganar músculo",
+  strength: "Ganar fuerza",
+  fat_loss: "Perder grasa",
+  recomposition: "Recomposición corporal",
+  general: "Mantenerse en forma",
+};
+
 export const EXPERIENCE_LABELS: Record<Experience, string> = {
   beginner: "Principiante",
   intermediate: "Intermedio",
@@ -92,7 +101,7 @@ export const ACTIVITY_LABELS: Record<ActivityLevel, string> = {
 };
 
 export const ACTIVITY_DESCRIPTIONS: Record<ActivityLevel, string> = {
-  sedentary: "Trabajo sentado y casi no camino.",
+  sedentary: "Trabajo sentado, casi no camino y no hago ejercicio.",
   light: "Camino un poco a diario o hago ejercicio suave 1–2 veces por semana.",
   moderate: "Me muevo bastante o hago ejercicio 3–4 veces por semana.",
   active: "Trabajo de pie/físico o hago deporte casi todos los días.",

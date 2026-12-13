@@ -11,7 +11,7 @@ import { updateProfile } from "@/server/athlete/service";
 import { toUserMessage } from "@/server/errors";
 import { createExercise } from "@/server/exercises/service";
 import type { UnlockedAchievement } from "@/server/gamification/service";
-import { completeOnboarding } from "@/server/onboarding/service";
+import { completeOnboarding, isOnboardingCompleted } from "@/server/onboarding/service";
 import { activateSavedRoutine, saveRoutineDay, type RoutineDayView } from "@/server/routines/service";
 import type {
   CreateExerciseInput,
@@ -144,6 +144,23 @@ export async function completeOnboardingAction(input: OnboardingInput): Promise<
     await completeOnboarding(user.id, input, { createStarterRoutine: true });
     refresh();
     return { ok: true, data: { next: coach ? "/coach?start=onboarding" : "/?rutina=nueva" } };
+  } catch (error) {
+    return { ok: false, error: toUserMessage(error) };
+  }
+}
+
+/**
+ * "Solo actualizar mis datos" when repeating the questionnaire: saves the answers to the
+ * profile and keeps the active routine. Only after a first completed questionnaire (the first
+ * one always creates a routine).
+ */
+export async function updateProfileFromQuestionnaireAction(input: OnboardingInput): Promise<ActionResult<{ next: string }>> {
+  const user = await requireUser();
+  try {
+    if (!(await isOnboardingCompleted(user.id))) return { ok: false, error: "Termina el cuestionario para crear tu primera rutina." };
+    await completeOnboarding(user.id, input);
+    refresh();
+    return { ok: true, data: { next: "/perfil" } };
   } catch (error) {
     return { ok: false, error: toUserMessage(error) };
   }

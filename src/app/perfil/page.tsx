@@ -330,7 +330,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
             />
           </DetailsRow>
           <InstallAppButton />
-          <ListRow href="/onboarding" icon={ClipboardList} title="Repetir cuestionario" chevron />
+          <ListRow href="/onboarding?from=/perfil" icon={ClipboardList} title="Repetir cuestionario" chevron />
         </div>
       </section>
 

@@ -101,3 +101,20 @@ export class WheelScrollController {
     this.settle = null;
   }
 }
+
+/** Index of the value closest to `value` (the first one on a tie). */
+export function nearestIndex(values: readonly number[], value: number): number {
+  let best = 0;
+  for (let i = 1; i < values.length; i++) {
+    if (Math.abs(values[i]! - value) < Math.abs(values[best]! - value)) best = i;
+  }
+  return best;
+}
+
+/** A number typed into the wheel's field, with a decimal comma or point ("72,5" → 72.5); null when it is not one. */
+export function parseTypedNumber(text: string): number | null {
+  const t = text.trim().replace(",", ".");
+  if (!t) return null;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : null;
+}

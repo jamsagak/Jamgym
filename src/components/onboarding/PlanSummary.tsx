@@ -3,22 +3,27 @@ import { PHASE_STYLES } from "@/components/cycle/phaseStyles";
 import { BMI_BANDS, type BmiBand, type TrainingGuidelines } from "@/domain/bodyMetrics";
 import { formatRange, mesocyclePlan } from "@/domain/periodization";
 import type { WeightGoalTimeline } from "@/domain/plan";
+import type { RoutineVolume } from "@/domain/routineBuilder";
 import {
   ACTIVITY_LABELS,
+  EQUIPMENT_ITEM_LABELS,
   EXPERIENCE_LABELS,
   FOCUS_AREA_LABELS,
-  GOAL_LABELS,
+  GOAL_TITLES,
   MOTIVATION_LABELS,
+  MUSCLE_GROUP_LABELS,
   type ActivityLevel,
+  type EquipmentItem,
   type Experience,
   type FocusArea,
   type Goal,
   type Motivation,
+  type MuscleGroup,
 } from "@/domain/types";
 import { WeightRecommendationCard } from "./WeightRecommendation";
 
-const range = (r: { min: number; max: number }, unit = "") => (r.min === r.max ? `${r.min}${unit}` : `${r.min}–${r.max}${unit}`);
 const dec = (n: number) => String(n).replace(".", ",");
+const range = (r: { min: number; max: number }, unit = "") => (r.min === r.max ? `${dec(r.min)}${unit}` : `${dec(r.min)}–${dec(r.max)}${unit}`);
 const minutes = (seconds: number) => dec(Math.round((seconds / 60) * 10) / 10);
 
 const dateFmt = new Intl.DateTimeFormat("es", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
@@ -40,12 +45,31 @@ export interface PlanSummaryProfile {
   activityLevel: ActivityLevel;
   focusAreas: FocusArea[];
   motivations: Motivation[];
+  equipment: EquipmentItem[];
   daysPerWeek: number;
   sessionMinutes: number;
 }
 
-/** Final onboarding summary. Every number comes from the pure domain guidelines. */
-export function PlanSummary({ guidelines: g, profile }: { guidelines: TrainingGuidelines; profile: PlanSummaryProfile }) {
+/** Muscle groups in the order the weekly volume is listed. */
+const VOLUME_MUSCLES: MuscleGroup[] = ["chest", "back", "shoulders", "legs", "glutes", "biceps", "triceps", "core"];
+
+const equipmentText = (items: EquipmentItem[]) =>
+  items.includes("full_gym") ? EQUIPMENT_ITEM_LABELS.full_gym : items.map((i) => EQUIPMENT_ITEM_LABELS[i]).join(", ") || "—";
+
+/**
+ * Final onboarding summary. Every number comes from the pure domain guidelines, and the
+ * training volume from the starter routine the server will build with the same answers.
+ */
+export function PlanSummary({
+  guidelines: g,
+  profile,
+  volume,
+}: {
+  guidelines: TrainingGuidelines;
+  profile: PlanSummaryProfile;
+  /** Volume of the routine that will be created; null when it cannot be built here. */
+  volume: RoutineVolume | null;
+}) {
   const n = g.nutrition;
   const rec = g.weightRecommendation;
   const hasRecommendation = Boolean(rec.healthy || rec.bodyFat || rec.milestone || rec.notes.length);
@@ -95,6 +119,18 @@ export function PlanSummary({ guidelines: g, profile }: { guidelines: TrainingGu
           <p className="t-meta mt-2">El IMC es orientativo: no distingue entre músculo y grasa.</p>
         </Card>
       )}
+      {g.body.bmi !== null && g.body.minor && (
+        <Card title="Índice de masa corporal">
+          <div className="flex items-baseline justify-between">
+            <span className="num-display text-stat text-ink">{dec(g.body.bmi)}</span>
+            <span className="t-headline text-[15px]">Categorías: no aplican</span>
+          </div>
+          <p className="t-meta mt-2">
+            Las categorías de IMC de adultos no aplican antes de los 18 años: se valora con percentiles por edad y sexo. Consúltalo con tu
+            médico.
+          </p>
+        </Card>
+      )}
 
       <Card title="Tu perfil">
         <dl className="grid grid-cols-2 gap-x-3 gap-y-4 text-body">
@@ -102,6 +138,7 @@ export function PlanSummary({ guidelines: g, profile }: { guidelines: TrainingGu
           <Item label="Experiencia" value={EXPERIENCE_LABELS[profile.experience]} />
           <Item label="Actividad" value={ACTIVITY_LABELS[profile.activityLevel]} />
           <Item label="Enfoque" value={profile.focusAreas.map((a) => FOCUS_AREA_LABELS[a]).join(", ") || "—"} />
+          <Item label="Material" value={equipmentText(profile.equipment)} />
         </dl>
         {profile.motivations.length > 0 && (
           <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Lo que te motiva">
@@ -143,11 +180,26 @@ export function PlanSummary({ guidelines: g, profile }: { guidelines: TrainingGu
         </div>
         <p className="t-headline mt-4 text-[15px]">{g.split.label}</p>
         <p className="t-meta">{g.split.explanation}</p>
-        <p className="t-body mt-2">
-          {range(g.split.exercisesPerSession)} ejercicios por sesión · {g.split.setsPerExercise} series · {range(g.split.weeklySetsPerMuscle)} series
-          semanales por músculo.
-        </p>
-        <p className="t-meta">{g.reps.explanation}</p>
+        {volume?.exercisesPerDay && volume.setsPerExercise ? (
+          <>
+            <p className="t-body mt-2">
+              {range(volume.exercisesPerDay)} ejercicios de fuerza por sesión · {range(volume.setsPerExercise)} series por ejercicio.
+            </p>
+            <h3 className="t-eyebrow mt-3 mb-1.5">Series a la semana por músculo</h3>
+            <ul className="flex flex-wrap gap-1.5" aria-label="Series a la semana por músculo">
+              {VOLUME_MUSCLES.filter((m) => volume.setsByMuscle[m]).map((m) => (
+                <li key={m} className="chip">
+                  {MUSCLE_GROUP_LABELS[m]} <span className="num font-semibold text-ink">{volume.setsByMuscle[m]}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <p className="t-body mt-2">
+            {range(g.split.exercisesPerSession)} ejercicios por sesión · {g.split.setsPerExercise} series por ejercicio.
+          </p>
+        )}
+        <p className="t-meta mt-2">{g.reps.explanation}</p>
         <p className="text-sm text-muted">
           Descanso entre series: {minutes(g.rest.min)}–{minutes(g.rest.max)} min. {g.rest.explanation}
         </p>
@@ -175,12 +227,18 @@ export function PlanSummary({ guidelines: g, profile }: { guidelines: TrainingGu
           {g.cardio.modality}: {range(g.cardio.sessionsPerWeek)} veces por semana, {range(g.cardio.minutesPerSession, " min")}.
         </p>
         <p className="t-meta">{g.cardio.explanation}</p>
+        <p className="t-meta mt-1">
+          {volume && volume.cardioDays > 0
+            ? `${volume.cardioDays} de tus sesiones terminan con cardio, ajustado para que no pasen de ${profile.sessionMinutes} min. El resto, hazlo cuando puedas.`
+            : `Tus sesiones de ${profile.sessionMinutes} min son de fuerza: el cardio va aparte, en tus días libres o cuando puedas.`}
+        </p>
       </Card>
 
       <Card title="Empezamos con cabeza" icon={<ShieldCheck />}>
         {g.safety.conservativeStart && (
           <p className="t-body text-ink">
-            Primeras 2 semanas a esfuerzo RPE {range(g.safety.startRpe)} (te sobran 3–4 repeticiones).
+            Primeras 2 semanas a esfuerzo RPE {range(g.safety.startRpe)} (te sobran 3–4 repeticiones). Después, el esfuerzo sube con tu
+            ciclo.
           </p>
         )}
         {g.safety.flags.map((f) => (
@@ -332,11 +390,11 @@ function GoalsItem({ goals, primary }: { goals: Goal[]; primary: Goal }) {
           {ordered.map((goal) =>
             goal === primary && several ? (
               <li key={goal} className="chip bg-ink font-semibold text-canvas">
-                {GOAL_LABELS[goal]} <span className="font-normal opacity-70">· principal</span>
+                {GOAL_TITLES[goal]} <span className="font-normal opacity-70">· principal</span>
               </li>
             ) : (
               <li key={goal} className="chip font-semibold text-ink">
-                {GOAL_LABELS[goal]}
+                {GOAL_TITLES[goal]}
               </li>
             ),
           )}
