@@ -1,11 +1,13 @@
 import { Sparkles } from "lucide-react";
+import { after } from "next/server";
 import { ChatView } from "@/components/coach/ChatView";
+import { NewConversationButton } from "@/components/coach/NewConversationButton";
 import { CoachNotConfiguredNotice, CoachPremiumCard, CoachTemporarilyUnavailableCard } from "@/components/coach/CoachUnavailable";
 import { BackButton } from "@/components/ui/BackButton";
 import { isCoachEnabled } from "@/ai/coach";
 import { COACH_ONBOARDING_MESSAGE } from "@/domain/coachRouting";
 import { coachCaps } from "@/lib/auth";
-import { getRecentChatMessages } from "@/server/coach/chatRepository";
+import { getCoachConversationStart, getRecentChatMessages, pruneOldChatMessages } from "@/server/coach/chatRepository";
 import { checkCoachAccess } from "@/server/coach/usage";
 import { requireUser } from "@/server/users/currentUser";
 import { coachEntitled } from "@/server/users/service";
@@ -21,11 +23,14 @@ export default async function CoachPage({ searchParams }: { searchParams: Promis
   // "not available" card and everyone else the premium card.
   const entitled = coachEntitled(user);
   const chatOn = isCoachEnabled() && entitled;
-  const [messages, { start }, access] = await Promise.all([
+  const [messages, { start }, access, conversationStart] = await Promise.all([
     chatOn ? getRecentChatMessages(user.id, 50) : Promise.resolve([]),
     searchParams,
     chatOn ? checkCoachAccess(user) : Promise.resolve(null),
+    chatOn ? getCoachConversationStart(user.id) : Promise.resolve(null),
   ]);
+  // Retention: coach messages older than 90 days are deleted, after the response is sent.
+  if (chatOn) after(() => pruneOldChatMessages(user.id).then(() => undefined));
   // Messages left today (members only; admins are unlimited and see no counter).
   const remaining = access?.allowed ? access.remaining : access?.reason === "limit" ? 0 : null;
   const quota = remaining === null ? null : { remaining, limit: coachCaps().dailyMessages };
@@ -44,9 +49,12 @@ export default async function CoachPage({ searchParams }: { searchParams: Promis
           <h1 className="t-headline truncate font-sans">{brand.coachName}</h1>
           <p className="t-meta">Tu entrenador con IA</p>
         </div>
+        {chatOn && messages.length > 0 && <NewConversationButton />}
       </header>
       {chatOn ? (
         <ChatView
+          // A new conversation remounts the chat with its (empty) history.
+          key={conversationStart?.toISOString() ?? "all"}
           autoSend={start === "onboarding" ? COACH_ONBOARDING_MESSAGE : undefined}
           initialMessages={messages.map((m) => ({ id: m.id, role: m.role, content: m.content }))}
           quota={quota}

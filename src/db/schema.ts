@@ -96,6 +96,11 @@ export const users = pgTable(
     usernameChangedAt: timestamp("username_changed_at", { withTimezone: true }),
     /** Secret of the personal "add me as a friend" link (/amigos/agregar/<token>); rotatable. */
     friendInviteToken: text("friend_invite_token").unique(),
+    /**
+     * Start of the current coach conversation ("Nueva conversación"): the chat screen and
+     * the coach's context only use messages from then on. NULL = the whole stored history.
+     */
+    coachConversationStartedAt: timestamp("coach_conversation_started_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [

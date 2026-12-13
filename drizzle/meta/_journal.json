@@ -169,6 +169,13 @@
       "when": 1797190668600,
       "tag": "0023_tnt_unlink_audit_and_expired_trainer_routines",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797197821060,
+      "tag": "0024_coach_new_conversation",
+      "breakpoints": true
     }
   ]
 }
