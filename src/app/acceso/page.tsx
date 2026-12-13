@@ -16,7 +16,8 @@ export const metadata: Metadata = { title: "Acceso" };
 
 /**
  * Access QR. Every online open asks TNT again (an unlinked or deleted member loses the
- * QR at once); offline, the service worker's offline page shows the device's copy.
+ * QR at once): a render replayed by the client router cache is refreshed by AccessQr
+ * (renderId); offline, the service worker's offline page shows the device's copy.
  * The welcome after the door scan needs the member's first name and today's planned
  * session (if any). `?demo=denegado|sin-foto|foto-vencida|sin-contrato` previews a denial, with the development fake TNT only.
  */
@@ -30,5 +31,5 @@ export default async function AccessPage({ searchParams }: { searchParams: Promi
     today: day ? { date, dayOfWeek: day.dayOfWeek, title: day.title } : null,
     demo: getTntGateway().kind === "dev-fake" && parseDevAccessScenario(demo) ? demo : undefined,
   };
-  return <AccessQr pass={pass} userId={user.id} welcome={welcome} />;
+  return <AccessQr pass={pass} userId={user.id} welcome={welcome} renderId={crypto.randomUUID()} />;
 }

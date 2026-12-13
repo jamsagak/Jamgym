@@ -79,9 +79,6 @@ export function ChatView({
       const achievements = data.achievements ?? [];
       setMessages((m) => [...m, { id: `reply-${Date.now()}`, role: "assistant", content: reply, achievements }]);
       if (achievements.length) showAchievements(achievements);
-      // The coach changed data (routine, profile, logs): drop the client's cached pages so
-      // the tabs show the change (router.refresh clears the router cache).
-      if (achievements.length || data.changed) router.refresh();
     } catch {
       setMessages((m) => [
         ...m,
@@ -89,6 +86,11 @@ export function ChatView({
       ]);
     } finally {
       setSending(false);
+      // Every turn writes data: the chat history itself (the user message is saved before the
+      // model runs, so even a failed turn) and maybe the routine, profile or logs. Drop the
+      // client's cached pages so a later visit to /coach or any tab reads it fresh
+      // (router.refresh clears the router cache; this mounted chat keeps its own state).
+      router.refresh();
     }
   }
 

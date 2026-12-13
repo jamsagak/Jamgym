@@ -49,6 +49,13 @@ const TONE: Record<string, string> = {
 };
 
 /**
+ * Server renders of /acceso already applied in this tab. The client router cache keeps a
+ * visited page for a while (staleTimes in next.config), so reopening the QR can mount a
+ * render seen before, with a pass TNT has not confirmed now: that one is refreshed instead.
+ */
+const appliedRenders = new Set<string>();
+
+/**
  * Full-screen access QR: dark screen with the QR on a pure white plate (scanner contrast),
  * a large branded QR (see brandedQr.ts) generated
  * on the device from TNT's payload, the member code as text, the member's name (no photo) and the status
@@ -57,7 +64,18 @@ const TONE: Record<string, string> = {
  * While the QR is on screen it watches for the door scan (useAccessEventWatch) and shows
  * the welcome or the denial full screen. Without that TNT route nothing changes here.
  */
-export function AccessQr({ pass, userId, welcome }: { pass: AccessPass; userId: string; welcome: WelcomeInfo }) {
+export function AccessQr({
+  pass,
+  userId,
+  welcome,
+  renderId,
+}: {
+  pass: AccessPass;
+  userId: string;
+  welcome: WelcomeInfo;
+  /** Unique per server render: tells a fresh pass from one replayed by the router cache. */
+  renderId: string;
+}) {
   const [view, setView] = useState<StoredAccessPass | null>(null);
   const [offline, setOffline] = useState(false);
   const [ready, setReady] = useState(false);
@@ -71,8 +89,26 @@ export function AccessQr({ pass, userId, welcome }: { pass: AccessPass; userId: 
     else closeResult();
   };
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const appliedRender = useRef<string | null>(null);
 
   useEffect(() => {
+    if (appliedRender.current !== renderId) {
+      if (appliedRenders.has(renderId)) {
+        if (navigator.onLine) {
+          // A cached render: ask TNT again (the refresh brings a new renderId).
+          setReady(false);
+          router.refresh();
+        } else {
+          // Offline the refresh cannot reach TNT: show the device copy, as the offline page does.
+          setView(loadAccessPass(userId));
+          setOffline(true);
+          setReady(true);
+        }
+        return;
+      }
+      appliedRenders.add(renderId);
+      appliedRender.current = renderId;
+    }
     if (pass.state === "ok") {
       let svg: string | null = null;
       try {
@@ -107,7 +143,7 @@ export function AccessQr({ pass, userId, welcome }: { pass: AccessPass; userId: 
       setView(null);
       setReady(true);
     }
-  }, [pass, userId]);
+  }, [pass, userId, renderId, router]);
 
   const status = pass.state === "ok" ? pass.status : pass.state === "unavailable" ? pass.lastKnownStatus : null;
 

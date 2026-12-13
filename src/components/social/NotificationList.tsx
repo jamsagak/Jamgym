@@ -63,12 +63,19 @@ function Sentence({ text, actor }: { text: string; actor: NotificationItem["acto
 
 function NotificationRow({ n, dotSlot }: { n: NotificationItem; dotSlot: boolean }) {
   const Icon = ICONS[n.type];
+  const router = useRouter();
   return (
     <li>
       <Link
         href={n.href}
-        onClick={() => {
-          if (!n.read) void markNotificationReadAction(n.id);
+        onClick={async (e) => {
+          if (n.read || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+          // Mark it read before navigating: a navigation discards a pending server action, and the
+          // destination tab may come from the router cache, so the bell could keep counting it.
+          // The action's revalidatePath clears that cache before the push.
+          e.preventDefault();
+          await markNotificationReadAction(n.id).catch(() => undefined);
+          router.push(n.href);
         }}
         className={`flex min-h-16 items-center gap-3 px-4 py-3 transition duration-(--dur-fast) hover:bg-raised/60 active:bg-raised ${n.read ? "" : "bg-tint"}`}
       >
