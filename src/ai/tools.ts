@@ -7,7 +7,7 @@ import { z } from "zod";
 import { getAthleteSummary, updateProfile } from "@/server/athlete/service";
 import { logBodyWeight } from "@/server/body/service";
 import { hasGuideContent } from "@/domain/exerciseGuide";
-import { toUserMessage } from "@/server/errors";
+import { toToolErrorMessage } from "@/server/errors";
 import { findExerciseGuides } from "@/server/exercises/guideCatalog";
 import {
   createExercise,
@@ -63,7 +63,7 @@ async function respond(fn: () => Promise<unknown>): Promise<string> {
   try {
     return JSON.stringify(await fn());
   } catch (error) {
-    return JSON.stringify({ error: toUserMessage(error) });
+    return JSON.stringify({ error: toToolErrorMessage(error) });
   }
 }
 

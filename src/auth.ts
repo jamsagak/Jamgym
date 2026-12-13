@@ -14,6 +14,8 @@ import { getDb } from "@/db/client";
 import { accounts, sessions, users, verificationTokens } from "@/db/schema";
 import { authMode, authSecret, isDevLoginEnabled, safeEqual } from "@/lib/auth";
 import { completeEmailLogin, EmailLoginRefusedError } from "@/server/auth/emailLogin";
+import { allowPasswordAttempt } from "@/server/auth/passwordLogin";
+import { clientIpFromHeaders } from "@/server/trainer/requestMeta";
 import { syncTntOnSignIn } from "@/server/tnt/signIn";
 import {
   claimOwnerUser,
@@ -36,6 +38,13 @@ export const EMAIL_CODE_REFUSED = "refused";
 
 class EmailCodeRefused extends CredentialsSignin {
   code = EMAIL_CODE_REFUSED;
+}
+
+/** CredentialsSignin code when the password fallback was tried too often (message on /login). */
+export const PASSWORD_RATE_LIMITED = "rate_limited";
+
+class PasswordRateLimited extends CredentialsSignin {
+  code = PASSWORD_RATE_LIMITED;
 }
 
 /** Providers whose sign-in runs the TNT sync (identity cache, trainer role). */
@@ -115,7 +124,9 @@ function providers(): NextAuthConfig["providers"] {
         id: "password",
         name: "Contraseña",
         credentials: { password: { label: "Contraseña", type: "password" } },
-        async authorize(credentials) {
+        async authorize(credentials, request) {
+          // Every attempt counts, before the password is even compared (per IP and overall).
+          if (!(await allowPasswordAttempt(clientIpFromHeaders(request.headers)))) throw new PasswordRateLimited();
           const expected = process.env.APP_PASSWORD ?? "";
           const password = typeof credentials?.password === "string" ? credentials.password : "";
           if (!expected || !safeEqual(password, expected)) return null;

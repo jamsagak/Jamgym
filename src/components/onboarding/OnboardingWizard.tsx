@@ -521,6 +521,7 @@ export function OnboardingWizard({
         </div>
       </header>
 
+      <main className="flex min-h-0 flex-1 flex-col">
       <form onSubmit={onContinue} className="flex min-h-0 flex-1 flex-col" noValidate>
         <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
           <div
@@ -600,6 +601,7 @@ export function OnboardingWizard({
           </div>
         )}
       </form>
+      </main>
     </div>
   );
 }

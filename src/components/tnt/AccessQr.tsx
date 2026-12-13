@@ -1,6 +1,6 @@
 "use client";
 
-import { QrCode, Sun, WifiOff, X } from "lucide-react";
+import { QrCode, RefreshCw, Sun, WifiOff, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -48,37 +48,47 @@ const TONE: Record<string, string> = {
   neutral: "chip",
 };
 
+/** What /acceso shows until (or instead of) TNT's answer. */
+const UNAVAILABLE: AccessPass = { state: "unavailable", lastKnownStatus: null };
+
 /**
- * Server renders of /acceso already applied in this tab. The client router cache keeps a
- * visited page for a while (staleTimes in next.config), so reopening the QR can mount a
- * render seen before, with a pass TNT has not confirmed now: that one is refreshed instead.
+ * Asks the server for TNT's fresh pass (/api/tnt/access-pass). Not signed in or blocked:
+ * null, and the page is refreshed so the gate sends the person where they belong.
+ * Network or server failure: "unavailable" (the device copy keeps showing).
  */
-const appliedRenders = new Set<string>();
+async function fetchFreshPass(signal: AbortSignal): Promise<AccessPass | null> {
+  try {
+    const response = await fetch("/api/tnt/access-pass", { cache: "no-store", signal });
+    if (response.status === 401 || response.status === 403) return null;
+    if (!response.ok) return UNAVAILABLE;
+    return (await response.json()) as AccessPass;
+  } catch (error) {
+    if (signal.aborted) throw error;
+    return UNAVAILABLE;
+  }
+}
 
 /**
  * Full-screen access QR: dark screen with the QR on a pure white plate (scanner contrast),
  * a large branded QR (see brandedQr.ts) generated
  * on the device from TNT's payload, the member code as text, the member's name (no photo) and the status
- * TNT reports (information only). Offline it shows the copy saved on this device.
+ * TNT reports (information only).
+ *
+ * The QR saved on this device shows at once; every open then asks TNT in the background
+ * and swaps in the fresh pass (or forgets the copy when TNT says the person is unlinked or
+ * no longer a member), so a slow or hanging TNT never keeps the member waiting at the door.
+ * Offline it keeps the device copy and asks again when the connection comes back.
  *
  * While the QR is on screen it watches for the door scan (useAccessEventWatch) and shows
  * the welcome or the denial full screen. Without that TNT route nothing changes here.
  */
-export function AccessQr({
-  pass,
-  userId,
-  welcome,
-  renderId,
-}: {
-  pass: AccessPass;
-  userId: string;
-  welcome: WelcomeInfo;
-  /** Unique per server render: tells a fresh pass from one replayed by the router cache. */
-  renderId: string;
-}) {
+export function AccessQr({ userId, welcome }: { userId: string; welcome: WelcomeInfo }) {
   const [view, setView] = useState<StoredAccessPass | null>(null);
+  /** TNT's latest answer (null while it has not arrived). */
+  const [pass, setPass] = useState<AccessPass | null>(null);
   const [offline, setOffline] = useState(false);
   const [ready, setReady] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useWakeLock();
   const [result, closeResult] = useAccessEventWatch(ready && view !== null, welcome.demo);
   const router = useRouter();
@@ -89,69 +99,85 @@ export function AccessQr({
     else closeResult();
   };
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const appliedRender = useRef<string | null>(null);
+
+  // The device copy first, at once (no network involved).
+  useEffect(() => {
+    const saved = loadAccessPass(userId);
+    if (saved) {
+      setView(saved);
+      setReady(true);
+    }
+  }, [userId]);
+
+  // Back online: ask TNT again.
+  useEffect(() => {
+    const onOnline = () => setAttempt((n) => n + 1);
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, []);
 
   useEffect(() => {
-    if (appliedRender.current !== renderId) {
-      if (appliedRenders.has(renderId)) {
-        if (navigator.onLine) {
-          // A cached render: ask TNT again (the refresh brings a new renderId).
-          setReady(false);
-          router.refresh();
-        } else {
-          // Offline the refresh cannot reach TNT: show the device copy, as the offline page does.
-          setView(loadAccessPass(userId));
-          setOffline(true);
-          setReady(true);
-        }
-        return;
-      }
-      appliedRenders.add(renderId);
-      appliedRender.current = renderId;
-    }
-    if (pass.state === "ok") {
-      let svg: string | null = null;
-      try {
-        svg = renderBrandedQrSvg(pass.qrPayload);
-      } catch {
-        // Unencodable payload (should not happen with TNT's member codes): keep the device copy.
-      }
-      if (svg) {
-        const stored: StoredAccessPass = {
-          userId: pass.userId,
-          memberName: pass.memberName,
-          memberCode: pass.memberCode,
-          statusLabel: pass.status.label,
-          svg,
-          savedAt: new Date().toISOString(),
-        };
-        saveAccessPass(stored);
-        setView(stored);
-      } else {
-        setView(loadAccessPass(userId));
-      }
-      setOffline(false);
-      setReady(true);
-    } else if (pass.state === "unavailable") {
-      // TNT is down: the copy saved on this device (if any) still opens the door.
-      setView(loadAccessPass(userId));
+    if (!navigator.onLine) {
       setOffline(true);
       setReady(true);
-    } else {
-      // Unlinked, no longer a member, or the integration is off: forget the device copy.
-      clearAccessPass();
-      setView(null);
-      setReady(true);
+      return;
     }
-  }, [pass, userId, renderId, router]);
+    const controller = new AbortController();
+    fetchFreshPass(controller.signal)
+      .then((fresh) => {
+        if (!fresh) {
+          // Signed out or blocked meanwhile: the page gate redirects.
+          router.refresh();
+          return;
+        }
+        setPass(fresh);
+        if (fresh.state === "ok") {
+          let svg: string | null = null;
+          try {
+            svg = renderBrandedQrSvg(fresh.qrPayload);
+          } catch {
+            // Unencodable payload (should not happen with TNT's member codes): keep the device copy.
+          }
+          if (svg) {
+            const stored: StoredAccessPass = {
+              userId: fresh.userId,
+              memberName: fresh.memberName,
+              memberCode: fresh.memberCode,
+              statusLabel: fresh.status.label,
+              svg,
+              savedAt: new Date().toISOString(),
+            };
+            saveAccessPass(stored);
+            setView(stored);
+          } else {
+            setView(loadAccessPass(userId));
+          }
+          setOffline(false);
+        } else if (fresh.state === "unavailable") {
+          // TNT is down: the copy saved on this device (if any) still opens the door.
+          setView(loadAccessPass(userId));
+          setOffline(true);
+        } else {
+          // Unlinked, no longer a member, or the integration is off: forget the device copy.
+          clearAccessPass();
+          setView(null);
+          setOffline(false);
+        }
+        setReady(true);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [userId, attempt, router]);
 
-  const status = pass.state === "ok" ? pass.status : pass.state === "unavailable" ? pass.lastKnownStatus : null;
+  const refreshing = pass === null && !offline;
+  const status = pass?.state === "ok" ? pass.status : pass?.state === "unavailable" ? pass.lastKnownStatus : null;
+  const emptyState = pass?.state ?? "unavailable";
 
   return (
     <div className="onb-shell fixed inset-0 z-50 overflow-y-auto px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
       {/* Keyed by event: a later scan (e.g. granted after a denial) replays the entrance. */}
       {result && <AccessResultOverlay key={result.id} event={result} welcome={welcome} onClose={onCloseResult} returnFocus={titleRef} />}
-      <div className="mx-auto flex w-full max-w-xl flex-col gap-6" inert={result ? true : undefined}>
+      <main className="mx-auto flex w-full max-w-xl flex-col gap-6" inert={result ? true : undefined}>
         {/* Always back to Hoy (never history back, which could leave the app from a shortcut). */}
         <PageHeader
           title="Acceso"
@@ -188,6 +214,11 @@ export function AccessQr({
               </p>
             )}
             <div className="flex w-full flex-col gap-2">
+              {refreshing && (
+                <p role="status" className="t-meta flex items-center justify-center gap-2 text-center">
+                  <RefreshCw className="size-4 shrink-0 motion-safe:animate-spin" aria-hidden="true" /> Confirmando con TNT…
+                </p>
+              )}
               {offline && (
                 <p className="card-quiet t-meta flex items-start gap-2 text-warning-soft">
                   <WifiOff className="mt-0.5 size-4 shrink-0" aria-hidden="true" /> Sin conexión con TNT: es el QR guardado en este
@@ -206,25 +237,25 @@ export function AccessQr({
               icon={QrCode}
               titleAs="h2"
               title={
-                pass.state === "unlinked"
+                emptyState === "unlinked"
                   ? "Vincula tu membresía para ver tu QR"
-                  : pass.state === "not_found"
+                  : emptyState === "not_found"
                     ? "No encontramos tu membresía"
-                    : pass.state === "disabled"
+                    : emptyState === "disabled"
                       ? "El acceso con QR todavía no está disponible"
                       : "No podemos mostrar tu QR ahora"
               }
               body={
-                pass.state === "unlinked"
+                emptyState === "unlinked"
                   ? "Conecta tu cuenta con tu membresía de TNT y tendrás tu QR aquí, también sin conexión."
-                  : pass.state === "not_found"
+                  : emptyState === "not_found"
                     ? "Acércate a recepción para revisar tu membresía."
-                    : pass.state === "disabled"
+                    : emptyState === "disabled"
                       ? "Cuando el gimnasio active la conexión con TNT, tu QR aparecerá aquí."
                       : "TNT no responde y este teléfono no tiene un QR guardado. Inténtalo en unos minutos o acércate a recepción."
               }
               action={
-                pass.state === "unlinked" ? (
+                emptyState === "unlinked" ? (
                   <Link href="/vincular" className="btn-primary">
                     Vincular membresía
                   </Link>
@@ -233,7 +264,7 @@ export function AccessQr({
             />
           </div>
         )}
-      </div>
+      </main>
     </div>
   );
 }

@@ -57,7 +57,8 @@ async function mapCustomExercise(tx: DbExecutor, viewerId: string, source: Exerc
       targetSets: source.targetSets,
       incrementKg: source.incrementKg,
       cardioType: source.cardioType,
-      notes: source.notes,
+      // The owner's notes are private (shown only on their exercise page): never copied.
+      notes: "",
       createdBy: "manual",
       guideRef: source.guideRef,
       guideImages: source.guideImages,

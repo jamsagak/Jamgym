@@ -7,6 +7,7 @@ export default function NotFound() {
     <main className="flex min-h-[60dvh] flex-col justify-center">
       <EmptyState
         icon={SearchX}
+        titleAs="h1"
         title="No encontramos esta página"
         body="Puede que el enlace haya cambiado o ya no exista."
         action={

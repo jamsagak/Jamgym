@@ -2,7 +2,7 @@
 
 import { AuthError } from "next-auth";
 import { cookies, headers } from "next/headers";
-import { EMAIL_CODE_PROVIDER, EMAIL_CODE_REFUSED, signIn, signOut } from "@/auth";
+import { EMAIL_CODE_PROVIDER, EMAIL_CODE_REFUSED, PASSWORD_RATE_LIMITED, signIn, signOut } from "@/auth";
 import { EMAIL_LOGIN_COOKIE, EMAIL_LOGIN_COOKIE_PATH, emailLoginCookieOptions } from "@/domain/emailLogin";
 import { authMode, isDevLoginEnabled, safeNextPath } from "@/lib/auth";
 import {
@@ -14,6 +14,7 @@ import {
   verifyEmailLoginCode,
   type EmailLoginStarted,
 } from "@/server/auth/emailLogin";
+import { PASSWORD_LOGIN_RATE_LIMITED } from "@/server/auth/passwordLogin";
 import { UserFacingError } from "@/server/errors";
 import { clientIpFromHeaders } from "@/server/trainer/requestMeta";
 
@@ -36,7 +37,10 @@ export async function passwordLogin(_prev: LoginState, formData: FormData): Prom
     });
   } catch (error) {
     // signIn redirects by throwing; only Auth.js errors mean a failed login.
-    if (error instanceof AuthError) return { error: "Contraseña incorrecta." };
+    if (error instanceof AuthError) {
+      const limited = (error as { code?: unknown }).code === PASSWORD_RATE_LIMITED;
+      return { error: limited ? PASSWORD_LOGIN_RATE_LIMITED : "Contraseña incorrecta." };
+    }
     throw error;
   }
   return { error: null };

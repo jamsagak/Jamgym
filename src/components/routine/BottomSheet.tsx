@@ -4,9 +4,33 @@ import { X } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** Keeps Tab / Shift+Tab inside the modal panel (wraps from the last control to the first and back). */
+function trapFocus(e: KeyboardEvent, panel: HTMLElement): void {
+  const items = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null || el === document.activeElement);
+  if (!items.length) {
+    e.preventDefault();
+    panel.focus();
+    return;
+  }
+  const first = items[0]!;
+  const last = items[items.length - 1]!;
+  const active = document.activeElement;
+  const inside = active instanceof Node && panel.contains(active);
+  if (e.shiftKey && (!inside || active === first || active === panel)) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && (!inside || active === last)) {
+    e.preventDefault();
+    first.focus();
+  }
+}
+
 /**
  * Modal sheet anchored to the bottom (phone-first). Closes on the backdrop, the X
- * button or Escape, and returns focus to the element that opened it. Rendered in a
+ * button or Escape, keeps keyboard focus inside while open, and returns focus to the
+ * element that opened it. Rendered in a
  * portal on <body> so an isolated ancestor (hero cards) can never trap it under the
  * tab bar or the coach button.
  */
@@ -38,6 +62,7 @@ export function BottomSheet({
     panelRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") closeRef.current();
+      else if (e.key === "Tab" && panelRef.current) trapFocus(e, panelRef.current);
     };
     document.addEventListener("keydown", onKey);
     const overflow = document.body.style.overflow;

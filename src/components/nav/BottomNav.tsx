@@ -20,7 +20,7 @@ export function BottomNav() {
   const pathname = usePathname();
   if (hidesBottomNav(pathname)) return null;
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 bg-overlay/85 pb-[env(safe-area-inset-bottom)] shadow-nav backdrop-blur-xl">
+    <nav aria-label="Navegación principal" className="fixed inset-x-0 bottom-0 z-40 bg-overlay/85 pb-[env(safe-area-inset-bottom)] shadow-nav backdrop-blur-xl">
       <ul className="mx-auto flex h-(--nav-h) max-w-xl">
         {TABS.map(({ href, label, icon: Icon }) => {
           const active =
@@ -33,7 +33,8 @@ export function BottomNav() {
                 href={href}
                 aria-current={active ? "page" : undefined}
                 className={`group flex h-full flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition active:scale-95 motion-reduce:active:scale-100 ${
-                  active ? "text-accent" : "text-faint hover:text-ink-2"
+                  // Small label: ink when active (red only on the pill), so it stays at AA contrast.
+                  active ? "text-ink" : "text-faint hover:text-ink-2"
                 }`}
               >
                 <span

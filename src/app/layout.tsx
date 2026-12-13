@@ -40,9 +40,16 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="es" className={`${archivo.variable} ${spaceMono.variable}`} style={brandCssVariables() as React.CSSProperties}>
       <body>
+        {/* Skip link (first focusable element): keyboard and screen-reader users jump straight to the page content. */}
+        <a
+          href="#contenido"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[90] focus:rounded-control focus:bg-overlay focus:px-4 focus:py-3 focus:text-ink focus:shadow-card"
+        >
+          Saltar al contenido
+        </a>
         <ToastProvider>
           {/* Bottom padding clears the tab bar, the install bar (while shown) and the coach button. */}
-          <div className="mx-auto min-h-dvh max-w-xl px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[calc(var(--nav-h)+var(--install-h)+env(safe-area-inset-bottom)+5.5rem)]">
+          <div id="contenido" tabIndex={-1} className="mx-auto min-h-dvh outline-none max-w-xl px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[calc(var(--nav-h)+var(--install-h)+env(safe-area-inset-bottom)+5.5rem)]">
             {children}
           </div>
           <BottomNav />

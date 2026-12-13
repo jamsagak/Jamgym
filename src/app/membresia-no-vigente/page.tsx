@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { GateActions, GateBody, GateBrand, GateMessage, GateShell } from "@/components/gate/GateShell";
 import { SignOutForm } from "@/components/profile/SignOutForm";
+import { ForgetSavedAccessQr } from "@/components/tnt/ForgetSavedAccessQr";
 import { MembershipRecheck } from "@/components/tnt/MembershipRecheck";
 import { SavedAccessQr } from "@/components/tnt/SavedAccessQr";
 import { StatusChip } from "@/components/tnt/StatusChip";
@@ -18,7 +19,8 @@ export const metadata: Metadata = { title: "Membresía no vigente" };
  * Blocking screen: TNT says the member's membership is not current (or it could not be
  * verified). Every other page sends blocked members here (requireUser). Their data is
  * kept; the re-check button ("Ya pagué…" only for payment reasons) asks TNT again.
- * When TNT could not be reached ("unverified"), the QR saved on the device is shown too.
+ * When TNT could not be reached ("unverified"), the QR saved on the device is shown too;
+ * for every other reason the device forgets its saved QR.
  */
 export default async function MembershipBlockedPage() {
   const current = await requireSignedInUser();
@@ -39,8 +41,9 @@ export default async function MembershipBlockedPage() {
           <p>{copy.body}</p>
         </GateMessage>
 
-        {/* TNT unreachable past the grace window: the QR saved on this phone can still open the door. */}
-        {reason === "unverified" && <SavedAccessQr userId={current.user.id} />}
+        {/* TNT unreachable past the grace window: the QR saved on this phone can still open the door.
+            TNT said the membership is not current: the phone forgets its saved QR. */}
+        {reason === "unverified" ? <SavedAccessQr userId={current.user.id} /> : <ForgetSavedAccessQr />}
 
         {(sede || plan) && (
           <div className="list-group w-full text-left">

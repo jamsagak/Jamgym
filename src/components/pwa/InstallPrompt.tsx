@@ -68,7 +68,8 @@ export function InstallPrompt() {
 
   return (
     <div
-      role="dialog"
+      // A non-modal bar, not a dialog: a labelled region screen readers can find and skip.
+      role="region"
       aria-label={`Instalar ${brand.shortName}`}
       className={`fixed inset-x-3 ${
         noTabBar ? "bottom-[max(0.75rem,env(safe-area-inset-bottom))]" : "bottom-[calc(var(--nav-h)+env(safe-area-inset-bottom)+0.5rem)]"

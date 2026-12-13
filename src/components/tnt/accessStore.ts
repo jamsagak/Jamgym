@@ -1,7 +1,8 @@
 /**
  * The device's offline copy of the access QR (localStorage). Written by /acceso when
- * TNT confirms the pass online; cleared on sign-out, on unlink, and whenever TNT says
- * the person is unlinked or no longer a member. The offline page of the service worker
+ * TNT confirms the pass online; cleared on sign-out (SignOutForm), on the blocking screen
+ * when TNT says the membership is not current (ForgetSavedAccessQr), and whenever /acceso
+ * hears that the person is unlinked or no longer a member. The offline page of the service worker
  * (public/sw.js) reads the same key, so keep the shape in sync with it.
  *
  * Never sent anywhere: no analytics, logs, coach, friends or notifications.
