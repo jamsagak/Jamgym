@@ -31,7 +31,7 @@ export default async function AddFriendPage({ params }: { params: Promise<{ toke
           <EmptyState
             icon={Link2Off}
             title="Enlace no válido"
-            body="Este enlace no es válido o ha caducado. Pide a tu amigo que te envíe su enlace actual."
+            body="Este enlace no es válido o ya venció. Pide a tu amigo que te envíe su enlace actual."
             action={
               <Link href="/amigos?tab=buscar" className="btn-secondary">
                 Buscar por usuario

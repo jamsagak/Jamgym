@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import { brand, brandCssVariables } from "@/brand";
 import { HealthAutoSync } from "@/components/health/HealthAutoSync";
+import { isHealthEnabled } from "@/server/health/config";
 import { BottomNav } from "@/components/nav/BottomNav";
 import { CoachFab } from "@/components/nav/CoachFab";
 import { InstallPrompt } from "@/components/pwa/InstallPrompt";
@@ -44,7 +45,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </ToastProvider>
         <ServiceWorkerRegister />
         <InstallPrompt />
-        <HealthAutoSync />
+        {/* Google Health is turned off by the gym: no automatic sync request then. */}
+        {isHealthEnabled() && <HealthAutoSync />}
       </body>
     </html>
   );

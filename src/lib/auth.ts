@@ -71,6 +71,38 @@ export function coachDailyLimit(env: Env = process.env): number {
   return Number.isFinite(n) && n >= 0 ? n : 40;
 }
 
+/** Default spend caps per member (estimated USD): about 25 coach turns a day, a few dollars a month. */
+export const DEFAULT_COACH_DAILY_USD_CAP = 0.5;
+export const DEFAULT_COACH_MONTHLY_USD_CAP = 5;
+
+/** A USD cap: unset or invalid = the default, "off" = no cap, otherwise a number >= 0. */
+function usdCap(value: string | undefined, fallback: number): number | null {
+  const raw = value?.trim().toLowerCase();
+  if (!raw) return fallback;
+  if (raw === "off") return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
+
+/**
+ * Coach limits per user: COACH_DAILY_LIMIT (messages), COACH_DAILY_USD_CAP and
+ * COACH_MONTHLY_USD_CAP (estimated spend, "off" disables one), and
+ * COACH_CAPS_INCLUDE_ADMINS=true to apply the USD caps to admins too.
+ */
+export function coachCaps(env: Env = process.env): {
+  dailyMessages: number;
+  dailyUsd: number | null;
+  monthlyUsd: number | null;
+  includeAdmins: boolean;
+} {
+  return {
+    dailyMessages: coachDailyLimit(env),
+    dailyUsd: usdCap(env.COACH_DAILY_USD_CAP, DEFAULT_COACH_DAILY_USD_CAP),
+    monthlyUsd: usdCap(env.COACH_MONTHLY_USD_CAP, DEFAULT_COACH_MONTHLY_USD_CAP),
+    includeAdmins: env.COACH_CAPS_INCLUDE_ADMINS?.trim().toLowerCase() === "true",
+  };
+}
+
 /** Constant-time string comparison. */
 export function safeEqual(a: string, b: string): boolean {
   let diff = a.length ^ b.length;

@@ -385,7 +385,7 @@ export const routineDaysSchema = z
       exercises: dayExercises,
     }),
   )
-  .min(1, "Añade al menos un día")
+  .min(1, "Agrega al menos un día")
   .max(7)
   .refine((days) => new Set(days.map((d) => d.dayOfWeek)).size === days.length, "Cada día debe aparecer una vez");
 

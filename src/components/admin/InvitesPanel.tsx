@@ -65,7 +65,7 @@ export function InvitesPanel({
       title={coachDisabled ? "Activar el coach" : "Desactivar el coach"}
     >
       {coachDisabled ? <BotOff className="size-3.5" /> : <Bot className="size-3.5" />}
-      {coachDisabled ? "Coach off" : "Coach on"}
+      {coachDisabled ? "Coach inactivo" : "Coach activo"}
     </button>
   );
 

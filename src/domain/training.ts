@@ -102,7 +102,7 @@ const DRILLS: Record<string, WarmUpDrill> = {
   wall_slides: { id: "wall_slides", name: "Deslizamientos en pared", detail: "10, brazos pegados a la pared" },
   cat_cow: { id: "cat_cow", name: "Gato-camello", detail: "8 respiraciones lentas" },
   scap_pulls: { id: "scap_pulls", name: "Retracciones escapulares en barra", detail: "8 colgado, sin doblar los codos" },
-  prone_ytw: { id: "prone_ytw", name: "Y-T-W tumbado boca abajo", detail: "5 de cada letra" },
+  prone_ytw: { id: "prone_ytw", name: "Y-T-W acostado boca abajo", detail: "5 de cada letra" },
   wrist_elbow: { id: "wrist_elbow", name: "Rotaciones de muñecas y codos", detail: "10 por lado" },
   dead_bug: { id: "dead_bug", name: "Dead bug", detail: "8 por lado, lumbar pegada al suelo" },
   ankle_rocks: { id: "ankle_rocks", name: "Movilidad de tobillo", detail: "10 balanceos de rodilla sobre el pie, por lado" },

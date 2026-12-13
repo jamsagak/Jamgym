@@ -188,7 +188,7 @@ export const CARDIO_TYPE_TO_SLUG: Record<string, string> = {
   ROWING_MACHINE: "remo-ergometro",
   ROWING: "remo-ergometro",
   STAIRCLIMBER: "escaladora",
-  JUMPING_ROPE: "saltar-la-comba",
+  JUMPING_ROPE: "saltar-la-cuerda",
 };
 
 /** Watch strength sessions: no reps or loads, so they become note-only workouts. */

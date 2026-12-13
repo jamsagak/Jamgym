@@ -269,11 +269,12 @@ describe.skipIf(!TEST_URL)("membership gate (real database, real currentUser, fa
     const [row] = await db.select().from(schema.users).where(sql`id = ${id}`);
     expect(row!.name).toBe("expired");
 
-    // API routes: the coach and health sync refuse with 403 (never reaching Claude or Google).
+    // API routes: the coach refuses with 403 (never reaching Claude). Health sync is turned
+    // off by the gym, so it answers 404 for everyone (never reaching Google).
     const coach = await chat();
     expect(coach.status).toBe(403);
     expect(await coach.json()).toEqual({ error: "membership_inactive", reason: "expired" });
-    expect((await healthSyncRoute.POST()).status).toBe(403);
+    expect((await healthSyncRoute.POST()).status).toBe(404);
 
     // The blocking screen and its re-check stay reachable; nothing was deleted.
     expect(await currentUser.requireSignedInUser()).toMatchObject({ status: "membership-blocked" });

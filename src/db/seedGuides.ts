@@ -27,7 +27,7 @@ export const SEED_GUIDES: Record<string, ExerciseGuide> = {
   // Chest
   "Press de banca": guide("Barbell_Bench_Press_-_Medium_Grip", {
     steps: [
-      "Túmbate en el banco con los ojos bajo la barra y los pies firmes en el suelo.",
+      "Acuéstate en el banco con los ojos bajo la barra y los pies firmes en el suelo.",
       "Agarra la barra algo más ancho que los hombros y junta las escápulas.",
       "Saca la barra del soporte y colócala sobre el pecho con los brazos extendidos.",
       "Baja controlando hasta rozar la parte baja del pecho, con los codos a unos 45°.",
@@ -46,7 +46,7 @@ export const SEED_GUIDES: Record<string, ExerciseGuide> = {
   "Press inclinado con mancuernas": guide("Incline_Dumbbell_Press", {
     steps: [
       "Ajusta el banco a 30–45° y siéntate con una mancuerna sobre cada muslo.",
-      "Túmbate llevando las mancuernas a la altura del pecho, con las palmas hacia delante.",
+      "Acuéstate llevando las mancuernas a la altura del pecho, con las palmas hacia delante.",
       "Empuja hacia arriba y ligeramente hacia dentro hasta extender los brazos.",
       "Baja despacio hasta sentir el estiramiento en el pecho y repite.",
     ],
@@ -115,7 +115,7 @@ export const SEED_GUIDES: Record<string, ExerciseGuide> = {
   }),
   "Remo con barra": guide("Bent_Over_Barbell_Row", {
     steps: [
-      "Coge la barra con agarre prono a la anchura de los hombros.",
+      "Toma la barra con agarre prono a la anchura de los hombros.",
       "Flexiona un poco las rodillas e inclina el torso hacia delante con la espalda recta.",
       "Tira de la barra hacia el abdomen llevando los codos hacia atrás.",
       "Aprieta las escápulas arriba y baja controlando hasta estirar los brazos.",
@@ -321,7 +321,7 @@ export const SEED_GUIDES: Record<string, ExerciseGuide> = {
   }),
   "Press francés": guide("EZ-Bar_Skullcrusher", {
     steps: [
-      "Túmbate en un banco con la barra Z sobre el pecho y los brazos estirados.",
+      "Acuéstate en un banco con la barra Z sobre el pecho y los brazos estirados.",
       "Inclina un poco los brazos hacia la cabeza y mantenlos fijos.",
       "Flexiona los codos y baja la barra hacia la frente o justo por detrás de la cabeza.",
       "Extiende los codos para volver arriba.",
@@ -425,7 +425,7 @@ export const SEED_GUIDES: Record<string, ExerciseGuide> = {
   }),
   "Curl femoral": guide("Lying_Leg_Curls", {
     steps: [
-      "Túmbate boca abajo en la máquina con el rodillo justo por encima de los talones.",
+      "Acuéstate boca abajo en la máquina con el rodillo justo por encima de los talones.",
       "Alinea las rodillas con el eje de la máquina y agarra las asas.",
       "Flexiona las rodillas llevando los talones hacia los glúteos.",
       "Aprieta arriba y baja despacio hasta casi estirar las piernas.",
@@ -530,7 +530,7 @@ export const SEED_GUIDES: Record<string, ExerciseGuide> = {
   "Remo a una mano con mancuerna": guide("One-Arm_Dumbbell_Row", {
     steps: [
       "Apoya una mano y la rodilla del mismo lado en un banco, con la espalda recta.",
-      "Coge la mancuerna con la otra mano y el brazo estirado.",
+      "Sujeta la mancuerna con la otra mano y el brazo estirado.",
       "Tira de la mancuerna hacia la cadera llevando el codo pegado al cuerpo.",
       "Baja controlando hasta estirar el brazo y repite; luego cambia de lado.",
     ],
@@ -597,7 +597,7 @@ export const SEED_GUIDES: Record<string, ExerciseGuide> = {
   }),
   "Puente de glúteo": guide("Butt_Lift_Bridge", {
     steps: [
-      "Túmbate boca arriba con las rodillas flexionadas y los pies apoyados cerca de los glúteos.",
+      "Acuéstate boca arriba con las rodillas flexionadas y los pies apoyados cerca de los glúteos.",
       "Deja los brazos a los lados con las palmas hacia abajo.",
       "Empuja con los talones y eleva la cadera hasta alinear hombros, cadera y rodillas.",
       "Aprieta los glúteos un segundo y baja despacio.",
@@ -757,7 +757,7 @@ export const SEED_GUIDES: Record<string, ExerciseGuide> = {
   }),
   "Press inclinado con barra": guide("Barbell_Incline_Bench_Press_-_Medium_Grip", {
     steps: [
-      "Ajusta el banco a 30–45° y túmbate con los ojos bajo la barra.",
+      "Ajusta el banco a 30–45° y acuéstate con los ojos bajo la barra.",
       "Agarra la barra algo más ancho que los hombros y junta las escápulas.",
       "Saca la barra y colócala sobre la parte alta del pecho con los brazos extendidos.",
       "Baja controlando hasta rozar la parte alta del pecho.",
@@ -776,7 +776,7 @@ export const SEED_GUIDES: Record<string, ExerciseGuide> = {
   "Press de banca con mancuernas": guide("Dumbbell_Bench_Press", {
     steps: [
       "Siéntate en el banco con una mancuerna sobre cada muslo.",
-      "Túmbate llevando las mancuernas a los lados del pecho, con las palmas hacia delante.",
+      "Acuéstate llevando las mancuernas a los lados del pecho, con las palmas hacia delante.",
       "Empuja hacia arriba hasta extender los brazos, acercando un poco las mancuernas.",
       "Baja despacio hasta sentir el estiramiento en el pecho y repite.",
     ],
@@ -792,7 +792,7 @@ export const SEED_GUIDES: Record<string, ExerciseGuide> = {
   }),
   "Aperturas con mancuernas": guide("Dumbbell_Flyes", {
     steps: [
-      "Túmbate en un banco plano con las mancuernas sobre el pecho y las palmas enfrentadas.",
+      "Acuéstate en un banco plano con las mancuernas sobre el pecho y las palmas enfrentadas.",
       "Flexiona ligeramente los codos y mantén ese ángulo todo el ejercicio.",
       "Abre los brazos en arco hasta sentir el estiramiento en el pecho.",
       "Vuelve a juntar las mancuernas sobre el pecho con el mismo arco.",
@@ -913,7 +913,7 @@ export const SEED_GUIDES: Record<string, ExerciseGuide> = {
   }),
   "Remo con mancuernas en banco inclinado": guide("Dumbbell_Incline_Row", {
     steps: [
-      "Ajusta un banco a unos 30–45° y túmbate boca abajo con el pecho apoyado.",
+      "Ajusta un banco a unos 30–45° y acuéstate boca abajo con el pecho apoyado.",
       "Deja colgar una mancuerna en cada mano con las palmas enfrentadas.",
       "Tira de las mancuernas hacia los lados del cuerpo juntando las escápulas.",
       "Haz una pausa arriba y baja despacio hasta estirar los brazos.",
@@ -1223,7 +1223,7 @@ export const SEED_GUIDES: Record<string, ExerciseGuide> = {
   }),
   "Press de banca agarre cerrado": guide("Close-Grip_Barbell_Bench_Press", {
     steps: [
-      "Túmbate en el banco y agarra la barra con las manos a la anchura de los hombros.",
+      "Acuéstate en el banco y agarra la barra con las manos a la anchura de los hombros.",
       "Saca la barra y colócala sobre el pecho con los brazos extendidos.",
       "Baja la barra hacia la parte baja del pecho con los codos pegados al cuerpo.",
       "Empuja hasta extender los brazos.",
@@ -1464,7 +1464,7 @@ export const SEED_GUIDES: Record<string, ExerciseGuide> = {
   }),
   "Puente de glúteo a una pierna": guide("Single_Leg_Glute_Bridge", {
     steps: [
-      "Túmbate boca arriba con una rodilla flexionada y el pie apoyado; estira la otra pierna.",
+      "Acuéstate boca arriba con una rodilla flexionada y el pie apoyado; estira la otra pierna.",
       "Pon los brazos a los lados del cuerpo.",
       "Empuja con el talón apoyado y sube la cadera hasta alinearla con el muslo.",
       "Aguanta un segundo y baja despacio. Termina las repeticiones y cambia de pierna.",
@@ -1498,9 +1498,9 @@ export const SEED_GUIDES: Record<string, ExerciseGuide> = {
       "Tirar solo con la cadera sin activar el abdomen.",
     ],
   }),
-  "Elevación de piernas tumbado": guide("Flat_Bench_Lying_Leg_Raise", {
+  "Elevación de piernas acostado": guide("Flat_Bench_Lying_Leg_Raise", {
     steps: [
-      "Túmbate boca arriba en un banco o en el suelo con las piernas estiradas.",
+      "Acuéstate boca arriba en un banco o en el suelo con las piernas estiradas.",
       "Pon las manos bajo los glúteos o agárrate al banco.",
       "Sube las piernas casi estiradas hasta que formen 90° con el suelo.",
       "Baja despacio sin que los pies toquen el suelo.",
@@ -1517,7 +1517,7 @@ export const SEED_GUIDES: Record<string, ExerciseGuide> = {
   }),
   "Crunch abdominal": guide("Crunches", {
     steps: [
-      "Túmbate boca arriba con las rodillas flexionadas y los pies apoyados.",
+      "Acuéstate boca arriba con las rodillas flexionadas y los pies apoyados.",
       "Coloca las manos a los lados de la cabeza o cruzadas sobre el pecho.",
       "Despega los hombros del suelo contrayendo el abdomen.",
       "Aguanta un instante y baja despacio.",
@@ -1534,7 +1534,7 @@ export const SEED_GUIDES: Record<string, ExerciseGuide> = {
   }),
   "Crunch inverso": guide("Reverse_Crunch", {
     steps: [
-      "Túmbate boca arriba con las manos a los lados o bajo los glúteos.",
+      "Acuéstate boca arriba con las manos a los lados o bajo los glúteos.",
       "Sube las piernas con las rodillas flexionadas a 90°.",
       "Lleva las rodillas hacia el pecho despegando la cadera del suelo.",
       "Baja despacio hasta la posición inicial.",
@@ -1551,7 +1551,7 @@ export const SEED_GUIDES: Record<string, ExerciseGuide> = {
   }),
   "Plancha lateral": guide("Side_Bridge", {
     steps: [
-      "Túmbate de lado apoyado en el antebrazo, con el codo bajo el hombro.",
+      "Acuéstate de lado apoyado en el antebrazo, con el codo bajo el hombro.",
       "Estira las piernas y apoya un pie sobre el otro.",
       "Sube la cadera hasta formar una línea recta de la cabeza a los pies.",
       "Aguanta el tiempo indicado y cambia de lado.",
@@ -1636,10 +1636,10 @@ export const SEED_GUIDES: Record<string, ExerciseGuide> = {
       "Doblar las rodillas antes de que el mango pase sobre ellas al volver.",
     ],
   }),
-  "Saltar la comba": guide("Rope_Jumping", {
+  "Saltar la cuerda": guide("Rope_Jumping", {
     steps: [
-      "Sujeta la comba por las asas con los codos cerca del cuerpo.",
-      "Gira la comba con las muñecas, no con los brazos.",
+      "Sujeta la cuerda por las asas con los codos cerca del cuerpo.",
+      "Gira la cuerda con las muñecas, no con los brazos.",
       "Salta lo justo para que pase la cuerda, aterrizando sobre la parte delantera del pie.",
       "Mantén un ritmo cómodo y descansa cuando lo necesites.",
     ],
@@ -1650,7 +1650,7 @@ export const SEED_GUIDES: Record<string, ExerciseGuide> = {
     mistakes: [
       "Saltar demasiado alto.",
       "Aterrizar con los talones.",
-      "Girar la comba con los hombros.",
+      "Girar la cuerda con los hombros.",
     ],
   }),
   Escaladora: guide("Stairmaster", {

@@ -27,7 +27,7 @@ export function CopyRoutineButton({ username, routineName }: { username: string;
         created === 1
           ? " Se añadió 1 ejercicio personalizado a tu biblioteca."
           : created > 1
-            ? ` Se añadieron ${created} ejercicios personalizados a tu biblioteca.`
+            ? ` Se agregaron ${created} ejercicios personalizados a tu biblioteca.`
             : "";
       show({
         title: result.data.active ? "Rutina copiada y activada" : "Rutina guardada como copia",

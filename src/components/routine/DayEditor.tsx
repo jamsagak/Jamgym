@@ -167,7 +167,7 @@ export function DayEditorCore({
       const current = day.exercises[picker.index];
       const currentType = (current && byId.get(current.exerciseId)?.type) ?? "strength";
       if (apply((d) => replaceExercise(d, picker.index, exercise, currentType), `Reemplazado por ${exercise.name}`)) setExpanded(exercise.id);
-    } else if (apply((d) => addExercise(d, exercise, addPosition(d, exercise)), `${exercise.name} añadido`)) {
+    } else if (apply((d) => addExercise(d, exercise, addPosition(d, exercise)), `${exercise.name} agregado`)) {
       setExpanded(exercise.id);
     }
     setPicker(null);
@@ -263,7 +263,7 @@ export function DayEditorCore({
           disabled={day.exercises.length >= ROUTINE_DAY_LIMITS.maxExercises}
           className="btn h-14 rounded-card border border-dashed border-line-strong text-sm text-ink-2 hover:border-ink-2/40 hover:bg-tint disabled:opacity-40"
         >
-          <Plus className="size-5" aria-hidden="true" /> Añadir ejercicio
+          <Plus className="size-5" aria-hidden="true" /> Agregar ejercicio
         </button>
       </section>
 
@@ -290,7 +290,7 @@ export function DayEditorCore({
 
       {picker && (
         <ExercisePicker
-          title={picker.mode === "replace" ? "Reemplazar ejercicio" : "Añadir ejercicio"}
+          title={picker.mode === "replace" ? "Reemplazar ejercicio" : "Agregar ejercicio"}
           target={replaceTarget ?? null}
           catalog={catalog}
           equipment={equipment}

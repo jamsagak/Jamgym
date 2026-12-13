@@ -162,7 +162,7 @@ export const SEED_EXERCISES: SeedExercise[] = [
   strength("Puente de glúteo a una pierna", "glutes", "Peso corporal", { repMin: 10, repMax: 15, incrementKg: 0 }),
   // Core
   strength("Elevación de piernas colgado", "core", "Peso corporal", { repMin: 12, repMax: 20, incrementKg: 0 }),
-  strength("Elevación de piernas tumbado", "core", "Peso corporal", { repMin: 12, repMax: 20, incrementKg: 0 }),
+  strength("Elevación de piernas acostado", "core", "Peso corporal", { repMin: 12, repMax: 20, incrementKg: 0 }),
   strength("Crunch abdominal", "core", "Peso corporal", { repMin: 12, repMax: 25, incrementKg: 0 }),
   strength("Crunch inverso", "core", "Peso corporal", { repMin: 12, repMax: 20, incrementKg: 0 }),
   strength("Plancha lateral", "core", "Peso corporal", {
@@ -176,7 +176,7 @@ export const SEED_EXERCISES: SeedExercise[] = [
   strength("Pallof press", "core", "Polea", { repMin: 10, repMax: 15, incrementKg: 1 }),
   // Cardio
   cardio("Remo ergómetro", "Remo"),
-  cardio("Saltar la comba", "Comba"),
+  cardio("Saltar la cuerda", "Cuerda"),
   cardio("Escaladora", "Máquina"),
 ];
 

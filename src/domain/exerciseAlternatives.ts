@@ -150,7 +150,7 @@ export function searchCatalog<T extends AlternativeCandidate>(catalog: readonly 
     .map((x) => x.c);
 }
 
-/** Catalog for "Añadir ejercicio": compatible exercises not in the day, by muscle group order then name. */
+/** Catalog for "Agregar ejercicio": compatible exercises not in the day, by muscle group order then name. */
 export function browseCatalog<T extends AlternativeCandidate>(
   catalog: readonly T[],
   options: Pick<RankAlternativesOptions, "equipment" | "excludeIds">,

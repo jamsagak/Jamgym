@@ -145,6 +145,28 @@ describe("runCoachTurn routing and request params", () => {
   });
 });
 
+describe("runCoachTurn with a reserved message", () => {
+  it("does not save the reserved message again and leaves it out of the history", async () => {
+    const at = new Date("2026-12-10T10:00:00Z");
+    chat.history.mockResolvedValue([
+      { id: "m1", role: "user", content: "hola", createdAt: at },
+      { id: "m2", role: "assistant", content: "¡Hola!", createdAt: at },
+      { id: "reserved", role: "user", content: "¿qué me toca hoy?", createdAt: at },
+    ]);
+    const { runTools, calls } = fakeRunner([{ text: "Hoy toca pierna." }]);
+    await runCoachTurn(USER, "¿qué me toca hoy?", { runTools, env: AUTO_ENV, userMessageId: "reserved" });
+
+    // One extra row is read so the history keeps its full length without the reserved one.
+    expect(chat.history).toHaveBeenCalledWith(USER.id, 21);
+    const sent = calls[0]!.messages;
+    expect(sent.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
+    expect(String(sent[2]!.content)).toContain("¿qué me toca hoy?");
+    expect(sent.filter((m) => String(m.content).includes("¿qué me toca hoy?"))).toHaveLength(1);
+    // Only the reply is saved.
+    expect(chat.save.mock.calls.map(([, role]) => role)).toEqual(["assistant"]);
+  });
+});
+
 describe("runCoachTurn escalation", () => {
   it("retries an empty fast reply once on Sonnet without saving the user message twice", async () => {
     const { runTools, calls } = fakeRunner([{ text: "" }], [{ text: "Aquí tienes tu respuesta." }]);

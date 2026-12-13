@@ -321,7 +321,9 @@ describe.skipIf(!TEST_URL)("multi-user isolation (services + coach tools, real d
     expect(blocked).toMatchObject({ allowed: false, reason: "limit" });
     // Tomorrow the counter starts again.
     expect(await usage.checkCoachAccess(c, new Date(Date.now() + 36 * 3600 * 1000))).toMatchObject({ allowed: true });
-    // Other users are unaffected; admins are unlimited.
+    // Other users are unaffected (once A's earlier message has its reply, A has no turn
+    // running); admins are unlimited.
+    await chat.saveChatMessage(a, "assistant", "Respuesta para A");
     expect(await usage.checkCoachAccess({ ...c, id: a })).toMatchObject({ allowed: true });
     expect(await usage.checkCoachAccess({ ...c, isAdmin: true })).toEqual({ allowed: true, remaining: null });
     expect(await usage.checkCoachAccess({ ...c, coachAccess: "disabled" })).toMatchObject({ allowed: false, reason: "disabled" });

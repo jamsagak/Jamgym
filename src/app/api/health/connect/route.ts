@@ -3,13 +3,25 @@
  * The signed `state` is bound to the session user and to a nonce in an httpOnly cookie.
  */
 import { NextResponse, type NextRequest } from "next/server";
-import { CALLBACK_PATH, STATE_COOKIE, STATE_TTL_SECONDS, appOrigin, googleClient, isHealthAvailable, redirectUri } from "@/server/health/config";
+import {
+  CALLBACK_PATH,
+  HEALTH_DISABLED_STATUS,
+  STATE_COOKIE,
+  STATE_TTL_SECONDS,
+  appOrigin,
+  googleClient,
+  isHealthAvailable,
+  isHealthEnabled,
+  redirectUri,
+} from "@/server/health/config";
 import { buildConsentUrl, createOAuthState } from "@/server/health/oauth";
 import { gateRedirectPath } from "@/server/users/currentUser";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
+  // Turned off by the gym: the route does not exist.
+  if (!isHealthEnabled()) return new NextResponse(null, { status: HEALTH_DISABLED_STATUS });
   const { user, path } = await gateRedirectPath();
   const origin = appOrigin(request);
   if (!user) return NextResponse.redirect(new URL(path, origin));

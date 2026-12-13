@@ -4,7 +4,7 @@
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { GoogleHealthApi, HealthApiError } from "@/server/health/api";
-import { CALLBACK_PATH, STATE_COOKIE, appOrigin, isHealthAvailable, redirectUri } from "@/server/health/config";
+import { CALLBACK_PATH, HEALTH_DISABLED_STATUS, STATE_COOKIE, appOrigin, isHealthAvailable, isHealthEnabled, redirectUri } from "@/server/health/config";
 import { saveHealthConnection } from "@/server/health/connection";
 import { exchangeCode, verifyOAuthState } from "@/server/health/oauth";
 import { gateRedirectPath } from "@/server/users/currentUser";
@@ -12,9 +12,11 @@ import { gateRedirectPath } from "@/server/users/currentUser";
 export const dynamic = "force-dynamic";
 
 const NOT_LINKED =
-  "Tu cuenta de Google no tiene Google Health activado: abre la app Google Health en el móvil, inicia sesión y vuelve a sincronizar.";
+  "Tu cuenta de Google no tiene Google Health activado: abre la app Google Health en el celular, inicia sesión y vuelve a sincronizar.";
 
 export async function GET(request: NextRequest) {
+  // Turned off by the gym: the route does not exist (no code is ever exchanged).
+  if (!isHealthEnabled()) return new NextResponse(null, { status: HEALTH_DISABLED_STATUS });
   const origin = appOrigin(request);
   const back = (result: string) => {
     const response = NextResponse.redirect(new URL(`/perfil?health=${result}#google-health`, origin));

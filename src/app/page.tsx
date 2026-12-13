@@ -191,7 +191,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                 </span>
                 <ChevronRight className="size-5 shrink-0 text-dim" aria-hidden="true" />
               </Link>
-              <p className="t-meta mt-3">Si te apetece, una caminata suave suma para tu cardio.</p>
+              <p className="t-meta mt-3">Si quieres, una caminata suave suma para tu cardio.</p>
               <div className="mt-4 empty:hidden">
                 <StartTrainingButton date={date} dayOfWeek={null} compact />
               </div>

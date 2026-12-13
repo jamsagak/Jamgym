@@ -69,7 +69,7 @@ const MAX_LOOKBACK_DAYS = 90;
 function friendlyError(error: unknown): string {
   if (error instanceof HealthApiError) {
     if (error.reason === "ACCOUNT_NOT_LINKED") {
-      return "Tu cuenta de Google no tiene Google Health activado: abre la app Google Health en el móvil e inicia sesión.";
+      return "Tu cuenta de Google no tiene Google Health activado: abre la app Google Health en el celular e inicia sesión.";
     }
     if (error.status === 403) return "Google Health no da permiso para leer estos datos.";
     if (error.status === 429) return "Google Health está limitando las peticiones: se reintentará más tarde.";

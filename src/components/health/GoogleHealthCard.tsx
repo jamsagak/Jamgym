@@ -134,7 +134,7 @@ export function GoogleHealthCard(props: GoogleHealthCardProps) {
           <>
             <p className="t-meta flex items-start gap-2 text-warning">
               <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-              {props.lastError ?? "La conexión con Google Health caducó."} Tus datos importados siguen aquí.
+              {props.lastError ?? "La conexión con Google Health venció."} Tus datos importados siguen aquí.
             </p>
             <div className="flex gap-2">
               <a href="/api/health/connect" className="btn-primary flex-1">

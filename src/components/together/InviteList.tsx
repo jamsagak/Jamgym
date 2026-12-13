@@ -117,7 +117,7 @@ export function InviteList({ kind, invites, today }: { kind: InviteListKind; inv
 }
 
 function SentStatus({ invite }: { invite: InviteView }) {
-  if (invite.state === "expired") return <span className="chip shrink-0 text-muted">Caducada</span>;
+  if (invite.state === "expired") return <span className="chip shrink-0 text-muted">Vencida</span>;
   return (
     <span className="chip shrink-0 text-muted">
       <Clock className="size-3" /> Esperando

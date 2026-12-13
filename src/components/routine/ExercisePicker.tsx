@@ -12,7 +12,7 @@ import { BottomSheet } from "./BottomSheet";
 /**
  * Replace / add picker. With a target ("Reemplazar") it suggests ranked alternatives
  * (same muscle, compatible equipment, same type, similar movement); without one
- * ("Añadir") it lists the compatible catalog by muscle group. The search box always
+ * ("Agregar") it lists the compatible catalog by muscle group. The search box always
  * covers every exercise (incompatible ones are flagged, not hidden).
  */
 export function ExercisePicker({

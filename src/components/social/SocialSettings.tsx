@@ -185,7 +185,7 @@ export function PrivacyForm({ settings: initial, username }: { settings: Privacy
         detail={
           settings.discoverable
             ? `Cualquier usuario de ${brand.shortName} puede encontrarte por tu usuario y ver tu nombre y foto.`
-            : "Nadie te encuentra en Buscar: solo pueden añadirte con tu enlace personal."
+            : "Nadie te encuentra en Buscar: solo pueden agregarte con tu enlace personal."
         }
         checked={settings.discoverable}
         disabled={pending}

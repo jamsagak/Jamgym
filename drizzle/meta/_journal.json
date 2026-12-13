@@ -127,6 +127,13 @@
       "when": 1797142152804,
       "tag": "0017_email_login",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797151797431,
+      "tag": "0018_latam_spanish_copy",
+      "breakpoints": true
     }
   ]
 }

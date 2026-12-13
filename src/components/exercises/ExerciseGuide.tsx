@@ -8,17 +8,25 @@ const FRAME_LABELS = ["Inicio", "Final"];
 const FRAME_ALTS = ["posición inicial", "posición final"];
 const IMAGE_SIZES = "(max-width: 640px) 100vw, 576px";
 
-/** "Cómo se hace" card: start/end illustrations, numbered steps, tips and common mistakes. */
-export function ExerciseGuide({ name, guide }: { name: string; guide: Guide }) {
+/**
+ * "Cómo se hace" card: start/end illustrations, numbered steps, tips and common mistakes.
+ * `coachOn`: the viewer may use the coach, so missing content links to it (never otherwise).
+ */
+export function ExerciseGuide({ name, guide, coachOn }: { name: string; guide: Guide; coachOn: boolean }) {
   if (!hasGuideContent(guide)) {
     return (
       <p className="card t-meta flex items-start gap-2">
         <BookOpen className="mt-0.5 size-4 shrink-0 text-faint" aria-hidden="true" />
         <span>
-          Aún no hay guía para este ejercicio.{" "}
-          <Link href="/coach" className="font-medium text-ink-2 underline underline-offset-2 hover:text-ink">
-            Pídele al coach que la agregue.
-          </Link>
+          Aún no hay guía para este ejercicio.
+          {coachOn && (
+            <>
+              {" "}
+              <Link href="/coach" className="font-medium text-ink-2 underline underline-offset-2 hover:text-ink">
+                Pídele al coach que la agregue.
+              </Link>
+            </>
+          )}
         </span>
       </p>
     );
@@ -76,10 +84,15 @@ export function ExerciseGuide({ name, guide }: { name: string; guide: Guide }) {
         </ol>
       ) : (
         <p className="t-meta">
-          Aún no hay pasos escritos.{" "}
-          <Link href="/coach" className="font-medium text-ink-2 underline underline-offset-2 hover:text-ink">
-            Pídele al coach que los agregue.
-          </Link>
+          Aún no hay pasos escritos.
+          {coachOn && (
+            <>
+              {" "}
+              <Link href="/coach" className="font-medium text-ink-2 underline underline-offset-2 hover:text-ink">
+                Pídele al coach que los agregue.
+              </Link>
+            </>
+          )}
         </p>
       )}
 

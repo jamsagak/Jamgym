@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { COACH_DISABLED_MESSAGE, coachErrorMessage, isCoachEnabled, runCoachTurn } from "@/ai/coach";
-import { checkCoachAccess } from "@/server/coach/usage";
+import { COACH_NOT_CONFIGURED_ADMIN_MESSAGE, COACH_PREMIUM_MESSAGE, coachErrorMessage, isCoachEnabled, runCoachTurn } from "@/ai/coach";
+import { saveChatMessage } from "@/server/coach/chatRepository";
+import { reserveCoachTurn } from "@/server/coach/usage";
 import { requireApiUser } from "@/server/users/currentUser";
 
 export const runtime = "nodejs";
@@ -25,18 +26,28 @@ export async function POST(request: Request) {
   }
 
   if (!isCoachEnabled()) {
-    return NextResponse.json({ reply: COACH_DISABLED_MESSAGE, achievements: [], aiEnabled: false });
+    // Configuration details are for admins only; everyone else sees the premium message.
+    const reply = user.isAdmin ? COACH_NOT_CONFIGURED_ADMIN_MESSAGE : COACH_PREMIUM_MESSAGE;
+    return NextResponse.json({ reply, achievements: [], aiEnabled: false });
   }
 
-  const access = await checkCoachAccess(user);
-  if (!access.allowed) {
-    return NextResponse.json({ reply: access.message, achievements: [], aiEnabled: true, limited: access.reason });
+  // Checks the entitlement and the limits and saves the message in one locked step, so
+  // parallel requests cannot get past the daily limit or the spend caps.
+  const reservation = await reserveCoachTurn(user, message);
+  if (!reservation.allowed) {
+    return NextResponse.json({ reply: reservation.message, achievements: [], aiEnabled: true, limited: reservation.reason });
   }
 
   try {
-    const result = await runCoachTurn(user, message);
+    const result = await runCoachTurn(user, message, { userMessageId: reservation.messageId });
     return NextResponse.json({ ...result, aiEnabled: true });
   } catch (error) {
-    return NextResponse.json({ reply: coachErrorMessage(error), achievements: [], aiEnabled: true, error: true });
+    const reply = coachErrorMessage(error, user);
+    // Close the turn (the reserved message gets its reply), so the next message is not
+    // held back as if this one were still running.
+    await saveChatMessage(user.id, "assistant", reply).catch((saveError: unknown) => {
+      console.error("[coach] could not save the error reply", saveError);
+    });
+    return NextResponse.json({ reply, achievements: [], aiEnabled: true, error: true });
   }
 }

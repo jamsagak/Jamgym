@@ -54,6 +54,18 @@ export function isHealthAvailable(env: Env = process.env): boolean {
   return Boolean(env.AUTH_GOOGLE_ID?.trim() && env.AUTH_GOOGLE_SECRET?.trim());
 }
 
+/**
+ * Google Health sync is turned off by the gym (it is not needed): no Perfil row, no
+ * automatic sync, and the connect / callback / sync routes answer 404. The code and the
+ * tables stay; GOOGLE_HEALTH_ENABLED=true (with the Google OAuth client) turns it back on.
+ */
+export function isHealthEnabled(env: Env = process.env): boolean {
+  return env.GOOGLE_HEALTH_ENABLED?.trim().toLowerCase() === "true" && isHealthAvailable(env);
+}
+
+/** Response of the health routes while the feature is turned off. */
+export const HEALTH_DISABLED_STATUS = 404;
+
 export function googleClient(env: Env = process.env): { clientId: string; clientSecret: string } {
   const clientId = env.AUTH_GOOGLE_ID?.trim();
   const clientSecret = env.AUTH_GOOGLE_SECRET?.trim();

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { COACH_DISABLED_MESSAGE, isCoachEnabled } from "@/ai/coach";
+import Anthropic from "@anthropic-ai/sdk";
+import { COACH_NOT_CONFIGURED_ADMIN_MESSAGE, COACH_PREMIUM_MESSAGE, isCoachEnabled } from "@/ai/coach";
 import type { AppUser } from "@/server/users/service";
 
 // The route reads the user from the session; tests swap in a fake current user.
@@ -15,8 +16,10 @@ vi.mock("@/server/users/currentUser", async () => {
     },
   };
 });
-const access = vi.hoisted(() => ({ check: vi.fn() }));
-vi.mock("@/server/coach/usage", () => ({ checkCoachAccess: access.check }));
+const access = vi.hoisted(() => ({ reserve: vi.fn() }));
+vi.mock("@/server/coach/usage", () => ({ reserveCoachTurn: access.reserve }));
+const chat = vi.hoisted(() => ({ save: vi.fn() }));
+vi.mock("@/server/coach/chatRepository", () => ({ saveChatMessage: chat.save, getRecentChatMessages: vi.fn() }));
 const coachTurn = vi.hoisted(() => ({ run: vi.fn() }));
 vi.mock("@/ai/coach", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/ai/coach")>()),
@@ -43,7 +46,8 @@ describe("POST /api/chat", () => {
     for (const key of KEYS) vi.stubEnv(key, "");
     current.user = USER;
     current.blocked = false;
-    access.check.mockReset();
+    access.reserve.mockReset();
+    chat.save.mockReset().mockResolvedValue({});
     coachTurn.run.mockReset();
   });
   afterEach(() => vi.unstubAllEnvs());
@@ -60,15 +64,24 @@ describe("POST /api/chat", () => {
     const res = await post(JSON.stringify({ message: "hola" }));
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: "membership_inactive", reason: "expired" });
-    expect(access.check).not.toHaveBeenCalled();
+    expect(access.reserve).not.toHaveBeenCalled();
     expect(coachTurn.run).not.toHaveBeenCalled();
   });
 
-  it("without credentials returns the friendly Spanish message and never calls the API", async () => {
+  it("without credentials tells members the coach is premium, never the configuration, and never calls the API", async () => {
     const res = await post(JSON.stringify({ message: "hola" }));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ reply: COACH_DISABLED_MESSAGE, achievements: [], aiEnabled: false });
+    const body = (await res.json()) as { reply: string };
+    expect(body).toEqual({ reply: COACH_PREMIUM_MESSAGE, achievements: [], aiEnabled: false });
+    expect(body.reply).not.toMatch(/ANTHROPIC|API|configur/i);
+    expect(access.reserve).not.toHaveBeenCalled();
     expect(coachTurn.run).not.toHaveBeenCalled();
+  });
+
+  it("without credentials tells admins what is missing", async () => {
+    current.user = { ...USER, isAdmin: true };
+    const res = await post(JSON.stringify({ message: "hola" }));
+    expect(await res.json()).toEqual({ reply: COACH_NOT_CONFIGURED_ADMIN_MESSAGE, achievements: [], aiEnabled: false });
   });
 
   it("rejects an invalid body", async () => {
@@ -78,20 +91,35 @@ describe("POST /api/chat", () => {
 
   it("stops at the daily limit / disabled coach before calling Claude", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "sk-test");
-    access.check.mockResolvedValue({ allowed: false, reason: "limit", message: "Has llegado al límite" });
+    access.reserve.mockResolvedValue({ allowed: false, reason: "limit", message: "Llegaste al límite" });
     const res = await post(JSON.stringify({ message: "hola" }));
-    expect(await res.json()).toMatchObject({ reply: "Has llegado al límite", limited: "limit" });
-    expect(access.check).toHaveBeenCalledWith(USER);
+    expect(await res.json()).toMatchObject({ reply: "Llegaste al límite", limited: "limit" });
+    expect(access.reserve).toHaveBeenCalledWith(USER, "hola");
     expect(coachTurn.run).not.toHaveBeenCalled();
   });
 
   it("runs the turn for the session user, never one from the body", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "sk-test");
-    access.check.mockResolvedValue({ allowed: true, remaining: 10 });
+    access.reserve.mockResolvedValue({ allowed: true, remaining: 10, messageId: "msg-1" });
     coachTurn.run.mockResolvedValue({ reply: "¡Bien!", achievements: [] });
     const res = await post(JSON.stringify({ message: "hola", userId: "someone-else" }));
     expect(await res.json()).toMatchObject({ reply: "¡Bien!", aiEnabled: true });
-    expect(coachTurn.run).toHaveBeenCalledWith(USER, "hola");
+    // The reservation already saved the message: the turn must not save it again.
+    expect(coachTurn.run).toHaveBeenCalledWith(USER, "hola", { userMessageId: "msg-1" });
+  });
+
+  it("a failed turn gets a reply saved (so it no longer counts as running) without configuration details", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-test");
+    access.reserve.mockResolvedValue({ allowed: true, remaining: 10, messageId: "msg-1" });
+    coachTurn.run.mockRejectedValue(
+      new Anthropic.AuthenticationError(401, { type: "error", error: { type: "authentication_error", message: "bad" } }, "bad", new Headers()),
+    );
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await post(JSON.stringify({ message: "hola" }));
+    const body = (await res.json()) as { reply: string; error: boolean };
+    expect(body.error).toBe(true);
+    expect(body.reply).not.toMatch(/ANTHROPIC|clave/i);
+    expect(chat.save).toHaveBeenCalledWith(USER.id, "assistant", body.reply);
   });
 });
 

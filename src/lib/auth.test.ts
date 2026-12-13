@@ -3,6 +3,7 @@ import {
   adminEmails,
   authMode,
   authSecret,
+  coachCaps,
   coachDailyLimit,
   isAdminEmail,
   isDevLoginEnabled,
@@ -41,6 +42,18 @@ describe("auth modes", () => {
     expect(coachDailyLimit({})).toBe(40);
     expect(coachDailyLimit({ COACH_DAILY_LIMIT: "5" })).toBe(5);
     expect(coachDailyLimit({ COACH_DAILY_LIMIT: "nope" })).toBe(40);
+  });
+
+  it("coach spend caps: defaults, numbers, \"off\" and the admin switch", () => {
+    expect(coachCaps({})).toEqual({ dailyMessages: 40, dailyUsd: 0.5, monthlyUsd: 5, includeAdmins: false });
+    expect(coachCaps({ COACH_DAILY_USD_CAP: "1.25", COACH_MONTHLY_USD_CAP: "off", COACH_CAPS_INCLUDE_ADMINS: "TRUE" })).toEqual({
+      dailyMessages: 40,
+      dailyUsd: 1.25,
+      monthlyUsd: null,
+      includeAdmins: true,
+    });
+    expect(coachCaps({ COACH_DAILY_USD_CAP: "-1", COACH_MONTHLY_USD_CAP: "abc" })).toMatchObject({ dailyUsd: 0.5, monthlyUsd: 5 });
+    expect(coachCaps({ COACH_DAILY_USD_CAP: "0" }).dailyUsd).toBe(0);
   });
 });
 

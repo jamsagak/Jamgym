@@ -67,7 +67,7 @@ export function recoveryHint({ today, days }: RecoveryInput): RecoveryHint | nul
       ...base,
       status: "lighter",
       title: "Mejor una sesión más suave",
-      message: "Hoy baja un punto el esfuerzo (RPE −1) o acorta el entrenamiento. Si te encuentras mal, descansa.",
+      message: "Hoy baja un punto el esfuerzo (RPE −1) o acorta el entrenamiento. Si te sientes mal, descansa.",
       rpeAdjust: -1,
     };
   }

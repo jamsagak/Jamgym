@@ -8,7 +8,7 @@ Log workouts with forms **or** by chatting with the coach ("hice press de banca 
 - **Game layer** — XP per muscle-group skill, player level, achievements (PRs, milestones, level-ups, weekly streaks) and weekly missions.
 - **AI coach** — Claude with tools over the service layer: read the athlete summary, find/create exercises, log workouts, read history, get recommendations, update the profile/coach notes, create routines, undo the last log. Each message is routed between a fast, cheap model (Claude Haiku 5.5) and a stronger one (Claude Sonnet 5.5) to keep the cost per gym member low (see "Coach models and cost").
 
-- **Watch sync (Google Health)** — connect a Samsung Galaxy Watch (Samsung Health → Health Connect → Google Health app → Google Health API) from **Perfil**: cardio sessions become workouts (with a "Reloj" badge, XP and achievements), and steps, sleep, resting heart rate, active minutes and weight feed the **Cuerpo** screen, a daily "Recuperación" hint on Hoy, a weekly steps mission and the coach.
+- **Watch sync (Google Health)** — turned off by the gym (`GOOGLE_HEALTH_ENABLED=true` turns it back on; the code and tables stay). When on: connect a Samsung Galaxy Watch (Samsung Health → Health Connect → Google Health app → Google Health API) from **Perfil**: cardio sessions become workouts (with a "Reloj" badge, XP and achievements), and steps, sleep, resting heart rate, active minutes and weight feed the **Cuerpo** screen, a daily "Recuperación" hint on Hoy, a weekly steps mission and the coach.
 
 - **Friends** — usernames, mutual friend requests (search by exact username, or a 5+ character prefix, rate-limited and with an "Aparecer en la búsqueda" opt-out; or a personal link/QR at `/amigos/agregar/<token>`), blocking, friend profiles (`/amigos/<username>`), copying a friend's routine (custom exercises are duplicated, weights never), in-app notifications (bell on Hoy and Perfil) and "Amigos que entrenan hoy". Privacy is decided in one place (`src/domain/privacy.ts` via `src/server/social/access.ts`): friends see routine, achievements and workouts by default; the body weight trend only with an explicit opt-in; body fat, injuries, sleep, heart rate, sex, birth year and coach chat are never shared. The coach only knows the number of friends.
 
@@ -106,6 +106,10 @@ ADMIN_EMAILS=                 # comma-separated Google emails of the admins (you
 APP_PASSWORD=                 # fallback login as the owner when Google is not configured
 # APP_URL=                    # optional public URL for the Google Health redirect URI (defaults to AUTH_URL / the request)
 # COACH_DAILY_LIMIT=40        # coach messages per user and day (admins unlimited)
+# COACH_DAILY_USD_CAP=0.5     # estimated coach spend per member and day in USD ("off" = no cap)
+# COACH_MONTHLY_USD_CAP=5     # estimated coach spend per member and calendar month in USD ("off" = no cap)
+# COACH_CAPS_INCLUDE_ADMINS=false  # true = the USD caps apply to admins too
+# GOOGLE_HEALTH_ENABLED=false # Google Health watch sync is off; true turns it back on
 # COACH_MODEL_MODE=auto       # auto (route per message) | fast | smart
 # COACH_FAST_MODEL=claude-haiku-5-5
 # COACH_SMART_MODEL=claude-sonnet-5-5
@@ -207,8 +211,11 @@ library is shared (`owner_user_id` NULL, from the seed); exercises a user or the
 owned by that user and visible only to them. Only admins can edit guides of the shared library.
 
 **Coach cost control.** Each non-admin user gets `COACH_DAILY_LIMIT` coach messages per day (default
-40, app time zone) and a friendly message after that. Admins are unlimited and can switch the coach
-off for a person in the invitations list.
+40, app time zone), at most `COACH_DAILY_USD_CAP` (default 0.5) and `COACH_MONTHLY_USD_CAP` (default 5)
+of estimated spend from `coach_usage_events`, and one turn at a time, with a friendly message after
+that. The check and the saved message happen in one transaction under a per-user lock, so parallel
+requests cannot get past it. Admins are unlimited (unless `COACH_CAPS_INCLUDE_ADMINS=true`) and can
+switch the coach off for a person in the invitations list.
 
 **Provider tokens.** Sign-in stores no Google access/refresh tokens. `oauth_tokens` holds per-user
 tokens for extra scopes (groundwork for a Google Health sync with the same OAuth client), encrypted
@@ -223,6 +230,10 @@ with AES-256-GCM using `TOKEN_ENCRYPTION_KEY` (or `AUTH_SECRET` when unset).
 4. While the OAuth consent screen is in *Testing*, add your friends as test users there too.
 
 ### Google Health (watch sync)
+
+**Turned off by the gym.** The Perfil row, the automatic sync and the Cuerpo call to connect a watch
+are hidden, and `/api/health/connect`, `/api/health/callback` and `/api/health/sync` answer 404.
+Set `GOOGLE_HEALTH_ENABLED=true` (with the Google OAuth client) to turn it back on.
 
 Data path: Galaxy Watch → Samsung Health → Health Connect → **Google Health** app → **Google Health API**
 (`https://health.googleapis.com/v4`). Each person connects their own Google account on **Perfil → Google
@@ -408,6 +419,7 @@ Then use `/login` → "Entrar como usuario de prueba" with the fake identities (
    - `AUTH_URL` — the public URL, e.g. `https://gym.example.com` (behind Easypanel's proxy; or set `AUTH_TRUST_HOST=true`)
    - `APP_PASSWORD` — keep it: it is the fallback login (as the owner) if Google is not configured
    - `COACH_DAILY_LIMIT` — optional, default 40
+   - `COACH_DAILY_USD_CAP`, `COACH_MONTHLY_USD_CAP`, `COACH_CAPS_INCLUDE_ADMINS` — optional coach spend caps (see "Coach cost control")
    - `COACH_MODEL_MODE`, `COACH_FAST_MODEL`, `COACH_SMART_MODEL` — optional (see "Coach models and cost")
    - `TOKEN_ENCRYPTION_KEY` — optional, encrypts stored OAuth tokens (defaults to `AUTH_SECRET`)
    - `APP_TIMEZONE` — optional, e.g. `Europe/Madrid`

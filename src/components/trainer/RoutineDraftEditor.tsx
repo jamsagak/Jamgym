@@ -232,7 +232,7 @@ export function RoutineDraftEditor({
 
       <section className="flex flex-col gap-3">
         <h2 className="t-label font-sans">Días</h2>
-        {days.length === 0 && <p className="card t-meta">Añade el primer día de entrenamiento.</p>}
+        {days.length === 0 && <p className="card t-meta">Agrega el primer día de entrenamiento.</p>}
         {days.map((d) => (
           <article key={d.dayOfWeek} className="card p-0">
             <div className="flex items-center gap-2 py-3 pr-2 pl-4">
@@ -267,7 +267,7 @@ export function RoutineDraftEditor({
         {used.size < 7 && (
           <div className="card-quiet flex flex-col gap-3 border border-dashed border-line-strong">
             <p className="t-headline flex items-center gap-1.5 text-[15px]">
-              <Plus className="size-4 text-muted" aria-hidden="true" /> Añadir día
+              <Plus className="size-4 text-muted" aria-hidden="true" /> Agregar día
             </p>
             <div className="grid grid-cols-7 gap-1.5">
               {[1, 2, 3, 4, 5, 6, 7].map((dow) => (
@@ -275,7 +275,7 @@ export function RoutineDraftEditor({
                   key={dow}
                   type="button"
                   disabled={used.has(dow)}
-                  aria-label={`Añadir ${DAY_NAMES_ES[dow]}`}
+                  aria-label={`Agregar ${DAY_NAMES_ES[dow]}`}
                   onClick={() => addDay(dow)}
                   className="btn hit-44 h-11 rounded-control border border-hairline bg-raised text-sm text-ink hover:bg-overlay disabled:opacity-30"
                 >

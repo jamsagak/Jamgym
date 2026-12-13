@@ -75,7 +75,7 @@ export default async function TrainTogetherPage() {
               body="Invita a alguien, compitan en el ranking semanal y creen retos."
               action={
                 <Link href={counts.friends === 0 ? "/amigos?tab=buscar" : "/amigos"} className="btn-primary">
-                  <UserPlus className="size-5" strokeWidth={1.75} /> {counts.friends === 0 ? "Añadir amigos" : "Invitar a un amigo"}
+                  <UserPlus className="size-5" strokeWidth={1.75} /> {counts.friends === 0 ? "Agregar amigos" : "Invitar a un amigo"}
                 </Link>
               }
             />

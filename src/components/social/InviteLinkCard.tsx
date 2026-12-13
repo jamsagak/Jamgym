@@ -46,7 +46,7 @@ export function InviteLinkCard({ token, username }: { token: string; username: s
       await navigator.clipboard.writeText(url);
       show({ title: "Enlace copiado", variant: "info" });
     } catch {
-      show({ title: "No se pudo copiar. Mantén pulsado el enlace para copiarlo.", variant: "error" });
+      show({ title: "No se pudo copiar. Mantén presionado el enlace para copiarlo.", variant: "error" });
     }
   };
 

@@ -465,7 +465,7 @@ describe.skipIf(!TEST_URL)("TNT integration (real database, mocked TNT)", () => 
     // Without an own challenge, verifying does nothing (challenges are per user).
     const b = await createTestUser("x2@example.com");
     await signInAs(b);
-    expect(await linkActions.verifyOtpChallengeAction("123456")).toMatchObject({ ok: false, error: expect.stringMatching(/caducó/) });
+    expect(await linkActions.verifyOtpChallengeAction("123456")).toMatchObject({ ok: false, error: expect.stringMatching(/venció/) });
     expect(await links.getActiveLink(b)).toBeNull();
     expect(await databaseDump()).not.toContain(DNI);
     expect(consoleLines.join("\n")).not.toContain(DNI);

@@ -3,7 +3,7 @@ import type { CoachCostReport } from "@/server/coach/usageEvents";
 /** Small amounts (per message) need more decimals than totals. */
 function usd(amount: number): string {
   const digits = amount > 0 && amount < 0.1 ? 4 : 2;
-  return new Intl.NumberFormat("es-ES", {
+  return new Intl.NumberFormat("es-PE", {
     style: "currency",
     currency: "USD",
     minimumFractionDigits: digits,
@@ -21,14 +21,14 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
   );
 }
 
-/** "Coste del coach" (admins): estimated Claude API spend of the last days, per member and per model. */
+/** "Costo del coach" (admins): estimated Claude API spend of the last days, per member and per model. */
 export function CoachCostPanel({ report, models }: { report: CoachCostReport; models: { fast: string; smart: string } }) {
   const memberHint = `${report.activeMembers} ${report.activeMembers === 1 ? "persona activa" : "personas activas"}${
     report.membersExcludeAdmins ? ", sin contar administradores" : ""
   }`;
   return (
     <section>
-      <h3 className="t-label mb-3">Coste del coach</h3>
+      <h3 className="t-label mb-3">Costo del coach</h3>
       <div className="card flex flex-col gap-4">
         <p className="t-meta">
           Últimos {report.days} días. Importes estimados a partir de los tokens que devuelve la API y los precios de

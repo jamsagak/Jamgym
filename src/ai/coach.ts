@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { BetaToolRunnerParams } from "@anthropic-ai/sdk/resources/beta/messages/messages";
+import { brand } from "@/brand";
 import { DAY_NAMES_ES, isoDayOfWeek } from "@/domain/dates";
 import { addUsage, estimateRequestCostUsd, roundUsd, ZERO_USAGE, type TokenUsage } from "@/domain/coachPricing";
 import { COACH_ONBOARDING_MESSAGE, routeCoachTurn, type CoachRoute, type CoachTier } from "@/domain/coachRouting";
@@ -16,13 +17,16 @@ import { createCoachTools, type CoachTurnContext } from "./tools";
 const HISTORY_LIMIT = 20;
 export const MAX_ITERATIONS = 12;
 
-export const COACH_DISABLED_MESSAGE =
-  "El coach con IA no está activado todavía: falta configurar ANTHROPIC_API_KEY en el servidor. Mientras tanto puedes registrar entrenamientos, crear ejercicios y ver tus recomendaciones desde la app.";
+/** Members (and anyone without the coach) never see configuration details. */
+export const COACH_PREMIUM_MESSAGE = `${brand.coachName} es premium y no está activado en tu cuenta. Mientras tanto puedes registrar entrenamientos, crear ejercicios y ver tus recomendaciones desde la app.`;
+/** Admins only: the server has no Claude credentials. */
+export const COACH_NOT_CONFIGURED_ADMIN_MESSAGE =
+  "Solo lo ven los administradores: el coach no está configurado en este servidor (falta ANTHROPIC_API_KEY). Los socios ven la tarjeta de coach premium.";
 export const COACH_REFUSAL_MESSAGE = "Lo siento, no puedo ayudarte con eso. Si quieres, hablemos de tu entrenamiento.";
-export const COACH_DONE_MESSAGE = "Listo, he procesado tu mensaje. Revisa la app para ver los cambios.";
-export const COACH_EMPTY_MESSAGE = "No he podido generar una respuesta. ¿Puedes repetirlo?";
+export const COACH_DONE_MESSAGE = "Listo, procesé tu mensaje. Revisa la app para ver los cambios.";
+export const COACH_EMPTY_MESSAGE = "No pude generar una respuesta. ¿Puedes repetirlo?";
 export const COACH_PARTIAL_MESSAGE =
-  "He guardado los cambios de tu mensaje, pero no he podido terminar la respuesta. Revisa la app para ver lo que se registró.";
+  "Guardé los cambios de tu mensaje, pero no pude terminar la respuesta. Revisa la app para ver lo que se registró.";
 
 /**
  * The coach is enabled when an API key / auth token is configured, or when the
@@ -47,6 +51,12 @@ export interface CoachDeps {
   runTools?: CoachToolRunner;
   env?: NodeJS.ProcessEnv;
   now?: () => Date;
+  /**
+   * Id of the user's message when it is already saved (server/coach/usage.ts
+   * reserveCoachTurn saves it to take the daily slot): it is not saved again and is left
+   * out of the history, since it is sent as the current turn.
+   */
+  userMessageId?: string;
 }
 
 function claudeToolRunner(): CoachToolRunner {
@@ -60,8 +70,10 @@ function contextualize(message: string): string {
 }
 
 /** Recent transcript as plain text turns (memory lives in the DB, accessed via tools). */
-async function buildMessages(userId: string, userMessage: string): Promise<Anthropic.Beta.BetaMessageParam[]> {
-  const history = await getRecentChatMessages(userId, HISTORY_LIMIT);
+async function buildMessages(userId: string, userMessage: string, savedId?: string): Promise<Anthropic.Beta.BetaMessageParam[]> {
+  const history = (await getRecentChatMessages(userId, HISTORY_LIMIT + (savedId ? 1 : 0)))
+    .filter((m) => m.id !== savedId)
+    .slice(-HISTORY_LIMIT);
   const messages: Anthropic.Beta.BetaMessageParam[] = history
     .filter((m) => m.content.trim().length > 0)
     .map((m) => ({ role: m.role, content: m.content }));
@@ -232,7 +244,7 @@ export async function runCoachTurn(
   const runTools = deps.runTools ?? claudeToolRunner();
 
   const [messages, signals] = await Promise.all([
-    buildMessages(user.id, userMessage),
+    buildMessages(user.id, userMessage, deps.userMessageId),
     getCoachRoutingSignals(user.id, deps.now?.() ?? new Date()),
   ]);
   const route = routeCoachTurn({
@@ -243,7 +255,7 @@ export async function runCoachTurn(
     previousReason: signals.previousReason,
     mode: config.mode,
   });
-  await saveChatMessage(user.id, "user", userMessage);
+  if (!deps.userMessageId) await saveChatMessage(user.id, "user", userMessage);
 
   const ctx: CoachTurnContext = { userId: user.id, isAdmin: user.isAdmin, unlocked: [], mutations: [] };
   let attempt = await runAttempt(runTools, route.tier, config.models[route.tier], ctx, messages);
@@ -285,10 +297,12 @@ export async function runCoachTurn(
   return { reply, achievements: ctx.unlocked, changed: ctx.mutations.length > 0 };
 }
 
-/** Maps SDK errors to a friendly Spanish message. */
-export function coachErrorMessage(error: unknown): string {
+/** Maps SDK errors to a friendly Spanish message (configuration details only for admins). */
+export function coachErrorMessage(error: unknown, viewer: { isAdmin: boolean } = { isAdmin: false }): string {
   if (error instanceof Anthropic.AuthenticationError) {
-    return "La clave de la API de Claude no es válida. Revisa ANTHROPIC_API_KEY.";
+    if (viewer.isAdmin) return "Solo lo ven los administradores: la clave de la API de Claude no es válida. Revisa ANTHROPIC_API_KEY.";
+    console.error("[coach] Claude rejected the API key");
+    return "El coach no está disponible ahora mismo. Inténtalo de nuevo en unos minutos.";
   }
   if (error instanceof Anthropic.RateLimitError) {
     return "El coach está recibiendo demasiadas peticiones. Espera un momento y vuelve a intentarlo.";

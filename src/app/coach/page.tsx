@@ -1,5 +1,6 @@
 import { Sparkles } from "lucide-react";
 import { ChatView } from "@/components/coach/ChatView";
+import { CoachNotConfiguredNotice, CoachPremiumCard } from "@/components/coach/CoachUnavailable";
 import { BackButton } from "@/components/ui/BackButton";
 import { isCoachEnabled } from "@/ai/coach";
 import { COACH_ONBOARDING_MESSAGE } from "@/domain/coachRouting";
@@ -13,7 +14,10 @@ export const metadata = { title: "Coach" };
 
 export default async function CoachPage({ searchParams }: { searchParams: Promise<{ start?: string }> }) {
   const user = await requireUser();
-  const [messages, { start }] = await Promise.all([getRecentChatMessages(user.id, 50), searchParams]);
+  // Only people with the coach get the chat. Members never see configuration details:
+  // without credentials admins get a short notice and everyone else the premium card.
+  const chatOn = isCoachEnabled() && coachEntitled(user);
+  const [messages, { start }] = await Promise.all([chatOn ? getRecentChatMessages(user.id, 50) : Promise.resolve([]), searchParams]);
   return (
     <main className="flex flex-col gap-4">
       <header className="sticky top-0 z-20 -mx-4 -mt-[max(1rem,env(safe-area-inset-top))] flex items-center gap-3 glass-bar px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 backdrop-blur-xl">
@@ -30,11 +34,16 @@ export default async function CoachPage({ searchParams }: { searchParams: Promis
           <p className="t-meta">Tu entrenador con IA</p>
         </div>
       </header>
-      <ChatView
-        aiEnabled={isCoachEnabled() && coachEntitled(user)}
-        autoSend={start === "onboarding" ? COACH_ONBOARDING_MESSAGE : undefined}
-        initialMessages={messages.map((m) => ({ id: m.id, role: m.role, content: m.content }))}
-      />
+      {chatOn ? (
+        <ChatView
+          autoSend={start === "onboarding" ? COACH_ONBOARDING_MESSAGE : undefined}
+          initialMessages={messages.map((m) => ({ id: m.id, role: m.role, content: m.content }))}
+        />
+      ) : user.isAdmin ? (
+        <CoachNotConfiguredNotice />
+      ) : (
+        <CoachPremiumCard />
+      )}
     </main>
   );
 }

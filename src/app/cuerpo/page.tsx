@@ -12,6 +12,7 @@ import { formatDayLabel } from "@/domain/dates";
 import { STEPS_GOAL } from "@/domain/missions";
 import { formatSleep } from "@/domain/recovery";
 import { getBodyOverview } from "@/server/body/service";
+import { isHealthEnabled } from "@/server/health/config";
 import { requireUser } from "@/server/users/currentUser";
 
 export const dynamic = "force-dynamic";
@@ -236,7 +237,8 @@ export default async function BodyPage() {
           </section>
         )}
 
-        {!hasSteps && !hasSleep && !hasHr && (
+        {/* Google Health is turned off by the gym: no call to connect a watch then. */}
+        {isHealthEnabled() && !hasSteps && !hasSleep && !hasHr && (
           <div className="card">
             <EmptyState
               compact

@@ -27,6 +27,7 @@ import { getProfile } from "@/server/athlete/service";
 import { appTimeZone } from "@/server/clock";
 import { getCoachCostReport } from "@/server/coach/usageEvents";
 import { getAchievementTotals, getPlayerLevel, getSkills, listAchievements } from "@/server/gamification/service";
+import { isHealthEnabled } from "@/server/health/config";
 import { getHealthConnection } from "@/server/health/connection";
 import { getFriendCounts } from "@/server/social/friends";
 import { countUnreadNotifications } from "@/server/social/notifications";
@@ -45,6 +46,8 @@ export const metadata = { title: "Perfil" };
 export default async function ProfilePage({ searchParams }: { searchParams: Promise<{ health?: string }> }) {
   const user = await requireUser();
   const query = await searchParams;
+  // Google Health is turned off by the gym: no row and no connection lookup.
+  const healthOn = isHealthEnabled();
   const [
     profile,
     player,
@@ -70,7 +73,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
     listAchievements(user.id, 3),
     getAchievementTotals(user.id),
     user.isAdmin ? listInvites(user) : Promise.resolve([]),
-    getHealthConnection(user.id),
+    healthOn ? getHealthConnection(user.id) : Promise.resolve(null),
     user.isAdmin ? getCoachCostReport(user) : Promise.resolve(null),
     getFriendCounts(user.id),
     countUnreadNotifications(user.id),
@@ -263,21 +266,23 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
                 ) : (
                   ""
                 )}
-                , pasos, sueño y pulso en reposo
+                {healthOn ? ", pasos, sueño y pulso en reposo" : ""}
               </>
             }
             chevron
           />
-          <GoogleHealthCard
-            available={health.available}
-            state={health.state}
-            lastSyncAt={health.lastSyncAt}
-            summary={health.summary}
-            lastError={health.lastError}
-            missingScopes={health.missingScopes.length}
-            flash={healthFlash ?? null}
-            isAdmin={user.isAdmin}
-          />
+          {health && (
+            <GoogleHealthCard
+              available={health.available}
+              state={health.state}
+              lastSyncAt={health.lastSyncAt}
+              summary={health.summary}
+              lastError={health.lastError}
+              missingScopes={health.missingScopes.length}
+              flash={healthFlash ?? null}
+              isAdmin={user.isAdmin}
+            />
+          )}
         </div>
       </section>
 
@@ -337,7 +342,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
               <IconTile icon={ShieldCheck} />
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="t-headline text-[15px]">Panel de administración</span>
-                <span className="t-meta truncate">Invitaciones, entrenadores y coste del coach</span>
+                <span className="t-meta truncate">Invitaciones, entrenadores y costo del coach</span>
               </span>
               <ChevronDown
                 className="size-5 shrink-0 text-dim group-open:rotate-180 motion-safe:transition-transform motion-safe:duration-(--dur-base)"

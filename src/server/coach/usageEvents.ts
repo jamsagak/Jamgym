@@ -95,7 +95,7 @@ export interface CoachCostReport {
 }
 
 export async function getCoachCostReport(actor: AppUser, now: Date = new Date(), days = 30): Promise<CoachCostReport> {
-  if (!actor.isAdmin) throw new UserFacingError("Solo un administrador puede ver el coste del coach.");
+  if (!actor.isAdmin) throw new UserFacingError("Solo un administrador puede ver el costo del coach.");
   const db = getDb();
   const e = coachUsageEvents;
   const since = new Date(now.getTime() - days * 24 * 3600 * 1000);

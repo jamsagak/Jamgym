@@ -220,8 +220,8 @@ export async function verifyOtpChallenge(userId: string, rawOtp: unknown, now: D
       .where(eq(tntLinkChallenges.userId, userId))
       .limit(1);
     await cancelOtpChallenge(userId);
-    if (!challenge || challenge.expiresAt <= now) throw new UserFacingError("El código caducó. Vuelve a introducir tus datos para recibir otro.");
-    throw new UserFacingError("Demasiados códigos incorrectos. Vuelve a introducir tus datos para recibir otro.");
+    if (!challenge || challenge.expiresAt <= now) throw new UserFacingError("El código venció. Vuelve a ingresar tus datos para recibir otro.");
+    throw new UserFacingError("Demasiados códigos incorrectos. Vuelve a ingresar tus datos para recibir otro.");
   }
   let memberId: string;
   try {

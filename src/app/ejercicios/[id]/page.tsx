@@ -1,4 +1,5 @@
 import { History } from "lucide-react";
+import { isCoachEnabled } from "@/ai/coach";
 import { chartColors } from "@/brand";
 import { notFound } from "next/navigation";
 import { ProgressChart, type ChartPoint } from "@/components/charts/ProgressChart";
@@ -15,6 +16,7 @@ import { today } from "@/server/clock";
 import { getExercise, guideOf } from "@/server/exercises/service";
 import { getRecommendation } from "@/server/progression/service";
 import { requireUser } from "@/server/users/currentUser";
+import { coachEntitled } from "@/server/users/service";
 import { getExerciseHistory } from "@/server/workouts/service";
 import { WatchBadge } from "@/components/health/WatchBadge";
 
@@ -63,7 +65,7 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
       </div>
 
       <div className="flex flex-col gap-8">
-      <ExerciseGuide name={exercise.name} guide={guideOf(exercise)} />
+      <ExerciseGuide name={exercise.name} guide={guideOf(exercise)} coachOn={isCoachEnabled() && coachEntitled(user)} />
 
       <RecommendationCard rec={rec} />
 

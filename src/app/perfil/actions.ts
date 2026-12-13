@@ -3,6 +3,7 @@
 /** Invitation management (admins) and the Google Health connection. The acting user comes from the session. */
 import { revalidatePath } from "next/cache";
 import { toUserMessage } from "@/server/errors";
+import { isHealthEnabled } from "@/server/health/config";
 import { disconnectHealth } from "@/server/health/connection";
 import { syncGoogleHealth, type SyncResult } from "@/server/health/sync";
 import { grantTrainerManually, revokeTrainer } from "@/server/trainer/profiles";
@@ -46,13 +47,17 @@ export interface HealthSyncActionResult {
 const SYNC_MESSAGES: Record<SyncResult["status"], string> = {
   ok: "Datos del reloj sincronizados.",
   partial: "Sincronizado en parte: algunos datos no se pudieron leer.",
-  reconnect: "La conexión caducó: pulsa Reconectar.",
+  reconnect: "La conexión venció: toca Reconectar.",
   not_connected: "Google Health no está conectado.",
   throttled: "Ya se está sincronizando: espera un minuto.",
 };
 
+/** Google Health is turned off by the gym (server/health/config.ts isHealthEnabled). */
+const HEALTH_OFF = "La conexión con el reloj no está disponible.";
+
 export async function syncHealthNowAction(): Promise<ActionResult<HealthSyncActionResult>> {
   const user = await requireUser();
+  if (!isHealthEnabled()) return { ok: false, error: HEALTH_OFF };
   try {
     const result = await syncGoogleHealth(user.id, "manual");
     revalidatePath("/", "layout");
@@ -64,6 +69,7 @@ export async function syncHealthNowAction(): Promise<ActionResult<HealthSyncActi
 
 export async function disconnectHealthAction(): Promise<ActionResult> {
   const user = await requireUser();
+  if (!isHealthEnabled()) return { ok: false, error: HEALTH_OFF };
   try {
     await disconnectHealth(user.id);
     revalidatePath("/perfil");

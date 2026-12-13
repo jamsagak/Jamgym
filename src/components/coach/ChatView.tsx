@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, ClipboardCheck, Loader2, SendHorizontal, Sparkles, TriangleAlert, Weight } from "lucide-react";
+import { CalendarDays, ClipboardCheck, Loader2, SendHorizontal, Sparkles, Weight } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AchievementBadge } from "@/components/game/AchievementBadge";
@@ -29,13 +29,12 @@ const SUGGESTIONS = [
   { text: "Ármame una rutina de 3 días para hipertrofia", icon: CalendarDays },
 ];
 
+/** The coach chat. Rendered only for people who may use the coach (see app/coach/page.tsx). */
 export function ChatView({
   initialMessages,
-  aiEnabled,
   autoSend,
 }: {
   initialMessages: ChatMessage[];
-  aiEnabled: boolean;
   /** Message sent automatically once on mount (e.g. after onboarding). */
   autoSend?: string;
 }) {
@@ -57,7 +56,7 @@ export function ChatView({
     autoSent.current = true;
     // Drop ?start=… first so a refresh never sends it again.
     router.replace("/coach");
-    if (aiEnabled) void send(autoSend);
+    void send(autoSend);
     // Runs once on mount; `send` is stable enough for a one-shot.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -96,17 +95,6 @@ export function ChatView({
 
   return (
     <div className="flex flex-col gap-3">
-      {!aiEnabled && (
-        <div className="card flex items-start gap-3 border-warning/30">
-          <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-control bg-warning/12 text-warning">
-            <TriangleAlert className="size-5" strokeWidth={1.75} />
-          </span>
-          <p className="t-meta text-warning-soft">
-            El coach con IA no está configurado (falta ANTHROPIC_API_KEY). El resto de la app funciona con normalidad.
-          </p>
-        </div>
-      )}
-
       <div className="flex flex-col gap-3 pb-4">
         {messages.length === 0 && (
           <div className="flex flex-col gap-4 pt-2">
