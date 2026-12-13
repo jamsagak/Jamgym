@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { finishWorkoutSessionAction, getSessionSummaryAction } from "@/app/actions";
 import { useToast } from "@/components/ui/Toast";
+import { repUnit } from "@/domain/exerciseMetrics";
 import type { ExercisePickerData } from "@/server/routines/editor";
 import type { SessionSummary, TrainingPlan } from "@/server/training/service";
 import { beep, unlockAudio, useNow, useWakeLock, vibrate } from "./hooks";
@@ -273,8 +274,10 @@ export function TrainingPlayer({ plan: initialPlan, picker }: { plan: TrainingPl
         nextLabel={progress.sets.length ? `${item.name}: serie ${nextSet} de ${progress.targetSets}` : item.name}
         nextDetail={
           item.cardio
-            ? `${item.cardio.durationMin} min · ${item.cardio.speedKmh} km/h`
-            : `${progress.draft.weightKg > 0 ? `${fmtKg(progress.draft.weightKg)} × ` : ""}${progress.draft.reps} reps`
+            ? item.cardio.tracksSpeed
+              ? `${item.cardio.durationMin} min · ${item.cardio.speedKmh} km/h`
+              : `${item.cardio.durationMin} min`
+            : `${progress.draft.weightKg > 0 ? `${fmtKg(progress.draft.weightKg)} × ` : ""}${progress.draft.reps} ${repUnit(item.strength?.timed ?? false)}`
         }
         sound={sound}
         onToggleSound={toggleSound}

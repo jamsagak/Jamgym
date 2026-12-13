@@ -3,6 +3,7 @@
  * prescription. The AI coach is NOT allowed to invent numbers: every weight,
  * rep or cardio target it recommends comes from here.
  */
+import type { CardioType } from "./cardio";
 import type { Experience } from "./types";
 
 // ---------------------------------------------------------------------------
@@ -34,7 +35,10 @@ export interface StrengthConfig {
   repMin: number;
   repMax: number;
   targetSets: number;
+  /** 0 = bodyweight work: it progresses by reps, then sets, never by weight. */
   incrementKg: number;
+  /** Timed hold (plank): "reps" are seconds. */
+  timed?: boolean;
 }
 
 export interface SetPerformance {
@@ -48,12 +52,15 @@ export interface StrengthSession {
   sets: SetPerformance[];
 }
 
-export type StrengthReasonCode = "start" | "increase" | "deload" | "decrease" | "add_reps";
+export type StrengthReasonCode = "start" | "increase" | "deload" | "decrease" | "add_reps" | "add_set" | "harder_variant";
 
 export interface StrengthRecommendation {
   kind: StrengthReasonCode;
   reasonCode: StrengthReasonCode;
-  /** `null` only for `start`: the athlete must find a working weight first. */
+  /**
+   * `null` only for `start` of a loaded exercise: the athlete must find a working weight
+   * first. Bodyweight exercises carry the load they were done with (0 = no extra weight).
+   */
   weightKg: number | null;
   targetReps: number;
   sets: number;
@@ -76,6 +83,16 @@ function kg(value: number): string {
   return `${Number(value.toFixed(2))} kg`;
 }
 
+/** "40 kg", or "peso corporal" when there is no load (never "0 kg"). */
+function load(value: number): string {
+  return value > 0 ? kg(value) : "peso corporal";
+}
+
+/** Extra sets a bodyweight exercise can earn above its target before it asks for a harder variant. */
+export const BODYWEIGHT_EXTRA_SETS = 2;
+/** Timed holds add seconds in steps of this size. */
+const TIMED_STEP_S = 5;
+
 /**
  * Double progression. `sessions` must be ordered newest first.
  *
@@ -83,18 +100,23 @@ function kg(value: number): string {
  * 2. W = top weight of the last session; working sets = sets at W. If there are at least
  *    `targetSets` working sets, all reached `repMax`, and every RPE is null or ≤ 9 →
  *    `increase`: W + increment, target reps = repMin.
- * 3. If the last 3 sessions all used the same W and total reps at W did not increase
+ * 3. If the last 3 sessions all used the same W > 0 and total reps at W did not increase
  *    (newest total ≤ oldest total of the three) → `deload`: W × 0.9 rounded DOWN to the
  *    increment, target repMax.
  * 4. If in each of the last 2 sessions the majority of working sets fell below repMin →
  *    `decrease` one increment (never below 0), target repMin.
  * 5. Otherwise → `add_reps`: keep W, target = min(repMax, best reps at W + 1).
+ *
+ * Exercises without a weight step (`incrementKg` 0) follow recommendBodyweight instead.
+ * Timed holds (`timed`) count seconds and say so.
  */
 export function recommendStrength(
   config: StrengthConfig,
   sessions: StrengthSession[],
 ): StrengthRecommendation {
+  if (!(config.incrementKg > 0)) return recommendBodyweight(config, sessions);
   const { repMin, repMax, targetSets, incrementKg } = config;
+  const unit = config.timed ? "segundos" : "repeticiones";
   const latest = sessions.find((s) => s.sets.length > 0);
 
   // Rule 1 — no history.
@@ -105,7 +127,9 @@ export function recommendStrength(
       weightKg: null,
       targetReps: repMax,
       sets: targetSets,
-      reason: `Primera vez: busca un peso que te permita unas ${repMax} repeticiones dejando 2–3 en reserva.`,
+      reason: config.timed
+        ? `Primera vez: busca un peso que te permita aguantar unos ${repMax} segundos con buena técnica.`
+        : `Primera vez: busca un peso que te permita unas ${repMax} repeticiones dejando 2–3 en reserva.`,
     };
   }
 
@@ -124,13 +148,13 @@ export function recommendStrength(
       weightKg: next,
       targetReps: repMin,
       sets: targetSets,
-      reason: `Completaste ${working.length}×${repMax} con ${kg(w)}: sube a ${kg(next)} y vuelve a ${repMin} repeticiones.`,
+      reason: `Completaste ${working.length}×${repMax} con ${load(w)}: sube a ${kg(next)} y vuelve a ${repMin} ${unit}.`,
     };
   }
 
-  // Rule 3 — stalled for 3 sessions at the same weight.
+  // Rule 3 — stalled for 3 sessions at the same weight (nothing to unload at bodyweight).
   const lastThree = history.slice(0, 3);
-  if (lastThree.length === 3 && lastThree.every((s) => topWeight(s) === w)) {
+  if (w > 0 && lastThree.length === 3 && lastThree.every((s) => topWeight(s) === w)) {
     const newestTotal = totalReps(workingSets(lastThree[0]!, w));
     const oldestTotal = totalReps(workingSets(lastThree[2]!, w));
     if (newestTotal <= oldestTotal) {
@@ -141,7 +165,7 @@ export function recommendStrength(
         weightKg: deload,
         targetReps: repMax,
         sets: targetSets,
-        reason: `Tres sesiones estancado en ${kg(w)}: descarga a ${kg(deload)} (~10 %) y apunta a ${repMax} repeticiones limpias.`,
+        reason: `Tres sesiones estancado en ${kg(w)}: descarga a ${load(deload)} (~10 %) y apunta a ${repMax} ${unit} limpias.`,
       };
     }
   }
@@ -153,7 +177,7 @@ export function recommendStrength(
     const below = sets.filter((s) => s.reps < repMin).length;
     return sets.length > 0 && below > sets.length / 2;
   };
-  if (lastTwo.length === 2 && lastTwo.every(tooHeavy)) {
+  if (w > 0 && lastTwo.length === 2 && lastTwo.every(tooHeavy)) {
     const lower = Math.max(0, roundToIncrement(w - incrementKg, incrementKg));
     return {
       kind: "decrease",
@@ -161,20 +185,111 @@ export function recommendStrength(
       weightKg: lower,
       targetReps: repMin,
       sets: targetSets,
-      reason: `Dos sesiones por debajo de ${repMin} repeticiones: baja a ${kg(lower)} y consolida la técnica.`,
+      reason: `Dos sesiones por debajo de ${repMin} ${unit}: baja a ${load(lower)} y consolida la técnica.`,
     };
   }
 
   // Rule 5 — keep the weight, add a rep.
   const bestReps = working.reduce((max, s) => Math.max(max, s.reps), 0);
-  const target = Math.min(repMax, bestReps + 1);
+  const target = Math.min(repMax, bestReps + (config.timed ? TIMED_STEP_S : 1));
   return {
     kind: "add_reps",
     reasonCode: "add_reps",
     weightKg: roundToIncrement(w, incrementKg),
     targetReps: target,
     sets: targetSets,
-    reason: `Mantén ${kg(w)} y busca ${target} repeticiones por serie antes de subir peso.`,
+    reason: `Mantén ${load(w)} y busca ${target} ${unit} por serie antes de subir peso.`,
+  };
+}
+
+/**
+ * Bodyweight progression (no weight step): reps first, then sets. `sessions` newest first.
+ * The load the athlete used (0, or a vest/backpack) is carried over, never changed.
+ *
+ * 1. No history → `start`: `targetSets` sets of ~repMin reps (seconds for holds).
+ * 2. S = sets the athlete is at: the working sets of the last session, between `targetSets`
+ *    and `targetSets + 2`. Every set reached `repMax` at RPE ≤ 9 →
+ *    - below the set cap → `add_set`: S + 1 sets, reps spread so the volume does not drop;
+ *    - at the cap → `harder_variant`: keep S × repMax or move to a harder variation.
+ * 3. The majority of sets fell below repMin in each of the last 2 sessions → `decrease`:
+ *    aim for repMin (or an easier variation).
+ * 4. Otherwise → `add_reps`: best reps + 1 (+5 s for holds), capped at repMax.
+ */
+export function recommendBodyweight(config: StrengthConfig, sessions: StrengthSession[]): StrengthRecommendation {
+  const { repMin, repMax, targetSets } = config;
+  const timed = config.timed === true;
+  const unit = timed ? "segundos" : "repeticiones";
+  const short = timed ? " s" : "";
+  const maxSets = targetSets + BODYWEIGHT_EXTRA_SETS;
+  const history = sessions.filter((s) => s.sets.length > 0);
+  const latest = history[0];
+
+  if (!latest) {
+    return {
+      kind: "start",
+      reasonCode: "start",
+      weightKg: 0,
+      targetReps: repMin,
+      sets: targetSets,
+      reason: timed
+        ? `Primera vez: aguanta unos ${repMin} segundos por serie con buena técnica y ve sumando tiempo.`
+        : `Primera vez: haz unas ${repMin} repeticiones por serie con buena técnica y ve sumando.`,
+    };
+  }
+
+  const w = topWeight(latest);
+  const working = workingSets(latest, w);
+  const sets = Math.min(maxSets, Math.max(targetSets, working.length));
+  const effortOk = working.every((s) => s.rpe === null || s.rpe <= 9);
+
+  if (working.length >= sets && working.every((s) => s.reps >= repMax) && effortOk) {
+    if (sets < maxSets) {
+      const next = sets + 1;
+      // Keep the volume: 3 × 20 becomes 4 × 15, never fewer total reps than before.
+      const reps = Math.min(repMax, Math.max(repMin, Math.ceil((sets * repMax) / next)));
+      return {
+        kind: "add_set",
+        reasonCode: "add_set",
+        weightKg: w,
+        targetReps: reps,
+        sets: next,
+        reason: `Completaste ${working.length}×${repMax}${short}: suma una serie (${next}) y apunta a ${reps} ${unit} por serie.`,
+      };
+    }
+    return {
+      kind: "harder_variant",
+      reasonCode: "harder_variant",
+      weightKg: w,
+      targetReps: repMax,
+      sets,
+      reason: `Ya dominas ${sets}×${repMax}${short}: mantenlo o pasa a una variante más difícil.`,
+    };
+  }
+
+  const tooHard = (session: StrengthSession) => {
+    const done = workingSets(session, topWeight(session));
+    return done.length > 0 && done.filter((s) => s.reps < repMin).length > done.length / 2;
+  };
+  if (history.length >= 2 && history.slice(0, 2).every(tooHard)) {
+    return {
+      kind: "decrease",
+      reasonCode: "decrease",
+      weightKg: w,
+      targetReps: repMin,
+      sets,
+      reason: `Dos sesiones por debajo de ${repMin} ${unit}: apunta a ${repMin} con buena técnica y, si no llegas, usa una variante más fácil.`,
+    };
+  }
+
+  const bestReps = working.reduce((max, s) => Math.max(max, s.reps), 0);
+  const target = Math.min(repMax, Math.max(repMin, bestReps + (timed ? TIMED_STEP_S : 1)));
+  return {
+    kind: "add_reps",
+    reasonCode: "add_reps",
+    weightKg: w,
+    targetReps: target,
+    sets,
+    reason: `Busca ${target} ${unit} en cada una de tus ${sets} series antes de sumar otra serie.`,
   };
 }
 
@@ -217,7 +332,9 @@ export function cardioTargetDuration(experience: Experience): number {
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
 /**
- * Cardio progression (one variable at a time, ~10 % rule).
+ * Cardio progression (one variable at a time, ~10 % rule). Only the treadmill (`type`
+ * "treadmill", the default) has speed and incline to prescribe; every other machine or activity
+ * goes to recommendTimedCardio and progresses by time alone.
  *
  * - No history → beginner default: 10 min, 4.0 km/h, 2 % incline.
  * - Last RPE ≥ 9 → reduce duration 10 % (keep speed and incline).
@@ -231,7 +348,9 @@ const r1 = (n: number) => Math.round(n * 10) / 10;
 export function recommendCardio(
   last: CardioSession | null,
   experience: Experience,
+  type: CardioType = "treadmill",
 ): CardioRecommendation {
+  if (type !== "treadmill") return recommendTimedCardio(last, experience, type);
   if (!last) {
     return {
       kind: "start",
@@ -305,5 +424,93 @@ export function recommendCardio(
     reasonCode: "maintain",
     ...same,
     reason: "Has llegado al tope de duración, velocidad e inclinación: mantén la sesión o cambia a otro tipo de cardio.",
+  };
+}
+
+/** Start and goal durations (minutes) of time-only cardio: short, intense activities aim lower. */
+export const TIMED_CARDIO_MINUTES: Record<Exclude<CardioType, "treadmill">, { start: number; beginner: number; trained: number }> = {
+  bike: { start: 10, beginner: 30, trained: 45 },
+  elliptical: { start: 10, beginner: 30, trained: 45 },
+  rower: { start: 8, beginner: 20, trained: 30 },
+  stairs: { start: 8, beginner: 20, trained: 30 },
+  rope: { start: 3, beginner: 10, trained: 15 },
+  other: { start: 10, beginner: 30, trained: 45 },
+};
+
+/** How to make a time-only session harder once the duration goal is reached. */
+const TIMED_CARDIO_NEXT_STEP: Record<Exclude<CardioType, "treadmill">, string> = {
+  bike: "sube un nivel de resistencia",
+  elliptical: "sube un nivel de resistencia",
+  rower: "rema a un ritmo un poco más alto",
+  stairs: "sube un nivel de velocidad",
+  rope: "salta a un ritmo un poco más rápido",
+  other: "sube un poco el ritmo",
+};
+
+/**
+ * Time-only cardio (bike, elliptical, rower, rope, stairs, other): the app prescribes minutes
+ * and never a speed or incline (both 0). Same effort rules as the treadmill:
+ *
+ * - No history → the activity's start duration at a comfortable pace.
+ * - Last RPE ≥ 9 → 10 % shorter; RPE 8 → repeat.
+ * - Below the goal duration → + max(step, ~10 %) minutes, capped at the goal (step: 1 min for rope, else 2).
+ * - At the goal → maintain the time and raise resistance / pace when it feels comfortable.
+ */
+export function recommendTimedCardio(
+  last: CardioSession | null,
+  experience: Experience,
+  type: Exclude<CardioType, "treadmill">,
+): CardioRecommendation {
+  const minutes = TIMED_CARDIO_MINUTES[type];
+  const target = experience === "beginner" ? minutes.beginner : minutes.trained;
+  const step = type === "rope" ? 1 : 2;
+  const untracked = { speedKmh: 0, inclinePct: 0 };
+
+  if (!last) {
+    return {
+      kind: "start",
+      reasonCode: "start",
+      durationMin: minutes.start,
+      ...untracked,
+      reason: `Primera sesión: ${minutes.start} minutos a ritmo cómodo, que puedas hablar mientras lo haces.`,
+    };
+  }
+
+  const { durationMin, rpe } = last;
+  if (rpe !== null && rpe >= 9) {
+    const reduced = Math.max(Math.min(minutes.start, 5), Math.round(durationMin * 0.9));
+    return {
+      kind: "reduce",
+      reasonCode: "reduce",
+      durationMin: reduced,
+      ...untracked,
+      reason: `La última sesión fue muy dura (RPE ${rpe}): baja a ${reduced} minutos al mismo ritmo.`,
+    };
+  }
+  if (rpe !== null && rpe >= 8) {
+    return {
+      kind: "repeat",
+      reasonCode: "repeat",
+      durationMin,
+      ...untracked,
+      reason: `RPE ${rpe}: repite ${durationMin} minutos hasta que se sienta más cómodo.`,
+    };
+  }
+  if (durationMin < target) {
+    const next = Math.min(target, durationMin + Math.max(step, Math.round(durationMin * 0.1)));
+    return {
+      kind: "duration",
+      reasonCode: "duration",
+      durationMin: next,
+      ...untracked,
+      reason: `Sube la duración a ${next} minutos (meta: ${target}).`,
+    };
+  }
+  return {
+    kind: "maintain",
+    reasonCode: "maintain",
+    durationMin,
+    ...untracked,
+    reason: `Llegaste a tu meta de ${target} minutos: mantenla y ${TIMED_CARDIO_NEXT_STEP[type]} cuando te resulte cómodo.`,
   };
 }

@@ -14,6 +14,9 @@ import {
   type CardioRecommendation,
   type StrengthRecommendation,
 } from "@/domain/progression";
+import { cardioTypeOf, type CardioType } from "@/domain/cardio";
+import { isLoadlessExercise, isTimedExercise } from "@/domain/exerciseMetrics";
+import { isBodyweightExercise } from "@/domain/training";
 import type { Experience } from "@/domain/types";
 import { ensureProfileRow } from "../athlete/repository";
 import { today } from "../clock";
@@ -45,6 +48,10 @@ export type Recommendation =
       lastSession: StrengthSessionDetail | null;
       /** This week's mesocycle phase (effort target, deload adjustments). Null without an active routine. */
       phase: PhaseTarget | null;
+      /** No extra load needed: a missing or zero weight reads "Peso corporal", never "0 kg". */
+      bodyweight: boolean;
+      /** Timed hold: reps are seconds. */
+      timed: boolean;
     }
   | {
       type: "cardio";
@@ -52,6 +59,8 @@ export type Recommendation =
       recommendation: CardioRecommendation;
       lastSession: CardioSessionDetail | null;
       phase: PhaseTarget | null;
+      /** Only the treadmill prescribes speed and incline; other types are time only (both 0). */
+      cardioType: CardioType;
     };
 
 /** What periodization needs: the active routine's cycle anchor and the athlete's experience. */
@@ -158,7 +167,8 @@ function buildRecommendation(
 
   if (exercise.type === "cardio") {
     const last = sessions.cardio[0] ?? null;
-    const base = recommendCardio(last, cycle.experience);
+    const cardioType = cardioTypeOf(exercise);
+    const base = recommendCardio(last, cycle.experience, cardioType);
     const phased = phase ? applyPhaseToCardio(base, phase) : null;
     return {
       type: "cardio",
@@ -166,15 +176,18 @@ function buildRecommendation(
       recommendation: phased?.recommendation ?? base,
       lastSession: last,
       phase: phased?.phase ?? null,
+      cardioType,
     };
   }
 
+  const timed = isTimedExercise(exercise);
   const base = recommendStrength(
     {
       repMin: override.repMin ?? exercise.repMin,
       repMax: override.repMax ?? exercise.repMax,
       targetSets: override.sets ?? exercise.targetSets,
       incrementKg: exercise.incrementKg,
+      timed,
     },
     sessions.strength,
   );
@@ -185,5 +198,7 @@ function buildRecommendation(
     recommendation: phased?.recommendation ?? base,
     lastSession: sessions.strength[0] ?? null,
     phase: phased?.phase ?? null,
+    bodyweight: isLoadlessExercise(exercise) || isBodyweightExercise(exercise),
+    timed,
   };
 }

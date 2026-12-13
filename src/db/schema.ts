@@ -28,6 +28,7 @@ import {
   MUSCLE_GROUPS,
   SEXES,
 } from "../domain/types";
+import { CARDIO_TYPES } from "../domain/cardio";
 import type { CoachTier } from "../domain/coachRouting";
 import type { HealthDataType, HealthTypeSummary } from "../domain/health";
 import type { ActivityVisibility } from "../domain/privacy";
@@ -42,6 +43,8 @@ export const experienceEnum = pgEnum("experience", EXPERIENCE_LEVELS);
 export const exerciseTypeEnum = pgEnum("exercise_type", EXERCISE_TYPES);
 export const muscleGroupEnum = pgEnum("muscle_group", MUSCLE_GROUPS);
 export const createdByEnum = pgEnum("created_by", ["seed", "manual", "ai"]);
+/** Cardio machine / activity (domain/cardio.ts): only the treadmill prescribes speed and incline. */
+export const cardioTypeEnum = pgEnum("cardio_type", CARDIO_TYPES);
 export const chatRoleEnum = pgEnum("chat_role", ["user", "assistant"]);
 export const sexEnum = pgEnum("sex", SEXES);
 export const activityLevelEnum = pgEnum("activity_level", ACTIVITY_LEVELS);
@@ -243,6 +246,8 @@ export const exercises = pgTable(
     repMax: integer("rep_max").notNull().default(12),
     targetSets: integer("target_sets").notNull().default(3),
     incrementKg: num("increment_kg", 5, 2).notNull().default(2.5),
+    /** Cardio only (NULL for strength, and for rows the app infers from the name: see cardioTypeOf). */
+    cardioType: cardioTypeEnum("cardio_type"),
     notes: text("notes").notNull().default(""),
     createdBy: createdByEnum("created_by").notNull().default("manual"),
     archived: boolean("archived").notNull().default(false),

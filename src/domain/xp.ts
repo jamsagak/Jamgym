@@ -10,10 +10,15 @@ export function strengthSetXp(weightKg: number, reps: number): number {
   return Math.max(1, Math.round((weightKg * reps) / 10));
 }
 
-/** XP for a cardio session: round(duration × (1 + incline / 10) × speed / 4). */
+/**
+ * XP for a cardio session: round(duration × (1 + incline / 10) × speed / 4). Machines logged
+ * by time only (bike, elliptical, rower, rope, stairs: speed 0) count as a 4 km/h effort, i.e.
+ * 1 XP per minute, instead of earning nothing.
+ */
 export function cardioXp(durationMin: number, inclinePct: number, speedKmh: number): number {
   if (durationMin <= 0) return 0;
-  return Math.round(durationMin * (1 + Math.max(0, inclinePct) / 10) * (Math.max(0, speedKmh) / 4));
+  const pace = speedKmh > 0 ? speedKmh / 4 : 1;
+  return Math.round(durationMin * (1 + Math.max(0, inclinePct) / 10) * pace);
 }
 
 /** Cumulative XP needed to reach level n: 50 · n². */

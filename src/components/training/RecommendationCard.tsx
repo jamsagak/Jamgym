@@ -1,4 +1,6 @@
 import { Sparkles } from "lucide-react";
+import { tracksSpeedAndIncline } from "@/domain/cardio";
+import { LOAD_LABEL_TEXT, loadLabel } from "@/domain/exerciseMetrics";
 import type { Recommendation } from "@/server/progression/service";
 
 const KIND_LABELS: Record<string, string> = {
@@ -7,6 +9,8 @@ const KIND_LABELS: Record<string, string> = {
   deload: "Descarga",
   decrease: "Baja peso",
   add_reps: "Suma repeticiones",
+  add_set: "Suma una serie",
+  harder_variant: "Sube de nivel",
   reduce: "Reduce",
   repeat: "Repite",
   duration: "Más duración",
@@ -16,13 +20,21 @@ const KIND_LABELS: Record<string, string> = {
 };
 
 /**
- * "3 × 12 · 40 kg" / "20 min · 6 km/h · 2 %". With `mono`, only the numbers use the
+ * "3 × 12 · 40 kg" / "3 × 30 s · peso corporal" / "20 min · 6 km/h · 2 %". With `mono`, only the numbers use the
  * Space Mono `.num` face; the words keep the surrounding font.
  */
 export function RecommendationSummary({ rec, mono = false }: { rec: Recommendation; mono?: boolean }) {
   const num = mono ? "num" : undefined;
   if (rec.type === "cardio") {
     const r = rec.recommendation;
+    // Only the treadmill has speed and incline; other machines are prescribed by time.
+    if (!tracksSpeedAndIncline(rec.cardioType)) {
+      return (
+        <span>
+          <span className={num}>{r.durationMin}</span> min
+        </span>
+      );
+    }
     return (
       <span>
         <span className={num}>{r.durationMin}</span> min · <span className={num}>{r.speedKmh}</span> km/h · <span className={num}>{r.inclinePct}</span> %
@@ -30,17 +42,19 @@ export function RecommendationSummary({ rec, mono = false }: { rec: Recommendati
     );
   }
   const r = rec.recommendation;
+  const load = loadLabel(r.weightKg, rec.bodyweight);
   return (
     <span>
       <span className={num}>
         {r.sets} × {r.targetReps}
-      </span>{" "}
-      {r.weightKg === null ? (
-        "· peso a elegir"
-      ) : (
+      </span>
+      {rec.timed ? " s" : ""} ·{" "}
+      {load.kind === "kg" ? (
         <>
-          · <span className={num}>{r.weightKg}</span> kg
+          <span className={num}>{load.kg}</span> kg
         </>
+      ) : (
+        LOAD_LABEL_TEXT[load.kind].toLowerCase()
       )}
     </span>
   );

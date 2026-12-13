@@ -40,6 +40,11 @@ describe("xp", () => {
     expect(cardioXp(0, 5, 5)).toBe(0);
   });
 
+  it("time-only cardio (no speed logged) earns 1 XP per minute instead of nothing", () => {
+    expect(cardioXp(25, 0, 0)).toBe(25);
+    expect(cardioXp(0, 0, 0)).toBe(0);
+  });
+
   it("level curve: 50 · n²", () => {
     expect(xpForLevel(1)).toBe(50);
     expect(xpForLevel(3)).toBe(450);

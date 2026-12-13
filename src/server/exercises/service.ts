@@ -1,6 +1,7 @@
 import { and, asc, eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { exercises, type ExerciseRow } from "@/db/schema";
+import { inferCardioType } from "@/domain/cardio";
 import { imagesBelongToRef, type ExerciseGuide } from "@/domain/exerciseGuide";
 import { defaultIncrementKg } from "@/domain/types";
 import { UserFacingError } from "../errors";
@@ -128,6 +129,7 @@ export async function createExercise(
       repMax: input.repMax ?? (isCardio ? 1 : 12),
       targetSets: input.targetSets ?? (isCardio ? 1 : 3),
       incrementKg: input.incrementKg ?? (isCardio ? 0 : defaultIncrementKg(input.muscleGroup)),
+      cardioType: isCardio ? (input.cardioType ?? inferCardioType(input.name, equipment)) : null,
       notes: input.notes ?? "",
       createdBy,
       guideRef: input.guideRef ?? auto?.guideRef ?? null,

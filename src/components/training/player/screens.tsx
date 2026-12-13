@@ -25,6 +25,8 @@ import { IconTile } from "@/components/ui/IconTile";
 import { ProgressRing } from "@/components/ui/ProgressRing";
 import { StatTile } from "@/components/ui/StatTile";
 import type { PhaseTarget } from "@/domain/periodization";
+import { formatCardioSession } from "@/domain/cardio";
+import { LOAD_LABEL_TEXT, loadLabel, repUnit, repWord } from "@/domain/exerciseMetrics";
 import { MUSCLE_GROUP_LABELS } from "@/domain/types";
 import type { SessionSummary, TrainingItem, TrainingPlan } from "@/server/training/service";
 import { useNow } from "./hooks";
@@ -32,28 +34,20 @@ import { fmtKg, formatClock, type CardioEntry, type ExerciseProgress, type Sessi
 import { ExerciseMenu, ReplacedNote, SkippedList, type TodayChangesApi } from "./TodayChanges";
 import { BottomBar, CompactGuide, EffortChips, GhostButton, PrimaryButton, Stepper } from "./ui";
 
-/** "3 × 12" + a neutral weight chip, or "10 min · 4 km/h · 2 %" (digits in Space Mono only). */
+/** "3 × 12" + a neutral load chip, or "10 min · 4 km/h · 2 %" ("20 min" off the treadmill; digits in Space Mono only). */
 function Prescription({ item }: { item: TrainingItem }) {
   if (item.cardio) {
-    return (
-      <span className="num text-ink-2">
-        {item.cardio.durationMin} min · {item.cardio.speedKmh} km/h · {item.cardio.inclinePct} %
-      </span>
-    );
+    return <span className="num text-ink-2">{formatCardioSession(item.cardio, item.cardio.tracksSpeed)}</span>;
   }
   const s = item.strength!;
+  const load = loadLabel(s.weightKg, s.bodyweight);
   return (
     <span className="flex items-center gap-2">
       <span className="num font-semibold text-ink">
         {s.sets} × {s.targetReps}
+        {s.timed ? " s" : ""}
       </span>
-      {s.bodyweight && !s.weightKg ? (
-        <span className="chip">Peso corporal</span>
-      ) : s.weightKg === null ? (
-        <span className="chip">Elige peso</span>
-      ) : (
-        <span className="chip num">{fmtKg(s.weightKg)}</span>
-      )}
+      {load.kind === "kg" ? <span className="chip num">{fmtKg(load.kg)}</span> : <span className="chip">{LOAD_LABEL_TEXT[load.kind]}</span>}
     </span>
   );
 }
@@ -305,14 +299,14 @@ function ExerciseHeader({ item, position, total }: ExerciseHeaderProps) {
   );
 }
 
-function DoneSets({ progress }: { progress: ExerciseProgress }) {
+function DoneSets({ progress, timed = false }: { progress: ExerciseProgress; timed?: boolean }) {
   if (!progress.sets.length) return null;
   return (
     <ul className="flex flex-wrap gap-1.5" aria-label="Series hechas">
       {progress.sets.map((s, i) => (
         <li key={i} className="chip-success anim-pop h-7 font-semibold">
           <Check className="size-3.5" strokeWidth={3} aria-hidden="true" />{" "}
-          <span className="num">{s.weightKg > 0 ? `${fmtKg(s.weightKg)} × ${s.reps}` : `${s.reps} reps`}</span>
+          <span className="num">{s.weightKg > 0 ? `${fmtKg(s.weightKg)} × ${s.reps}${timed ? " s" : ""}` : `${s.reps} ${repUnit(timed)}`}</span>
         </li>
       ))}
     </ul>
@@ -362,7 +356,7 @@ export function StrengthScreen({
               {skipped ? <SkipForward className="size-5 text-muted" /> : <CheckCircle2 className="size-5 text-success" />}
               {skipped ? "Ejercicio saltado" : `Hecho: ${progress.sets.length} series`}
             </p>
-            <DoneSets progress={progress} />
+            <DoneSets progress={progress} timed={s.timed} />
           </div>
         </div>
         <BottomBar>
@@ -391,13 +385,13 @@ export function StrengthScreen({
             <span className="num">
               {s.repMin}–{s.repMax}
             </span>{" "}
-            reps
+            {repUnit(s.timed)}
           </p>
         </div>
-        <DoneSets progress={progress} />
+        <DoneSets progress={progress} timed={s.timed} />
         {s.weightKg === null && !s.bodyweight ? (
           <p className="rounded-control border border-info/30 bg-info/10 px-4 py-3 text-sm text-info-soft">
-            Primera vez: elige un peso que te deje unas {s.targetReps} repeticiones con 2–3 en reserva.
+            Primera vez: elige un peso que te deje unas {s.targetReps} {repWord(s.timed)} con 2–3 en reserva.
           </p>
         ) : (
           <p className="t-meta -mt-2">{s.reason}</p>
@@ -410,7 +404,15 @@ export function StrengthScreen({
           unit="kg"
           onChange={(weightKg) => onDraft({ weightKg })}
         />
-        <Stepper label="Repeticiones" value={draft.reps} step={1} min={1} max={300} onChange={(reps) => onDraft({ reps })} />
+        <Stepper
+          label={s.timed ? "Segundos" : "Repeticiones"}
+          value={draft.reps}
+          step={s.timed ? 5 : 1}
+          min={1}
+          max={300}
+          unit={s.timed ? "s" : undefined}
+          onChange={(reps) => onDraft({ reps })}
+        />
         <EffortChips value={draft.rpe} onChange={(rpe) => onDraft({ rpe })} />
       </div>
       <BottomBar>
@@ -474,7 +476,7 @@ export function CardioScreen({
             {skipped ? <SkipForward className="size-5 text-muted" /> : <CheckCircle2 className="size-5 text-success" />}
             {skipped || !progress.cardio
               ? "Ejercicio saltado"
-              : `Hecho: ${progress.cardio.durationMin} min · ${progress.cardio.speedKmh} km/h · ${progress.cardio.inclinePct} %`}
+              : `Hecho: ${formatCardioSession(progress.cardio, c.tracksSpeed)}`}
           </p>
         </div>
         <BottomBar>
@@ -526,8 +528,12 @@ export function CardioScreen({
           )}
         </div>
         <Stepper label="Duración (min)" value={entry.durationMin} step={1} min={0.5} max={600} unit="min" onChange={(durationMin) => set({ durationMin })} />
-        <Stepper label="Velocidad (km/h)" value={entry.speedKmh} step={0.5} max={40} unit="km/h" onChange={(speedKmh) => set({ speedKmh })} />
-        <Stepper label="Inclinación (%)" value={entry.inclinePct} step={1} max={40} unit="%" onChange={(inclinePct) => set({ inclinePct })} />
+        {c.tracksSpeed && (
+          <>
+            <Stepper label="Velocidad (km/h)" value={entry.speedKmh} step={0.5} max={40} unit="km/h" onChange={(speedKmh) => set({ speedKmh })} />
+            <Stepper label="Inclinación (%)" value={entry.inclinePct} step={1} max={40} unit="%" onChange={(inclinePct) => set({ inclinePct })} />
+          </>
+        )}
         <EffortChips value={entry.rpe} onChange={(rpe) => set({ rpe })} />
         <p className="t-meta">{c.reason}</p>
         {phase.deload && <PhaseNote phase={phase} compact />}

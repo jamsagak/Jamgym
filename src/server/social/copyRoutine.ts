@@ -56,6 +56,7 @@ async function mapCustomExercise(tx: DbExecutor, viewerId: string, source: Exerc
       repMax: source.repMax,
       targetSets: source.targetSets,
       incrementKg: source.incrementKg,
+      cardioType: source.cardioType,
       notes: source.notes,
       createdBy: "manual",
       guideRef: source.guideRef,

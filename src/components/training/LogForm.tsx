@@ -12,7 +12,8 @@ interface SetRow {
 }
 
 export interface LogFormProps {
-  exercise: { id: string; name: string; type: "strength" | "cardio" };
+  /** `timed`: a hold whose "reps" are seconds. `tracksSpeed`: treadmill (other cardio is logged by time). */
+  exercise: { id: string; name: string; type: "strength" | "cardio"; timed?: boolean; tracksSpeed?: boolean };
   today: string;
   strengthDefaults?: { sets: number; weightKg: number | null; reps: number };
   cardioDefaults?: { durationMin: number; speedKmh: number; inclinePct: number };
@@ -26,7 +27,8 @@ export function LogForm({ exercise, today, strengthDefaults, cardioDefaults }: L
   const [date, setDate] = useState(today);
 
   const initialRows = Array.from({ length: strengthDefaults?.sets ?? 3 }, () => ({
-    weightKg: strengthDefaults?.weightKg?.toString() ?? "",
+    // No extra load (bodyweight): leave the field empty; it saves as 0.
+    weightKg: strengthDefaults?.weightKg ? strengthDefaults.weightKg.toString() : "",
     reps: strengthDefaults?.reps.toString() ?? "",
     rpe: "",
   }));
@@ -102,10 +104,10 @@ export function LogForm({ exercise, today, strengthDefaults, cardioDefaults }: L
           <div className="grid grid-cols-[2rem_1fr_1fr_1fr] gap-2 text-center">
             <span className="label">#</span>
             <span className="label">Kg</span>
-            <span className="label">Reps</span>
+            <span className="label">{exercise.timed ? "Seg." : "Reps"}</span>
             <span className="label">RPE</span>
             {rows.map((row, i) => (
-              <Row key={i} index={i} row={row} onChange={(patch) => updateRow(i, patch)} />
+              <Row key={i} index={i} row={row} timed={exercise.timed ?? false} onChange={(patch) => updateRow(i, patch)} />
             ))}
           </div>
           <div className="flex gap-2">
@@ -129,8 +131,12 @@ export function LogForm({ exercise, today, strengthDefaults, cardioDefaults }: L
       ) : (
         <div className="grid grid-cols-2 gap-3">
           <Field label="Minutos" value={cardio.durationMin} onChange={(v) => setCardio({ ...cardio, durationMin: v })} />
-          <Field label="Velocidad (km/h)" value={cardio.speedKmh} onChange={(v) => setCardio({ ...cardio, speedKmh: v })} />
-          <Field label="Inclinación (%)" value={cardio.inclinePct} onChange={(v) => setCardio({ ...cardio, inclinePct: v })} />
+          {exercise.tracksSpeed !== false && (
+            <>
+              <Field label="Velocidad (km/h)" value={cardio.speedKmh} onChange={(v) => setCardio({ ...cardio, speedKmh: v })} />
+              <Field label="Inclinación (%)" value={cardio.inclinePct} onChange={(v) => setCardio({ ...cardio, inclinePct: v })} />
+            </>
+          )}
           <Field label="Distancia (km)" value={cardio.distanceKm} onChange={(v) => setCardio({ ...cardio, distanceKm: v })} />
           <Field label="RPE (1-10)" value={cardio.rpe} onChange={(v) => setCardio({ ...cardio, rpe: v })} />
         </div>
@@ -143,7 +149,17 @@ export function LogForm({ exercise, today, strengthDefaults, cardioDefaults }: L
   );
 }
 
-function Row({ index, row, onChange }: { index: number; row: SetRow; onChange: (patch: Partial<SetRow>) => void }) {
+function Row({
+  index,
+  row,
+  timed,
+  onChange,
+}: {
+  index: number;
+  row: SetRow;
+  timed: boolean;
+  onChange: (patch: Partial<SetRow>) => void;
+}) {
   return (
     <>
       <span className="self-center text-sm text-faint">{index + 1}</span>
@@ -159,8 +175,8 @@ function Row({ index, row, onChange }: { index: number; row: SetRow; onChange: (
         inputMode="numeric"
         className="input text-center"
         value={row.reps}
-        placeholder="10"
-        aria-label={`Repeticiones serie ${index + 1}`}
+        placeholder={timed ? "30" : "10"}
+        aria-label={`${timed ? "Segundos" : "Repeticiones"} serie ${index + 1}`}
         onChange={(e) => onChange({ reps: e.target.value })}
       />
       <input

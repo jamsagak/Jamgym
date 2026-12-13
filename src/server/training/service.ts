@@ -7,6 +7,7 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { getDb, type DbExecutor } from "@/db/client";
 import { achievements, cardioLogs, exercises, strengthSets, workouts, type RoutineExercise, type WorkoutRow } from "@/db/schema";
 import { isPersonalRecordCode } from "@/domain/achievements";
+import { tracksSpeedAndIncline } from "@/domain/cardio";
 import { addDays, DAY_NAMES_ES, isoDayOfWeek } from "@/domain/dates";
 import { normalizeEquipment } from "@/domain/equipment";
 import { goalsOf, secondaryGoals } from "@/domain/goals";
@@ -16,7 +17,6 @@ import {
   buildWarmUp,
   dayRestSeconds,
   estimateSessionMinutes,
-  isBodyweightExercise,
   isCompoundExercise,
   restSeconds,
   type WarmUp,
@@ -52,10 +52,14 @@ export interface TrainingItem {
     targetReps: number;
     /** Null when the engine says "start" (find a working weight). */
     weightKg: number | null;
+    /** No extra load needed: no weight or 0 kg reads "Peso corporal". */
     bodyweight: boolean;
+    /** Timed hold: reps are seconds. */
+    timed: boolean;
     reason: string;
   } | null;
-  cardio: { durationMin: number; speedKmh: number; inclinePct: number; reason: string } | null;
+  /** `tracksSpeed`: treadmill only; other machines are prescribed and logged by time. */
+  cardio: { durationMin: number; speedKmh: number; inclinePct: number; tracksSpeed: boolean; reason: string } | null;
 }
 
 export interface TrainingPlan {
@@ -150,7 +154,8 @@ export async function getTrainingPlan(
               repMax: e.repMax,
               targetReps: rec.recommendation.targetReps,
               weightKg: rec.recommendation.weightKg,
-              bodyweight: isBodyweightExercise(row),
+              bodyweight: rec.bodyweight,
+              timed: rec.timed,
               reason: rec.recommendation.reason,
             }
           : null,
@@ -160,6 +165,7 @@ export async function getTrainingPlan(
               durationMin: rec.recommendation.durationMin,
               speedKmh: rec.recommendation.speedKmh,
               inclinePct: rec.recommendation.inclinePct,
+              tracksSpeed: tracksSpeedAndIncline(rec.cardioType),
               reason: rec.recommendation.reason,
             }
           : null,

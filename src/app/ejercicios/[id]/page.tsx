@@ -10,7 +10,9 @@ import { UndoLastButton } from "@/components/training/UndoLastButton";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SectionHeader } from "@/components/ui/SectionHeader";
+import { cardioTypeOf, formatCardioSession, tracksSpeedAndIncline } from "@/domain/cardio";
 import { formatDayLabel } from "@/domain/dates";
+import { isLoadlessExercise, isTimedExercise, repUnit } from "@/domain/exerciseMetrics";
 import { MUSCLE_GROUP_LABELS } from "@/domain/types";
 import { today } from "@/server/clock";
 import { getExercise, guideOf } from "@/server/exercises/service";
@@ -22,12 +24,20 @@ import { WatchBadge } from "@/components/health/WatchBadge";
 
 export const dynamic = "force-dynamic";
 
+/** "40×8", "30 s" or "12 reps" (bodyweight sets never show "0×"). */
+function formatSet(weightKg: number, reps: number, timed: boolean): string {
+  const count = timed ? `${reps} s` : `${reps}`;
+  return weightKg > 0 ? `${weightKg}×${count}` : timed ? count : `${reps} ${repUnit(false)}`;
+}
+
 export default async function ExerciseDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const user = await requireUser();
   const exercise = await getExercise(user.id, id);
   if (!exercise) notFound();
 
+  const timed = isTimedExercise(exercise);
+  const tracksSpeed = exercise.type === "cardio" && tracksSpeedAndIncline(cardioTypeOf(exercise));
   const [rec, history] = await Promise.all([getRecommendation(user.id, exercise.id), getExerciseHistory(user.id, exercise.id, 30)]);
 
   const chart: { points: ChartPoint[]; series: { key: string; label: string; color: string }[] } =
@@ -59,7 +69,15 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
             <span className="num">
               {exercise.targetSets} × {exercise.repMin}–{exercise.repMax}
             </span>{" "}
-            reps · +<span className="num">{exercise.incrementKg}</span> kg
+            {repUnit(timed)}
+            {isLoadlessExercise(exercise) ? (
+              " · sin peso"
+            ) : (
+              <>
+                {" "}
+                · +<span className="num">{exercise.incrementKg}</span> kg
+              </>
+            )}
           </span>
         )}
       </div>
@@ -70,7 +88,7 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
       <RecommendationCard rec={rec} />
 
       <LogForm
-        exercise={{ id: exercise.id, name: exercise.name, type: exercise.type }}
+        exercise={{ id: exercise.id, name: exercise.name, type: exercise.type, timed, tracksSpeed }}
         today={today()}
         strengthDefaults={
           rec.type === "strength"
@@ -122,7 +140,7 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
                       </span>
                     </div>
                     <p className="num mt-1 text-sm text-ink-2">
-                      {s.sets.map((set) => `${set.weightKg}×${set.reps}${set.rpe ? ` @${set.rpe}` : ""}`).join(" · ")}
+                      {s.sets.map((set) => `${formatSet(set.weightKg, set.reps, timed)}${set.rpe ? ` @${set.rpe}` : ""}`).join(" · ")}
                     </p>
                   </li>
                 ))
@@ -140,7 +158,7 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
                       )}
                     </div>
                     <p className="num mt-1 text-sm text-ink-2">
-                      {s.durationMin} min · {s.speedKmh} km/h · {s.inclinePct} %
+                      {formatCardioSession(s, tracksSpeed)}
                       {s.distanceKm ? ` · ${s.distanceKm} km` : ""}
                       {s.avgHeartRate ? ` · FC ${s.avgHeartRate} lpm` : ""}
                     </p>

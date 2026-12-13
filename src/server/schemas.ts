@@ -2,6 +2,7 @@
  * Input schemas shared by server actions (manual UI) and AI tools. Services parse
  * their input with these, so both entry points get exactly the same validation.
  */
+import { CARDIO_TYPES } from "@/domain/cardio";
 import { z } from "zod";
 import {
   ACTIVITY_LEVELS,
@@ -74,6 +75,10 @@ export const createExerciseSchema = z
       .max(20)
       .optional()
       .describe("Weight jump when progressing (default 2.5; 1 for small muscles)"),
+    cardioType: z
+      .enum(CARDIO_TYPES)
+      .optional()
+      .describe("Cardio only: machine or activity (default: inferred from the name). Only 'treadmill' tracks speed and incline"),
     notes: z.string().trim().max(500).optional(),
     ...guideFields,
   })

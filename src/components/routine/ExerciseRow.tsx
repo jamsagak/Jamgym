@@ -2,29 +2,33 @@ import { CheckCircle2, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ExerciseThumb } from "@/components/exercises/ExerciseThumb";
+import { tracksSpeedAndIncline } from "@/domain/cardio";
+import { LOAD_LABEL_TEXT, loadLabel } from "@/domain/exerciseMetrics";
 import { formatDecimal, localizeDecimals } from "@/lib/formatNumber";
 import type { TodayPlanItem } from "@/server/routines/service";
 
 const kg = formatDecimal;
 
-/** "3 × 12" + a neutral weight chip ("Elige peso" / "17,5 kg"), or "10 min · 4 km/h · 2 %" for cardio. */
+/** "3 × 12" + a neutral load chip ("Elige peso" / "Peso corporal" / "17,5 kg"), or "10 min · 4 km/h · 2 %" for cardio ("20 min" off the treadmill). */
 export function PrescriptionLine({ item }: { item: Pick<TodayPlanItem, "recommendation"> }) {
   const rec = item.recommendation;
   if (rec.type === "cardio") {
     const r = rec.recommendation;
     return (
       <span className="num text-ink-2">
-        {kg(r.durationMin)} min · {kg(r.speedKmh)} km/h · {kg(r.inclinePct)} %
+        {kg(r.durationMin)} min{tracksSpeedAndIncline(rec.cardioType) ? ` · ${kg(r.speedKmh)} km/h · ${kg(r.inclinePct)} %` : ""}
       </span>
     );
   }
   const r = rec.recommendation;
+  const load = loadLabel(r.weightKg, rec.bodyweight);
   return (
     <span className="flex items-center gap-2">
       <span className="num font-semibold text-ink">
         {r.sets} × {r.targetReps}
+        {rec.timed ? " s" : ""}
       </span>
-      {r.weightKg === null ? <span className="chip">Elige peso</span> : <span className="chip num">{kg(r.weightKg)} kg</span>}
+      {load.kind === "kg" ? <span className="chip num">{kg(load.kg)} kg</span> : <span className="chip">{LOAD_LABEL_TEXT[load.kind]}</span>}
     </span>
   );
 }

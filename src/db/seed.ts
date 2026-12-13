@@ -12,6 +12,7 @@ import { closeDb, getDb } from "./client";
 import { exercises } from "./schema";
 import { SEED_GUIDES } from "./seedGuides";
 import { guideBackfillPatch, type ExerciseGuide } from "../domain/exerciseGuide";
+import { inferCardioType, type CardioType } from "../domain/cardio";
 import type { ExerciseType, MuscleGroup } from "../domain/types";
 import { autoGuideImages } from "../server/exercises/autoGuide";
 import { slugify } from "../server/exercises/slug";
@@ -26,6 +27,7 @@ interface SeedExercise {
   repMax?: number;
   targetSets?: number;
   incrementKg?: number;
+  cardioType?: CardioType;
   notes?: string;
 }
 
@@ -45,6 +47,7 @@ const cardio = (name: string, equipment: string): SeedExercise => ({
   repMax: 1,
   targetSets: 1,
   incrementKg: 0,
+  cardioType: inferCardioType(name, equipment),
 });
 
 export const SEED_EXERCISES: SeedExercise[] = [
