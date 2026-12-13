@@ -15,8 +15,13 @@ import { AUTH_STATE } from "./paths";
 setup("sign in", async ({ page }) => {
   await page.goto("/login");
   const password = page.locator("input#password");
-  if (await password.isVisible()) {
-    const secret = process.env.E2E_APP_PASSWORD ?? process.env.APP_PASSWORD;
+  const secret = process.env.E2E_APP_PASSWORD ?? process.env.APP_PASSWORD;
+  // isVisible() does not wait: with a password configured, wait for the form instead of
+  // racing the first render (which would save an empty session and fail every test).
+  const asksForPassword = secret
+    ? await password.waitFor({ state: "visible", timeout: 15_000 }).then(() => true)
+    : await password.isVisible();
+  if (asksForPassword) {
     if (!secret) throw new Error("The server asks for a password: set E2E_APP_PASSWORD (or APP_PASSWORD) for the e2e run.");
     await password.fill(secret);
     await page.getByRole("button", { name: "Entrar", exact: true }).click();
