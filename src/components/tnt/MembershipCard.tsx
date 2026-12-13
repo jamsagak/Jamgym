@@ -17,12 +17,15 @@ export function MemberCard({
   plan,
   code,
   status,
+  photo,
   preview = false,
 }: {
   name: string;
   plan?: string | null;
   code?: string | null;
   status?: ReactNode;
+  /** The member's own TNT photo (Membresía only), shown like the photo on an ID card. */
+  photo?: ReactNode;
   preview?: boolean;
 }) {
   return (
@@ -35,9 +38,12 @@ export function MemberCard({
         {status}
       </div>
       <div className="flex items-end justify-between gap-3">
-        <div className="min-w-0">
-          <p className="t-title truncate text-[22px] leading-tight">{name}</p>
-          {plan && <p className="t-meta truncate text-ink-2">{plan}</p>}
+        <div className="flex min-w-0 items-end gap-3">
+          {photo}
+          <div className="min-w-0">
+            <p className="t-title truncate text-[22px] leading-tight">{name}</p>
+            {plan && <p className="t-meta truncate text-ink-2">{plan}</p>}
+          </div>
         </div>
         {code && <p className="num shrink-0 text-sm tracking-widest text-ink-2">{code}</p>}
       </div>

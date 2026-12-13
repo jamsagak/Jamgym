@@ -22,7 +22,7 @@
  *
  * Member photos (Perfil → "Tu foto de socio"): TNT1001 current, TNT1002 expired, TNT1004 in
  * grace (all three with a generated silhouette PNG, never a real person), TNT1003 and
- * TNT1005 without a photo. `/perfil?fotoDemo=vigente|vencida|plazo|sin-foto` previews each
+ * TNT1005 without a photo. `/membresia?fotoDemo=vigente|vencida|plazo|sin-foto` previews each
  * status on the linked member (development only).
  */
 import type { DocumentType } from "@/domain/tntLink";

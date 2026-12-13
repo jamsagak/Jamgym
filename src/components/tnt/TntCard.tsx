@@ -2,7 +2,7 @@
 
 import { BadgeCheck, IdCard, QrCode, Unlink } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition, type ReactNode } from "react";
+import { useState, useTransition } from "react";
 import { unlinkTntAction } from "@/app/vincular/actions";
 import { BottomSheet } from "@/components/routine/BottomSheet";
 import { ListRow } from "@/components/ui/ListRow";
@@ -17,12 +17,9 @@ import { clearAccessPass } from "./accessStore";
 export function TntCard({
   state,
   memberCode,
-  photoRow,
 }: {
   state: "disabled" | "unlinked" | "linked";
   memberCode: string | null;
-  /** Linked only: the member's own "Tu foto de socio" row, placed before "Desvincular". */
-  photoRow?: ReactNode;
 }) {
   const router = useRouter();
   const { show } = useToast();
@@ -69,7 +66,6 @@ export function TntCard({
         chevron
       />
       <ListRow href="/acceso" icon={QrCode} title="Acceso QR" chevron />
-      {photoRow}
       {/* The sheet lives inside this row so the list's dividers never touch it. */}
       <div>
         <ListRow onClick={() => setConfirming(true)} icon={Unlink} title={<span className="text-danger">Desvincular membresía</span>} />

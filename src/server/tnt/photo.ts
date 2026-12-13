@@ -1,5 +1,5 @@
 /**
- * The member's own TNT photo, for Perfil only. Identity data:
+ * The member's own TNT photo, for Membresía only. Identity data:
  * - the bytes go from TNT straight to the signed-in member (GET /api/tnt/photo) and are
  *   never stored, cached publicly or logged;
  * - the member always comes from the session's own active link: no request carries a
@@ -38,7 +38,7 @@ export async function getOwnMemberPhoto(userId: string, options: { ifNoneMatch?:
   }
 }
 
-/** Development-only previews of every status on the linked fake member (`/perfil?fotoDemo=`). */
+/** Development-only previews of every status on the linked fake member (`/membresia?fotoDemo=`). */
 const DEV_PHOTO_SCENARIOS: Record<string, TntPhotoStatus> = {
   vigente: "current",
   vencida: "expired",
@@ -65,7 +65,7 @@ function devPhotoInfo(status: TntPhotoStatus, now: Date): TntPhotoInfo {
 }
 
 /**
- * The "Tu foto de socio" block of Perfil: TNT's photo status for the signed-in member, or
+ * The member photo on the Membresía card: TNT's photo status for the signed-in member, or
  * null to hide the block (TNT off, unlinked, TNT unreachable with nothing cached, or a TNT
  * that does not report photos yet). `devScenario` only applies with the development fake.
  */

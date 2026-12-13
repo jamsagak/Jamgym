@@ -2,6 +2,7 @@ import { CalendarClock, MapPin, QrCode, Snowflake, WifiOff } from "lucide-react"
 import type { Metadata } from "next";
 import Link from "next/link";
 import { after } from "next/server";
+import { MemberPhoto } from "@/components/tnt/MemberPhoto";
 import { MemberCard } from "@/components/tnt/MembershipCard";
 import { MembershipRefresh } from "@/components/tnt/MembershipRefresh";
 import { StatusChip } from "@/components/tnt/StatusChip";
@@ -19,8 +20,10 @@ import {
   membershipStatusLabel,
   type TntMembershipPeriod,
 } from "@/domain/tntMembership";
+import { hasPhotoBytes, memberPhotoLine } from "@/domain/tntPhoto";
 import { appTimeZone, today } from "@/server/clock";
 import { getMembership } from "@/server/tnt/membership";
+import { getMemberPhotoCard, parseDevPhotoScenario } from "@/server/tnt/photo";
 import { requireUser } from "@/server/users/currentUser";
 
 export const dynamic = "force-dynamic";
@@ -65,9 +68,17 @@ function Period({ period, today: date, title }: { period: TntMembershipPeriod; t
 }
 
 /** Membership from TNT (stale-while-revalidate cache). Reached from Perfil and the Hoy card. */
-export default async function MembershipPage() {
+const PHOTO_LINE_TONES = { success: "text-success", warning: "text-warning", danger: "text-danger", neutral: "text-muted" } as const;
+
+export default async function MembershipPage({ searchParams }: { searchParams: Promise<{ fotoDemo?: string }> }) {
   const user = await requireUser();
-  const view = await getMembership(user.id, { schedule: (task) => after(task) });
+  const { fotoDemo } = await searchParams;
+  const schedule = (task: () => Promise<void>) => after(task);
+  const [view, memberPhoto] = await Promise.all([
+    getMembership(user.id, { schedule }),
+    // The member's OWN TNT photo status (only here, never on Perfil, friend or trainer views).
+    getMemberPhotoCard(user.id, { schedule, devScenario: parseDevPhotoScenario(fotoDemo) }),
+  ]);
   const date = today();
 
   const header = (
@@ -109,6 +120,7 @@ export default async function MembershipPage() {
   const updated = new Intl.DateTimeFormat("es", { hour: "2-digit", minute: "2-digit", timeZone: appTimeZone() }).format(fetchedAt);
   const freeze = freezeLabel(snapshot.freeze);
   const freezeDays = freezeDaysLabel(snapshot.freeze);
+  const photoLine = memberPhoto ? memberPhotoLine(memberPhoto, appTimeZone()) : null;
 
   return (
     <main>
@@ -120,7 +132,14 @@ export default async function MembershipPage() {
             plan={snapshot.membership.current?.planName}
             code={snapshot.member.code}
             status={<StatusChip {...status} />}
+            photo={memberPhoto ? <MemberPhoto show={hasPhotoBytes(memberPhoto)} /> : undefined}
           />
+          {photoLine && (
+            <p className="t-meta px-1">
+              <span className="font-semibold text-ink-2">Foto de socio: </span>
+              <span className={PHOTO_LINE_TONES[photoLine.tone]}>{photoLine.text}</span>
+            </p>
+          )}
           <Link href="/acceso" className="btn-primary btn-lg w-full">
             <QrCode className="size-5" aria-hidden="true" /> Mostrar mi QR de acceso
           </Link>
