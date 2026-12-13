@@ -4,6 +4,7 @@ import {
   MEMBERSHIP_GRACE_HOURS,
   membershipBlockCopy,
   membershipBlockPlan,
+  membershipCacheUse,
   membershipRecheckLabel,
   membershipRecheckMessage,
   parseBlockReason,
@@ -11,6 +12,7 @@ import {
   type MembershipBlockReason,
   type MembershipCheck,
   type MembershipGateInput,
+  type MembershipVerdict,
 } from "./membershipGate";
 
 const now = new Date("2026-12-12T12:00:00Z");
@@ -184,5 +186,41 @@ describe("blocking screen: plan card and re-check button", () => {
       expect(membershipRecheckMessage(reason)).not.toMatch(/pag/);
     }
     expect(membershipRecheckMessage("unverified")).toMatch(/No pudimos consultar/);
+  });
+});
+
+describe("membership cache use (stale-while-revalidate only for a current verdict within grace)", () => {
+  const TTL = 12;
+  const minutesAgo = (m: number) => new Date(now.getTime() - m * 60_000);
+  const cached = (isCurrent: boolean, verifiedAt: Date): MembershipVerdict => ({
+    isCurrent,
+    blockReason: isCurrent ? "none" : "expired",
+    verifiedAt,
+  });
+
+  it("no cached verdict: ask TNT inline", () => {
+    expect(membershipCacheUse(null, now, TTL)).toBe("live");
+  });
+
+  it("fresh (younger than the TTL): used as is, current or blocked", () => {
+    expect(membershipCacheUse(cached(true, minutesAgo(0)), now, TTL)).toBe("fresh");
+    expect(membershipCacheUse(cached(true, minutesAgo(11.9)), now, TTL)).toBe("fresh");
+    expect(membershipCacheUse(cached(false, minutesAgo(5)), now, TTL)).toBe("fresh");
+  });
+
+  it("stale and current within the grace window: decide now, refresh in the background", () => {
+    expect(membershipCacheUse(cached(true, minutesAgo(12)), now, TTL)).toBe("revalidate");
+    expect(membershipCacheUse(cached(true, hoursAgo(5)), now, TTL)).toBe("revalidate");
+    expect(membershipCacheUse(cached(true, hoursAgo(MEMBERSHIP_GRACE_HOURS - 0.01)), now, TTL)).toBe("revalidate");
+  });
+
+  it("stale and blocked: ask TNT inline (someone who just paid gets in at once)", () => {
+    expect(membershipCacheUse(cached(false, minutesAgo(13)), now, TTL)).toBe("live");
+    expect(membershipCacheUse(cached(false, hoursAgo(2)), now, TTL)).toBe("live");
+  });
+
+  it("current but beyond the grace window: ask TNT inline", () => {
+    expect(membershipCacheUse(cached(true, hoursAgo(MEMBERSHIP_GRACE_HOURS)), now, TTL)).toBe("live");
+    expect(membershipCacheUse(cached(true, hoursAgo(72)), now, TTL)).toBe("live");
   });
 });

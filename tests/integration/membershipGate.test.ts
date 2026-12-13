@@ -8,7 +8,8 @@
  * / unknown member blocked), the 24 h grace while TNT is down, bypass roles, link
  * first for unlinked TNT members, enforcement in requireUser (pages and server
  * actions), getCurrentUser and the API routes (/api/chat, /api/health/sync), the
- * "Ya pagué" re-check, and that blocking never deletes data.
+ * "Ya pagué" re-check, that blocking never deletes data, and the stale-while-revalidate
+ * of a current verdict (Next's `after` is replaced by a queue the tests run by hand).
  */
 import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
@@ -27,6 +28,15 @@ vi.mock("next/navigation", () => ({
   },
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+/** Next's `after`: queued ("request" scope) or throwing like outside a request scope. */
+const afterHook = vi.hoisted(() => ({ scope: "request" as "request" | "none", tasks: [] as Array<() => Promise<void>> }));
+vi.mock("next/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/server")>()),
+  after: (task: () => Promise<void>) => {
+    if (afterHook.scope === "none") throw new Error("`after` was called outside a request scope.");
+    afterHook.tasks.push(task);
+  },
+}));
 vi.mock("next/headers", () => ({
   headers: async () => new Headers(),
   cookies: async () => ({ get: () => undefined, set: () => {} }),
@@ -43,12 +53,18 @@ type Verdict = { isCurrent: boolean; blockReason: string; status: string | null 
 
 const tnt = {
   down: false,
+  /** members/summary fails with a non-TNT error (a bug, a broken connection pool…). */
+  broken: false,
+  /** While set, members/summary waits for it (a slow TNT). */
+  hold: null as Promise<void> | null,
   summaryCalls: 0,
   members: new Map<string, { email: string; verdict: Verdict }>(),
   /** Emails TNT resolves to active staff (staff/resolve-email). */
   staff: new Map<string, string>(),
   reset() {
     this.down = false;
+    this.broken = false;
+    this.hold = null;
     this.summaryCalls = 0;
     this.staff = new Map();
     this.members = new Map([
@@ -84,6 +100,7 @@ describe.skipIf(!TEST_URL)("membership gate (real database, real currentUser, fa
   let port: typeof import("@/server/tnt/port");
   let gatewayModule: typeof import("@/server/tnt/gateway");
   let currentUser: typeof import("@/server/users/currentUser");
+  let membership: typeof import("@/server/tnt/membership");
   let blockedActions: typeof import("@/app/membresia-no-vigente/actions");
   let membershipActions: typeof import("@/app/membresia/actions");
   let friendActions: typeof import("@/app/amigos/actions");
@@ -104,6 +121,8 @@ describe.skipIf(!TEST_URL)("membership gate (real database, real currentUser, fa
       },
       async getMemberSummary(id) {
         tnt.summaryCalls += 1;
+        if (tnt.hold) await tnt.hold;
+        if (tnt.broken) throw new Error("socket hang up");
         if (tnt.down) throw unavailable("members/summary");
         const m = tnt.members.get(id);
         if (!m) throw notFound("members/summary");
@@ -149,6 +168,7 @@ describe.skipIf(!TEST_URL)("membership gate (real database, real currentUser, fa
     port = await import("@/server/tnt/port");
     gatewayModule = await import("@/server/tnt/gateway");
     currentUser = await import("@/server/users/currentUser");
+    membership = await import("@/server/tnt/membership");
     blockedActions = await import("@/app/membresia-no-vigente/actions");
     membershipActions = await import("@/app/membresia/actions");
     friendActions = await import("@/app/amigos/actions");
@@ -176,11 +196,33 @@ describe.skipIf(!TEST_URL)("membership gate (real database, real currentUser, fa
     await db.execute(sql.raw("delete from users"));
     gatewayModule.setTntGatewayForTests(fakeGateway());
     await blockedActions.resetRecheckLimits();
+    afterHook.scope = "request";
+    afterHook.tasks = [];
+    membership.resetMembershipRefreshesForTests();
   });
 
   afterEach(() => {
     vi.unstubAllEnvs();
+    vi.restoreAllMocks();
   });
+
+  /** Runs the queued `after` tasks (what Next does once the response is sent). */
+  async function runAfterTasks(): Promise<void> {
+    for (const task of afterHook.tasks.splice(0)) await task();
+  }
+
+  /** Stores a cached TNT answer for the member, `minutesAgo` old. */
+  async function setCache(userId: string, tntMemberId: string, minutesAgo: number, verdict: Verdict) {
+    await db.delete(schema.tntMembershipCache);
+    const { access: _access, ...snapshot } = summaryOf(tntMemberId, verdict);
+    void _access;
+    await db
+      .insert(schema.tntMembershipCache)
+      .values({ userId, tntMemberId, summary: snapshot, fetchedAt: new Date(Date.now() - minutesAgo * 60_000) });
+  }
+  const cachedRow = async (userId: string) => (await db.select().from(schema.tntMembershipCache).where(sql`user_id = ${userId}`))[0];
+  const CURRENT: Verdict = { isCurrent: true, blockReason: "none", status: "active" };
+  const EXPIRED: Verdict = { isCurrent: false, blockReason: "expired", status: "expired" };
 
   // -------------------------------------------------------------------------
 
@@ -361,5 +403,171 @@ describe.skipIf(!TEST_URL)("membership gate (real database, real currentUser, fa
     session.userId = null;
     expect(await currentUser.resolveCurrentUser()).toEqual({ status: "anonymous" });
     expect((await chat()).status).toBe(401);
+  });
+
+  // -------------------------------------------------------------------------
+  // Stale-while-revalidate of a current verdict
+  // -------------------------------------------------------------------------
+
+  it("stale but current within grace: allowed from the cache without asking TNT, one refresh after the response", async () => {
+    const id = await linkedMember("current@example.com", "m-current");
+    await setCache(id, "m-current", 20, CURRENT);
+    // A slow TNT would not delay the request: it is not asked inline at all.
+    tnt.hold = new Promise(() => {});
+    expect(await currentUser.resolveCurrentUser()).toMatchObject({ status: "ok" });
+    expect(tnt.summaryCalls).toBe(0);
+    expect(afterHook.tasks).toHaveLength(1);
+
+    // The refresh writes the new snapshot: the next request decides on the fresh cache.
+    tnt.hold = null;
+    await runAfterTasks();
+    expect(tnt.summaryCalls).toBe(1);
+    expect((await cachedRow(id))!.fetchedAt.getTime()).toBeGreaterThan(Date.now() - 60_000);
+    expect(await currentUser.resolveCurrentUser()).toMatchObject({ status: "ok" });
+    expect(tnt.summaryCalls).toBe(1);
+    expect(afterHook.tasks).toHaveLength(0);
+  });
+
+  it("concurrent requests of the same member schedule a single refresh, also while it runs", async () => {
+    const id = await linkedMember("current@example.com", "m-current");
+    await setCache(id, "m-current", 20, CURRENT);
+    const results = await Promise.all(Array.from({ length: 5 }, () => currentUser.resolveCurrentUser()));
+    expect(results.every((r) => r.status === "ok")).toBe(true);
+    expect(afterHook.tasks).toHaveLength(1);
+    expect(tnt.summaryCalls).toBe(0);
+
+    // Running (TNT slow): new requests still use the cache and do not schedule another.
+    let releaseTnt!: () => void;
+    tnt.hold = new Promise((resolve) => (releaseTnt = resolve));
+    const running = runAfterTasks();
+    await vi.waitFor(() => expect(tnt.summaryCalls).toBe(1));
+    expect(await currentUser.resolveCurrentUser()).toMatchObject({ status: "ok" });
+    expect(afterHook.tasks).toHaveLength(0);
+    releaseTnt();
+    await running;
+    expect(tnt.summaryCalls).toBe(1);
+
+    // Another member is not held back by the first one's refresh.
+    const other = await linkedMember("frozen@example.com", "m-frozen");
+    await setCache(other, "m-frozen", 20, { isCurrent: true, blockReason: "none", status: "frozen" });
+    await currentUser.resolveCurrentUser();
+    expect(afterHook.tasks).toHaveLength(1);
+  });
+
+  it("a background refresh that finds the membership no longer current blocks the next request", async () => {
+    const id = await linkedMember("current@example.com", "m-current");
+    await setCache(id, "m-current", 20, CURRENT);
+    tnt.members.get("m-current")!.verdict = EXPIRED;
+    // This request still uses the last current verdict.
+    expect(await currentUser.resolveCurrentUser()).toMatchObject({ status: "ok" });
+    await runAfterTasks();
+    const calls = tnt.summaryCalls;
+    expect(await currentUser.resolveCurrentUser()).toMatchObject({ status: "membership-blocked", reason: "expired" });
+    expect(await redirectOf(currentUser.requireUser())).toBe("/membresia-no-vigente");
+    expect((await chat()).status).toBe(403);
+    expect(tnt.summaryCalls).toBe(calls);
+
+    // A member TNT no longer knows: the refresh drops the cache and the next request is blocked.
+    const gone = await linkedMember("gone@example.com", "m-gone-later");
+    tnt.members.set("m-gone-later", { email: "gone@example.com", verdict: CURRENT });
+    await setCache(gone, "m-gone-later", 20, CURRENT);
+    tnt.members.delete("m-gone-later");
+    expect(await currentUser.resolveCurrentUser()).toMatchObject({ status: "ok" });
+    await runAfterTasks();
+    expect(await cachedRow(gone)).toBeUndefined();
+    expect(await currentUser.resolveCurrentUser()).toMatchObject({ status: "membership-blocked", reason: "no_membership" });
+  });
+
+  it("stale and blocked: TNT is asked inline, so a member who just paid gets in at once", async () => {
+    const id = await linkedMember("expired@example.com", "m-expired");
+    await setCache(id, "m-expired", 20, EXPIRED);
+    tnt.members.get("m-expired")!.verdict = CURRENT;
+    expect(await currentUser.resolveCurrentUser()).toMatchObject({ status: "ok" });
+    expect(tnt.summaryCalls).toBe(1);
+    expect(afterHook.tasks).toHaveLength(0);
+
+    // Still unpaid: blocked inline too.
+    await setCache(id, "m-expired", 20, EXPIRED);
+    tnt.members.get("m-expired")!.verdict = EXPIRED;
+    expect(await currentUser.resolveCurrentUser()).toMatchObject({ status: "membership-blocked", reason: "expired" });
+    expect(tnt.summaryCalls).toBe(2);
+    expect(afterHook.tasks).toHaveLength(0);
+  });
+
+  it("current but beyond the grace window: TNT is asked inline", async () => {
+    const id = await linkedMember("current@example.com", "m-current");
+    await setCache(id, "m-current", 25 * 60, CURRENT);
+    tnt.members.get("m-current")!.verdict = EXPIRED;
+    expect(await currentUser.resolveCurrentUser()).toMatchObject({ status: "membership-blocked", reason: "expired" });
+    expect(tnt.summaryCalls).toBe(1);
+    expect(afterHook.tasks).toHaveLength(0);
+
+    tnt.members.get("m-current")!.verdict = CURRENT;
+    await setCache(id, "m-current", 25 * 60, CURRENT);
+    expect(await currentUser.resolveCurrentUser()).toMatchObject({ status: "ok" });
+    expect(tnt.summaryCalls).toBe(2);
+    expect(afterHook.tasks).toHaveLength(0);
+  });
+
+  it("the re-check always asks TNT live, never the background path", async () => {
+    const id = await linkedMember("current@example.com", "m-current");
+    await setCache(id, "m-current", 20, CURRENT);
+    tnt.members.get("m-current")!.verdict = EXPIRED;
+    expect(await blockedActions.recheckMembershipAction()).toMatchObject({ ok: true, data: { allowed: false } });
+    expect(tnt.summaryCalls).toBe(1);
+    // Resolving the user (before the re-check) scheduled a refresh; the live answer makes it a no-op.
+    await runAfterTasks();
+    expect(tnt.summaryCalls).toBe(1);
+
+    // Within the 12 min cache as well.
+    tnt.members.get("m-current")!.verdict = CURRENT;
+    expect(await blockedActions.recheckMembershipAction()).toEqual({ ok: true, data: { allowed: true, message: null } });
+    expect(tnt.summaryCalls).toBe(2);
+  });
+
+  it("a failed background refresh never throws, logs no member data, and keeps the grace rule", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const id = await linkedMember("current@example.com", "m-current");
+    await setCache(id, "m-current", 20, CURRENT);
+    const fetchedAt = (await cachedRow(id))!.fetchedAt;
+
+    // TNT down: the refresh records the failure; the verdict (20 min old) keeps access.
+    tnt.down = true;
+    expect(await currentUser.resolveCurrentUser()).toMatchObject({ status: "ok" });
+    await expect(runAfterTasks()).resolves.toBeUndefined();
+    const failed = (await cachedRow(id))!;
+    expect(failed.fetchedAt.getTime()).toBe(fetchedAt.getTime());
+    expect(failed.lastErrorAt).not.toBeNull();
+    expect(await currentUser.resolveCurrentUser()).toMatchObject({ status: "ok" });
+    // The slot was released: the next request schedules a new refresh.
+    expect(afterHook.tasks).toHaveLength(1);
+
+    // An unexpected error: still caught, logged without anything about the member.
+    tnt.down = false;
+    tnt.broken = true;
+    await expect(runAfterTasks()).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalledWith("[tnt] background membership refresh failed:", "error");
+    const logged = JSON.stringify(warn.mock.calls);
+    for (const secret of ["M-CURRENT", "m-current", id, "current@example.com"]) expect(logged).not.toContain(secret);
+
+    // Beyond the grace window and TNT still failing: blocked as unverified (asked inline).
+    await setCache(id, "m-current", 25 * 60, CURRENT);
+    expect(await currentUser.resolveCurrentUser()).toMatchObject({ status: "membership-blocked", reason: "unverified" });
+  });
+
+  it("outside a request scope (no `after`), the stale verdict is checked inline", async () => {
+    afterHook.scope = "none";
+    const id = await linkedMember("current@example.com", "m-current");
+    await setCache(id, "m-current", 20, CURRENT);
+    tnt.members.get("m-current")!.verdict = EXPIRED;
+    expect(await currentUser.resolveCurrentUser()).toMatchObject({ status: "membership-blocked", reason: "expired" });
+    expect(tnt.summaryCalls).toBe(1);
+
+    // The failed scheduling did not keep the member's slot.
+    afterHook.scope = "request";
+    tnt.members.get("m-current")!.verdict = CURRENT;
+    await setCache(id, "m-current", 20, CURRENT);
+    expect(await currentUser.resolveCurrentUser()).toMatchObject({ status: "ok" });
+    expect(afterHook.tasks).toHaveLength(1);
   });
 });

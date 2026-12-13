@@ -13,9 +13,10 @@
  * friends or notifications.
  */
 import { and, eq, isNull, ne } from "drizzle-orm";
+import { after } from "next/server";
 import { getDb } from "@/db/client";
 import { tntMemberLinks, tntMembershipCache } from "@/db/schema";
-import { parseBlockReason, type MembershipCheck, type MembershipVerdict } from "@/domain/membershipGate";
+import { membershipCacheUse, parseBlockReason, type MembershipCheck, type MembershipVerdict } from "@/domain/membershipGate";
 import { isSnapshotFresh, membershipStatusLabel, type StatusTone, type TntMembershipSnapshot } from "@/domain/tntMembership";
 import { getTntGateway } from "./gateway";
 import { getActiveLink } from "./links";
@@ -89,6 +90,72 @@ async function fetchSummary(userId: string, tntMemberId: string, now: Date): Pro
   }
 }
 
+// ---------------------------------------------------------------------------
+// Background refresh (one in flight per member)
+// ---------------------------------------------------------------------------
+
+/** Runs `task` after the response (Next's `after`). Throws when it cannot (outside a request scope). */
+export type BackgroundScheduler = (task: () => Promise<void>) => void;
+
+const afterResponse: BackgroundScheduler = (task) => after(task);
+
+/**
+ * A scheduled or running refresh holds its member's slot this long at most, so a task
+ * that never runs (or hangs past the TNT timeout) cannot block refreshes for good.
+ */
+export const MEMBERSHIP_REFRESH_LOCK_MS = 30_000;
+
+/** userId → the lock of the refresh scheduled or running for that member (this process). */
+const refreshLocks = new Map<string, { until: number }>();
+
+/** Tests only. */
+export function resetMembershipRefreshesForTests(): void {
+  refreshLocks.clear();
+}
+
+/**
+ * Refreshes the member's cached summary in the background, at most one refresh per member
+ * at a time, skipped when the cache was refreshed after `staleFetchedAt` meanwhile. True
+ * when a refresh is scheduled or already in flight; false when `schedule` is unavailable
+ * (the caller then asks TNT inline). The task never throws, and it logs
+ * only the error kind (never the member, their code, DNI or QR).
+ */
+function refreshInBackground(userId: string, tntMemberId: string, staleFetchedAt: Date, schedule: BackgroundScheduler): boolean {
+  const nowMs = Date.now();
+  const held = refreshLocks.get(userId);
+  if (held && held.until > nowMs) return true;
+  const lock = { until: nowMs + MEMBERSHIP_REFRESH_LOCK_MS };
+  refreshLocks.set(userId, lock);
+  const release = () => {
+    if (refreshLocks.get(userId) === lock) refreshLocks.delete(userId);
+  };
+  try {
+    schedule(async () => {
+      try {
+        // Skipped when something else refreshed it meanwhile (e.g. the "Ya pagué" re-check).
+        const [cache] = await getDb()
+          .select({ fetchedAt: tntMembershipCache.fetchedAt })
+          .from(tntMembershipCache)
+          .where(and(eq(tntMembershipCache.userId, userId), eq(tntMembershipCache.tntMemberId, tntMemberId)))
+          .limit(1);
+        if (cache && cache.fetchedAt.getTime() > staleFetchedAt.getTime()) return;
+        // fetchSummary records the failure (lastErrorAt) or drops the cache of a member TNT no longer knows.
+        await fetchSummary(userId, tntMemberId, new Date());
+      } catch (error) {
+        if (!isTntError(error) || error.kind === "invalid") {
+          console.warn("[tnt] background membership refresh failed:", isTntError(error) ? error.kind : "error");
+        }
+      } finally {
+        release();
+      }
+    });
+    return true;
+  } catch {
+    release();
+    return false;
+  }
+}
+
 /** Refreshes the cached membership now (the "Actualizar" button). */
 export async function refreshMembership(userId: string, now: Date = new Date()): Promise<MembershipView> {
   return getMembership(userId, { now, force: true });
@@ -120,12 +187,8 @@ export async function getMembership(
   if (cache && !options.force) {
     const failedLast = !!cache.lastErrorAt && cache.lastErrorAt > cache.fetchedAt;
     if (isSnapshotFresh(cache.fetchedAt, now, MEMBERSHIP_TTL_MINUTES)) return cachedView(cache, failedLast);
-    if (options.schedule) {
-      options.schedule(async () => {
-        await fetchSummary(userId, link.tntMemberId, new Date()).catch(() => undefined);
-      });
-      return cachedView(cache, failedLast);
-    }
+    // Shares the access gate's per-member refresh, so a page never asks TNT twice for the same member.
+    if (options.schedule && refreshInBackground(userId, link.tntMemberId, cache.fetchedAt, options.schedule)) return cachedView(cache, failedLast);
   }
 
   try {
@@ -156,19 +219,33 @@ export interface GateMembership {
 }
 
 /**
- * The membership check of the access gate for a linked member: the cached verdict
- * while fresh (MEMBERSHIP_TTL_MINUTES), otherwise TNT is asked inline. When TNT cannot
- * answer, the last verdict is returned as `lastKnown` (the grace rule is in the domain).
+ * The membership check of the access gate for a linked member (membershipCacheUse):
+ * - the cached verdict while fresh (MEMBERSHIP_TTL_MINUTES);
+ * - stale but current and within the grace window: the cached verdict at once, and TNT
+ *   is asked in the background (`schedule`, Next's `after` by default; one refresh per
+ *   member at a time) so the next request decides on its answer;
+ * - otherwise (no verdict, blocked, beyond grace, or no background scheduling available)
+ *   TNT is asked inline.
+ * When TNT cannot answer inline, the last verdict is returned as `lastKnown` (the grace
+ * rule is in the domain).
  */
-export async function checkMembershipForGate(userId: string, tntMemberId: string, now: Date = new Date()): Promise<GateMembership> {
+export async function checkMembershipForGate(
+  userId: string,
+  tntMemberId: string,
+  now: Date = new Date(),
+  options: { schedule?: BackgroundScheduler } = {},
+): Promise<GateMembership> {
   const [cache] = await getDb()
     .select()
     .from(tntMembershipCache)
     .where(and(eq(tntMembershipCache.userId, userId), eq(tntMembershipCache.tntMemberId, tntMemberId)))
     .limit(1);
   const cachedVerdict = cache ? verdictOf(cache.summary, cache.fetchedAt) : null;
-  if (cache && cachedVerdict && isSnapshotFresh(cache.fetchedAt, now, MEMBERSHIP_TTL_MINUTES)) {
-    return { check: { kind: "verified", verdict: cachedVerdict }, snapshot: cache.summary };
+  if (cache && cachedVerdict) {
+    const use = membershipCacheUse(cachedVerdict, now, MEMBERSHIP_TTL_MINUTES);
+    const fromCache: GateMembership = { check: { kind: "verified", verdict: cachedVerdict }, snapshot: cache.summary };
+    if (use === "fresh") return fromCache;
+    if (use === "revalidate" && refreshInBackground(userId, tntMemberId, cache.fetchedAt, options.schedule ?? afterResponse)) return fromCache;
   }
   try {
     const summary = await fetchSummary(userId, tntMemberId, now);

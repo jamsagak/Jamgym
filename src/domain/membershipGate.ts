@@ -13,7 +13,7 @@
  *   MEMBERSHIP_GRACE_HOURS keeps access; everyone else is blocked as "unverified".
  * Blocking never deletes data.
  */
-import { formatTntDate, membershipStatusLabel, type StatusTone, type TntMembershipPeriod } from "./tntMembership";
+import { formatTntDate, isSnapshotFresh, membershipStatusLabel, type StatusTone, type TntMembershipPeriod } from "./tntMembership";
 
 /** blockReason values of the TNT contract (`none` = current). */
 export const TNT_BLOCK_REASONS = ["none", "suspended", "member_inactive", "not_started", "expired", "pending_payment", "no_membership"] as const;
@@ -43,7 +43,7 @@ export interface MembershipVerdict {
 
 /**
  * The membership check of a linked member:
- * - "verified": TNT answered now (or the cache is fresh);
+ * - "verified": TNT answered now, or the cached answer may be used (see membershipCacheUse);
  * - "not_found": TNT no longer knows the linked member;
  * - "unreachable": TNT could not answer; `lastKnown` is the last answer, if any.
  */
@@ -77,6 +77,24 @@ const blocked = (reason: MembershipBlockReason): MembershipGateDecision => ({ ac
 export function withinMembershipGrace(verifiedAt: Date, now: Date): boolean {
   const age = now.getTime() - verifiedAt.getTime();
   return age >= 0 && age < MEMBERSHIP_GRACE_HOURS * HOUR;
+}
+
+/**
+ * How the access gate uses a linked member's cached TNT verdict (`ttlMinutes` old at most
+ * counts as fresh):
+ * - "fresh": decide from it;
+ * - "revalidate": stale, but the last verdict was current and is within the grace window:
+ *   decide from it now and refresh in the background (the NEXT request sees the result);
+ * - "live": no verdict, a blocked verdict (someone who just paid gets in at once) or one
+ *   beyond the grace window: ask TNT inline.
+ */
+export type MembershipCacheUse = "fresh" | "revalidate" | "live";
+
+export function membershipCacheUse(cached: MembershipVerdict | null, now: Date, ttlMinutes: number): MembershipCacheUse {
+  if (!cached) return "live";
+  if (isSnapshotFresh(cached.verifiedAt, now, ttlMinutes)) return "fresh";
+  if (cached.isCurrent && withinMembershipGrace(cached.verifiedAt, now)) return "revalidate";
+  return "live";
 }
 
 export function decideMembershipGate(input: MembershipGateInput): MembershipGateDecision {

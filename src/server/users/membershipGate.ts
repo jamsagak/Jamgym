@@ -6,8 +6,9 @@
  * - Bypass: admins / owner, an active trainer role (getTrainerContext: re-verified every
  *   24 h, 72 h grace while TNT is down), active TNT staff (re-asked when the identity
  *   check is older than 24 h; 72 h grace while TNT is down), and manual invites (testers).
- * - Linked members: TNT's `membership.isCurrent` (cached 12 min; asked inline when
- *   stale; 24 h grace while TNT is unreachable).
+ * - Linked members: TNT's `membership.isCurrent` (cached 12 min; when stale, a current
+ *   verdict within the 24 h grace is used at once and refreshed after the response,
+ *   anything else is asked inline; 24 h grace while TNT is unreachable).
  * - Unlinked people whose email TNT resolves to a member must link first.
  * Nothing is ever deleted: a blocked member keeps all their data.
  */
