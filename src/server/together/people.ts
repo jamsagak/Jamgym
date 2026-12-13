@@ -6,6 +6,7 @@ import { inArray } from "drizzle-orm";
 import type { DbExecutor } from "@/db/client";
 import { users } from "@/db/schema";
 import type { PersonCard } from "../social/friends";
+import { customAvatarColumns, personImage } from "../users/avatars";
 
 export type PublicPerson = Omit<PersonCard, "userId">;
 
@@ -18,8 +19,8 @@ export async function getPublicPeople(db: DbExecutor, ids: string[]): Promise<Ma
   const unique = [...new Set(ids)];
   if (!unique.length) return new Map();
   const rows = await db
-    .select({ userId: users.id, username: users.username, name: users.name, image: users.image })
+    .select({ userId: users.id, username: users.username, name: users.name, image: users.image, ...customAvatarColumns })
     .from(users)
     .where(inArray(users.id, unique));
-  return new Map(rows.map((r) => [r.userId, toPublicPerson({ ...r, username: r.username ?? "" })]));
+  return new Map(rows.map((r) => [r.userId, toPublicPerson({ userId: r.userId, username: r.username ?? "", name: r.name, image: personImage(r) })]));
 }

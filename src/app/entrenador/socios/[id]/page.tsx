@@ -93,7 +93,7 @@ export default async function TrainerMemberPage({ params }: { params: Promise<{ 
       <div className="flex flex-col gap-8">
         <section className="card-hero flex flex-col gap-4">
           <div className="flex items-center gap-3">
-            <Avatar name={p?.name || member.displayName} username={member.memberCode} image={null} size="story" />
+            <Avatar name={p?.name || member.displayName} username={member.memberCode} image={view.image} size="story" />
             <div className="min-w-0 flex-1">
               <p className="t-title truncate text-[22px] leading-tight">{p?.name || member.displayName}</p>
               <p className="t-meta truncate">

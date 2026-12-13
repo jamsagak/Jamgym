@@ -46,6 +46,7 @@ export function PlayerCard({
   stats,
   streak,
   children,
+  avatarAction,
 }: {
   name: string;
   progress: LevelProgress | null;
@@ -62,6 +63,8 @@ export function PlayerCard({
   streak?: number;
   /** Hero: actions under the card content. */
   children?: ReactNode;
+  /** Hero: a small control pinned to the avatar's corner (Perfil: change the photo). */
+  avatarAction?: ReactNode;
 }) {
   if (variant === "strip") {
     if (!progress) return null;
@@ -123,13 +126,17 @@ export function PlayerCard({
             >
               {avatar}
             </ProgressRing>
+            {avatarAction && <span className="absolute top-0 right-0">{avatarAction}</span>}
             {/* Opaque backing so the ring never shows through the translucent chip. */}
             <span className="absolute bottom-0 left-1/2 -translate-x-1/2 rounded-full bg-raised">
               <span className="chip-brand num whitespace-nowrap">Nv. {progress.level}</span>
             </span>
           </div>
         ) : (
-          <div className="shrink-0 p-1">{avatar}</div>
+          <div className="relative shrink-0 p-1">
+            {avatar}
+            {avatarAction && <span className="absolute -top-1 -right-1">{avatarAction}</span>}
+          </div>
         )}
         <div className="min-w-0 flex-1">
           <h2 className="t-title truncate">{displayName}</h2>

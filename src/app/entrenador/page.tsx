@@ -56,7 +56,7 @@ export default async function TrainerPage() {
                 <li key={m.tntMemberId}>
                   <ListRow
                     href={`/entrenador/socios/${encodeURIComponent(m.tntMemberId)}`}
-                    leading={<Avatar name={m.displayName} username={m.memberCode} image={null} />}
+                    leading={<Avatar name={m.displayName} username={m.memberCode} image={m.image} />}
                     title={<span className="block truncate">{m.displayName}</span>}
                     subtitle={
                       <>

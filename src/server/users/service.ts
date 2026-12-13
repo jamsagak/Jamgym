@@ -23,6 +23,7 @@ export interface AppUser {
   id: string;
   name: string | null;
   email: string | null;
+  /** The picture shown for this person (custom avatar → Google photo; resolved by currentUser). */
   image: string | null;
   /** Public handle for friends ("" only before the first request assigns one). */
   username: string;

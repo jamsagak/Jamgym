@@ -5,11 +5,12 @@
  * assertMemberScope (TNT re-checks the scope on every open) and with an audit row for every view.
  *
  * Never returned: the coach chat, the coach's notes, watch metrics other than weight,
- * membership data (code/QR beyond the member code TNT gave the trainer).
+ * membership data (code/QR beyond the member code TNT gave the trainer), and never the
+ * member's TNT photo. The picture shown is the member's app avatar (what friends see).
  */
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { athleteProfile, pendingTrainerRoutines, routines, tntMemberLinks, trainerMembers, type RoutineStatus } from "@/db/schema";
+import { athleteProfile, pendingTrainerRoutines, routines, tntMemberLinks, trainerMembers, users, type RoutineStatus } from "@/db/schema";
 import { goalsOf } from "@/domain/goals";
 import type { MesocyclePhase } from "@/domain/periodization";
 import { today } from "../clock";
@@ -18,6 +19,7 @@ import { getActiveRoutine, getCycleStatus, type RoutineView } from "../routines/
 import { recentWorkouts, topPrs, weightTrend, type FriendWorkoutSummary } from "../social/profile";
 import type { TrainerContext } from "./profiles";
 import { assertMemberScope, writeTrainerAudit, type AuditMeta, type MemberScope } from "./scope";
+import { customAvatarColumns, personImage } from "../users/avatars";
 
 export interface TrainerMemberProfile {
   name: string;
@@ -48,6 +50,8 @@ export interface TrainerRoutineStatusItem {
 
 export interface TrainerMemberView {
   member: MemberScope;
+  /** The member's app avatar once they linked the app (custom → Google), else null. */
+  image: string | null;
   /** Null until the member links the app. */
   training: {
     profile: TrainerMemberProfile;
@@ -80,10 +84,11 @@ export async function getTrainerMemberView(trainer: TrainerContext, tntMemberId:
   const pendingItems: TrainerRoutineStatusItem[] = sentPending.map((p) => ({ ...p, status: "pending_link", respondedAt: null }));
 
   const userId = member.memberUserId;
-  if (!userId) return { member, training: null, sent: pendingItems };
+  if (!userId) return { member, image: null, training: null, sent: pendingItems };
 
   const date = today(now);
-  const [[profileRow], routine, workouts, prs, streak, cycle, trend, sentRoutines] = await Promise.all([
+  const [[person], [profileRow], routine, workouts, prs, streak, cycle, trend, sentRoutines] = await Promise.all([
+    db.select({ image: users.image, ...customAvatarColumns }).from(users).where(eq(users.id, userId)).limit(1),
     db.select().from(athleteProfile).where(eq(athleteProfile.userId, userId)).limit(1),
     getActiveRoutine(userId),
     recentWorkouts(db, userId, 8),
@@ -121,6 +126,7 @@ export async function getTrainerMemberView(trainer: TrainerContext, tntMemberId:
 
   return {
     member,
+    image: person ? personImage(person) : null,
     training: { profile, routine, workouts, prs, streak, phase: cycle?.current ?? null },
     sent: [...pendingItems, ...sentRoutines].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()),
   };
@@ -134,6 +140,8 @@ export interface TrainerMemberListItem {
   /** Sedes the member's plan may enter, as TNT last reported them. */
   accessGymNames: string[];
   linked: boolean;
+  /** The linked member's app avatar (custom → Google), else null. */
+  image: string | null;
   verifiedAt: Date;
 }
 
@@ -148,17 +156,19 @@ export async function listTrainerMembers(trainer: TrainerContext, limit = 30): P
     .limit(limit);
   if (!rows.length) return [];
   const linked = await db
-    .select({ tntMemberId: tntMemberLinks.tntMemberId })
+    .select({ tntMemberId: tntMemberLinks.tntMemberId, image: users.image, ...customAvatarColumns })
     .from(tntMemberLinks)
+    .innerJoin(users, eq(users.id, tntMemberLinks.userId))
     .where(and(inArray(tntMemberLinks.tntMemberId, rows.map((r) => r.tntMemberId)), isNull(tntMemberLinks.revokedAt)));
-  const linkedIds = new Set(linked.map((l) => l.tntMemberId));
+  const linkedImages = new Map(linked.map((l) => [l.tntMemberId, personImage(l)]));
   return rows.map((r) => ({
     tntMemberId: r.tntMemberId,
     memberCode: r.memberCode,
     displayName: r.displayName,
     homeGymName: r.homeGymName,
     accessGymNames: r.accessGymNames,
-    linked: linkedIds.has(r.tntMemberId),
+    linked: linkedImages.has(r.tntMemberId),
+    image: linkedImages.get(r.tntMemberId) ?? null,
     verifiedAt: r.verifiedAt,
   }));
 }

@@ -27,7 +27,11 @@ const RINGS = {
   brand: "ring-2 ring-brand-strong ring-offset-2 ring-offset-canvas",
 } as const;
 
-/** Round profile photo (Google) or the first letter of the name. `ring` marks "trained today" / level. */
+/**
+ * Round profile photo or the first letter of the name. `image` is already resolved by the
+ * server (custom avatar → Google photo → null; server/users/avatars.ts). `ring` marks
+ * "trained today" / level.
+ */
 export function Avatar({
   name,
   username,
@@ -46,7 +50,7 @@ export function Avatar({
   const outline = ring ? RINGS[ring] : "ring-1 ring-hairline";
   const label = (name || username || "?").trim();
   if (image) {
-    // Google profile photos are external and tiny: a plain <img> avoids image-optimizer config.
+    // Small external (Google) or private (/api/avatars) pictures: a plain <img>, no image optimizer.
     // eslint-disable-next-line @next/next/no-img-element
     return <img src={image} alt="" referrerPolicy="no-referrer" className={`${box} ${outline} shrink-0 rounded-full object-cover`} />;
   }

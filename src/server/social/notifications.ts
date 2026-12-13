@@ -19,6 +19,7 @@ import {
 import { formatShortDate } from "@/domain/dates";
 import { today } from "../clock";
 import { UserFacingError } from "../errors";
+import { customAvatarColumns, personImage } from "../users/avatars";
 
 export async function createNotification(
   db: DbExecutor,
@@ -114,6 +115,7 @@ export async function listNotifications(userId: string, limit = 50): Promise<Not
       username: users.username,
       name: users.name,
       image: users.image,
+      ...customAvatarColumns,
       trainerDisplayName: trainerProfiles.displayName,
       requestStatus: friendships.status,
       requestAddresseeId: friendships.addresseeId,
@@ -147,7 +149,7 @@ export async function listNotifications(userId: string, limit = 50): Promise<Not
       type: r.type,
       read: r.readAt !== null,
       createdAt: r.createdAt,
-      actor: r.username || name ? { username: r.username, name, image: r.image } : null,
+      actor: r.username || name ? { username: r.username, name, image: personImage(r) } : null,
       ...describe(r.type, name, r.username, {
         request,
         session: r.sessionDate && r.sessionTime ? sessionContext(r.sessionDate, r.sessionTime, r.sessionStatus, todayStr) : null,

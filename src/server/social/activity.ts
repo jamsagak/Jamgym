@@ -13,6 +13,7 @@ import { listFriendIds } from "./access";
 import { getPrivacySettingsMap } from "./privacy";
 import { trainedOn } from "./profile";
 import type { PersonCard } from "./friends";
+import { customAvatarColumns, personImage } from "../users/avatars";
 
 /** Server-only (keeps `userId`): rendered by a server component, never sent to the client. */
 export interface FriendTrainingToday extends PersonCard {
@@ -61,7 +62,10 @@ export async function getFriendsTrainingToday(userId: string, date: string = tod
   const [trained, routines, people] = await Promise.all([
     trainedOn(db, trainedVisible, date),
     Promise.all(sharingRoutine.map(async (id) => [id, await getActiveRoutineRow(db, id)] as const)),
-    db.select({ userId: users.id, username: users.username, name: users.name, image: users.image }).from(users).where(inArray(users.id, friendIds)),
+    db
+      .select({ userId: users.id, username: users.username, name: users.name, image: users.image, ...customAvatarColumns })
+      .from(users)
+      .where(inArray(users.id, friendIds)),
   ]);
   const dow = isoDayOfWeek(date);
   const dayTitles = new Map<string, string>();
@@ -76,7 +80,7 @@ export async function getFriendsTrainingToday(userId: string, date: string = tod
       userId: p.userId,
       username: p.username ?? "",
       name: p.name,
-      image: p.image,
+      image: personImage(p),
       trained: trained.has(p.userId),
       dayTitle: dayTitles.get(p.userId) ?? null,
       sessionTime: sessionTimes.get(p.userId) ?? null,

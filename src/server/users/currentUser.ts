@@ -16,6 +16,7 @@ import type { MembershipBlockReason } from "@/domain/membershipGate";
 import type { TntMembershipSnapshot } from "@/domain/tntMembership";
 import { authSecret, isAuthEnabled } from "@/lib/auth";
 import { ensureUsername } from "../social/usernames";
+import { displayImageOf } from "./avatars";
 import { evaluateMembershipGate } from "./membershipGate";
 import { ensureOwnerUser, getUserById, hasAccess, toAppUser, type AppUser } from "./service";
 
@@ -24,10 +25,13 @@ export const MEMBERSHIP_BLOCKED_PATH = "/membresia-no-vigente";
 /** Where people whose email is a TNT member must link their account first. */
 export const LINK_REQUIRED_PATH = "/vincular";
 
-/** Every signed-in person has a username (generated on their first request after sign-up). */
+/**
+ * Every signed-in person has a username (generated on their first request after sign-up).
+ * `image` is the picture the app shows for them (custom avatar → Google photo).
+ */
 async function withUsername(row: Parameters<typeof toAppUser>[0]): Promise<AppUser> {
-  const username = row.username ?? (await ensureUsername(row));
-  return toAppUser({ ...row, username });
+  const [username, image] = await Promise.all([row.username ?? ensureUsername(row), displayImageOf(row.id, row.image)]);
+  return { ...toAppUser({ ...row, username }), image };
 }
 
 export type CurrentUser =

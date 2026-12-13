@@ -3,6 +3,7 @@ import type { AdapterAccountType } from "next-auth/adapters";
 import {
   boolean,
   check,
+  customType,
   date,
   index,
   integer,
@@ -54,6 +55,8 @@ export const healthConnectionStatusEnum = pgEnum("health_connection_status", ["c
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const num = (name: string, precision: number, scale: number) => numeric(name, { precision, scale, mode: "number" });
+/** Binary data (Postgres bytea; postgres-js reads and writes Buffers). */
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
 
 // ---------------------------------------------------------------------------
 // People and authentication (Auth.js Drizzle adapter tables + invitations)
@@ -594,6 +597,35 @@ export const userPrivacy = pgTable("user_privacy", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * A person's custom app avatar (the picture friends see instead of the Google photo). The
+ * bytes are re-encoded server-side (square WebP, no metadata). `public_id` names it in URLs
+ * (/api/avatars/<public_id>?v=<version>) so client payloads never carry internal user ids;
+ * `version` grows on every replacement and busts browser caches. Never the TNT photo.
+ */
+export const userAvatars = pgTable(
+  "user_avatars",
+  {
+    userId: uuid("user_id")
+      .primaryKey()
+      .references(() => users.id, { onDelete: "cascade" }),
+    publicId: uuid("public_id").notNull().unique().defaultRandom(),
+    bytes: bytea("bytes").notNull(),
+    contentType: text("content_type").notNull().default("image/webp"),
+    byteSize: integer("byte_size").notNull(),
+    /** Side of the square image, in pixels. */
+    size: smallint("size").notNull(),
+    version: integer("version").notNull().default(1),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("user_avatars_content_type", sql`${t.contentType} = 'image/webp'`),
+    check("user_avatars_byte_size", sql`${t.byteSize} between 1 and 1048576 and ${t.byteSize} = octet_length(${t.bytes})`),
+    check("user_avatars_size", sql`${t.size} between 1 and 512`),
+    check("user_avatars_version", sql`${t.version} >= 1`),
+  ],
+);
+
 export const NOTIFICATION_TYPES = [
   "friend_request",
   "friend_accepted",
@@ -948,6 +980,7 @@ export type DailyMetricsRow = typeof dailyMetrics.$inferSelect;
 export type HealthConnectionRow = typeof healthConnections.$inferSelect;
 export type FriendshipRow = typeof friendships.$inferSelect;
 export type UserPrivacyRow = typeof userPrivacy.$inferSelect;
+export type UserAvatarRow = typeof userAvatars.$inferSelect;
 export type NotificationRow = typeof notifications.$inferSelect;
 export type TntMemberLinkRow = typeof tntMemberLinks.$inferSelect;
 export type TrainerProfileRow = typeof trainerProfiles.$inferSelect;

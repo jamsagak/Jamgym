@@ -18,6 +18,7 @@ import { getActiveRoutineRow } from "../routines/repository";
 import { getFriendshipBetween, getViewerAccess } from "./access";
 import { findUserIdByUsername } from "./usernames";
 import type { PersonCard } from "./friends";
+import { customAvatarColumns, personImage } from "../users/avatars";
 
 export interface FriendRoutineView {
   name: string;
@@ -54,11 +55,11 @@ export interface FriendProfileView {
 
 async function personCard(db: DbExecutor, userId: string): Promise<PersonCard | null> {
   const [row] = await db
-    .select({ userId: users.id, username: users.username, name: users.name, image: users.image })
+    .select({ userId: users.id, username: users.username, name: users.name, image: users.image, ...customAvatarColumns })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
-  return row ? { ...row, username: row.username ?? "" } : null;
+  return row ? { userId: row.userId, username: row.username ?? "", name: row.name, image: personImage(row) } : null;
 }
 
 /** The active routine without any weights (routines only hold sets and rep ranges). */

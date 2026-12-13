@@ -12,6 +12,7 @@ import { GoogleHealthCard } from "@/components/health/GoogleHealthCard";
 import { ProgressBar } from "@/components/game/ProgressBar";
 import { DetailsRow } from "@/components/profile/DetailsRow";
 import { formatAchievementDate } from "@/domain/achievementLog";
+import { AvatarEditor } from "@/components/profile/AvatarEditor";
 import { ProfileForm } from "@/components/profile/ProfileForm";
 import { SignOutForm } from "@/components/profile/SignOutForm";
 import { TabTopBar } from "@/components/nav/TabTopBar";
@@ -38,6 +39,7 @@ import { getTntGateway } from "@/server/tnt/gateway";
 import { getActiveLink } from "@/server/tnt/links";
 import { getMemberPhotoCard, parseDevPhotoScenario } from "@/server/tnt/photo";
 import { getTrainerContext, listTrainers } from "@/server/trainer/profiles";
+import { getAvatarState } from "@/server/users/avatars";
 import { requireUser } from "@/server/users/currentUser";
 import { listInvites, listUninvitedUsers } from "@/server/users/service";
 
@@ -67,6 +69,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
     trainers,
     uninvited,
     memberPhoto,
+    avatarState,
   ] = await Promise.all([
     getProfile(user.id),
     getPlayerLevel(user.id),
@@ -86,6 +89,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
     user.isAdmin ? listUninvitedUsers(user) : Promise.resolve([]),
     // The member's OWN TNT photo status (only here, never on friend or trainer views).
     getMemberPhotoCard(user.id, { schedule: (task) => after(task), devScenario: parseDevPhotoScenario(query.fotoDemo) }),
+    getAvatarState(user.id),
   ]);
   const healthFlash = query.health;
   const tntState = getTntGateway().kind === "disabled" ? "disabled" : tntLink ? "linked" : "unlinked";
@@ -117,6 +121,15 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
           </>
         }
         stats={stats}
+        avatarAction={
+          <AvatarEditor
+            name={profile.name || user.name || ""}
+            username={identity.username}
+            image={user.image}
+            hasCustom={avatarState.hasCustom}
+            hasGooglePhoto={avatarState.hasGooglePhoto}
+          />
+        }
       />
 
       <section>

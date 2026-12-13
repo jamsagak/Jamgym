@@ -9,6 +9,8 @@ import { friendships, userBlocks, userPrivacy, users } from "@/db/schema";
 import { normalizeUsername, SEARCH_PREFIX_MIN, USERNAME_MIN } from "@/domain/username";
 import { UserFacingError } from "../errors";
 import { createRateLimiter } from "../rateLimit";
+import { customAvatarColumns, personImage } from "../users/avatars";
+import type { AvatarSource } from "@/domain/avatar";
 import { blockStateBetween, getFriendshipBetween, listFriendIds, lockPair, noBlockBetween, relationBetween } from "./access";
 import { createNotification, deleteNotificationsBetween, markRequestNotificationsRead } from "./notifications";
 import { findUserIdByUsername } from "./usernames";
@@ -29,10 +31,10 @@ export interface PersonCard {
   image: string | null;
 }
 
-const personColumns = { userId: users.id, username: users.username, name: users.name, image: users.image };
+const personColumns = { userId: users.id, username: users.username, name: users.name, image: users.image, ...customAvatarColumns };
 
-function toCard(row: { userId: string; username: string | null; name: string | null; image: string | null }): PersonCard {
-  return { userId: row.userId, username: row.username ?? "", name: row.name, image: row.image };
+function toCard(row: { userId: string; username: string | null; name: string | null } & AvatarSource): PersonCard {
+  return { userId: row.userId, username: row.username ?? "", name: row.name, image: personImage(row) };
 }
 
 /** Resolves a username to a user the actor may interact with (blocked by them → not found). */

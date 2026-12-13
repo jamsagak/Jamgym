@@ -113,6 +113,13 @@
       "when": 1797100551105,
       "tag": "0015_train_together",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797127629948,
+      "tag": "0016_user_avatars",
+      "breakpoints": true
     }
   ]
 }
