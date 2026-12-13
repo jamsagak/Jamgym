@@ -18,7 +18,7 @@ export const metadata: Metadata = { title: "Acceso" };
  * Access QR. Every online open asks TNT again (an unlinked or deleted member loses the
  * QR at once); offline, the service worker's offline page shows the device's copy.
  * The welcome after the door scan needs the member's first name and today's planned
- * session (if any). `?demo=denegado` previews the denial, with the development fake TNT only.
+ * session (if any). `?demo=denegado|sin-foto|foto-vencida|sin-contrato` previews a denial, with the development fake TNT only.
  */
 export default async function AccessPage({ searchParams }: { searchParams: Promise<{ demo?: string }> }) {
   const user = await requireUser();
@@ -28,7 +28,7 @@ export default async function AccessPage({ searchParams }: { searchParams: Promi
   const welcome: WelcomeInfo = {
     firstName: firstNameOf(profile.name) ?? firstNameOf(user.name),
     today: day ? { date, dayOfWeek: day.dayOfWeek, title: day.title } : null,
-    demo: getTntGateway().kind === "dev-fake" && parseDevAccessScenario(demo) ? "denegado" : undefined,
+    demo: getTntGateway().kind === "dev-fake" && parseDevAccessScenario(demo) ? demo : undefined,
   };
   return <AccessQr pass={pass} userId={user.id} welcome={welcome} />;
 }

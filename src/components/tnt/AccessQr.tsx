@@ -2,6 +2,7 @@
 
 import { QrCode, Sun, WifiOff, X } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -62,6 +63,13 @@ export function AccessQr({ pass, userId, welcome }: { pass: AccessPass; userId: 
   const [ready, setReady] = useState(false);
   useWakeLock();
   const [result, closeResult] = useAccessEventWatch(ready && view !== null, welcome.demo);
+  const router = useRouter();
+  // A valid entry is done with the QR: closing the welcome goes to Hoy. A denial keeps the QR
+  // on screen so the member can sort it out at reception and scan again.
+  const onCloseResult = () => {
+    if (result?.outcome === "granted") router.replace("/");
+    else closeResult();
+  };
   const titleRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -106,7 +114,7 @@ export function AccessQr({ pass, userId, welcome }: { pass: AccessPass; userId: 
   return (
     <div className="onb-shell fixed inset-0 z-50 overflow-y-auto px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
       {/* Keyed by event: a later scan (e.g. granted after a denial) replays the entrance. */}
-      {result && <AccessResultOverlay key={result.id} event={result} welcome={welcome} onClose={closeResult} returnFocus={titleRef} />}
+      {result && <AccessResultOverlay key={result.id} event={result} welcome={welcome} onClose={onCloseResult} returnFocus={titleRef} />}
       <div className="mx-auto flex w-full max-w-xl flex-col gap-6" inert={result ? true : undefined}>
         {/* Always back to Hoy (never history back, which could leave the app from a shortcut). */}
         <PageHeader

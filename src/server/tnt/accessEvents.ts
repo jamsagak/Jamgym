@@ -35,9 +35,20 @@ const pickEvent = (event: AccessEvent): AccessEvent => ({
   gymName: event.gymName,
 });
 
-/** The development demo scenario from `?demo=` (`denegado` / `denied`); anything else: none. */
+const DEV_SCENARIOS: Readonly<Record<string, DevAccessScenario>> = {
+  denegado: "denied",
+  denied: "denied",
+  "sin-foto": "photo_required",
+  "foto-vencida": "photo_expired",
+  "sin-contrato": "contract_required",
+};
+
+/**
+ * The development demo scenario from `?demo=`: `denegado`, `sin-foto`, `foto-vencida` or
+ * `sin-contrato` (each a denial with TNT's copy); anything else: none.
+ */
 export function parseDevAccessScenario(value: string | null | undefined): DevAccessScenario | undefined {
-  return value === "denegado" || value === "denied" ? "denied" : undefined;
+  return value && Object.hasOwn(DEV_SCENARIOS, value) ? DEV_SCENARIOS[value] : undefined;
 }
 
 /**

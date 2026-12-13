@@ -176,13 +176,19 @@ const STAFF: (TntStaff & { email: string })[] = [
 export const DEV_FAKE_OTP = "123456";
 
 /** Which kind of new event the access demo produces (development only). */
-export type DevAccessScenario = "granted" | "denied";
+export type DevAccessScenario = "granted" | "denied" | "photo_required" | "photo_expired" | "contract_required";
 
 /** The new check-in arrives this long after the first call of a visit. */
 export const DEV_ACCESS_EVENT_DELAY_MS = 6_000;
 /** A pause between calls at least this long means a new visit to /acceso: the demo plays again. */
 export const DEV_ACCESS_NEW_VISIT_MS = 15_000;
-const DEV_DENIED_REASON = "Tu membresía no permite el ingreso a esta sede.";
+/** Denial copy for each demo scenario: the same sentences TNT sends (JAMGYM_DENIAL_MESSAGES in TNT). */
+const DEV_DENIED_REASONS: Record<Exclude<DevAccessScenario, "granted">, string> = {
+  denied: "Tu plan no permite ingresar en esta sede.",
+  photo_required: "Falta tu foto de socio. Acércate a recepción.",
+  photo_expired: "Tu foto de socio venció. Acércate a recepción.",
+  contract_required: "Falta firmar tu contrato. Acércate a recepción.",
+};
 
 interface AccessDemo {
   lastCallAt: number;
@@ -307,8 +313,8 @@ export class DevFakeTntGateway implements TntGateway {
       demo.sequence += 1;
       const occurredAt = new Date(demo.arrivesAt).toISOString();
       demo.latest =
-        scenario === "denied"
-          ? { id: `den_demo_${memberId}_${demo.sequence}`, occurredAt, outcome: "denied", reason: DEV_DENIED_REASON, gymName }
+        scenario !== "granted"
+          ? { id: `den_demo_${memberId}_${demo.sequence}`, occurredAt, outcome: "denied", reason: DEV_DENIED_REASONS[scenario], gymName }
           : { id: `att_demo_${memberId}_${demo.sequence}`, occurredAt, outcome: "granted", reason: null, gymName };
       demo.arrivesAt = null;
     }

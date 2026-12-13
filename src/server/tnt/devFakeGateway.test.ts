@@ -61,11 +61,25 @@ describe("DevFakeTntGateway follows the contract", () => {
     const visit = t0 + 8_500 + DEV_ACCESS_NEW_VISIT_MS;
     expect(await fake.latestAccessEvent("demo-member-1001", "denied", visit)).toEqual(arrived);
     const denied = await fake.latestAccessEvent("demo-member-1001", "denied", visit + DEV_ACCESS_EVENT_DELAY_MS);
-    expect(denied).toMatchObject({ supported: true, event: { outcome: "denied", reason: expect.stringMatching(/^Tu membresía/) } });
+    expect(denied).toMatchObject({ supported: true, event: { outcome: "denied", reason: expect.stringMatching(/^Tu plan/) } });
     expect(denied.supported && denied.event!.id.startsWith("den_")).toBe(true);
 
     // Each member has their own demo; unknown members are a contract 404.
     expect((await fake.latestAccessEvent("demo-member-1002", "granted", visit)).supported).toBe(true);
     expect(await kindOf(fake.latestAccessEvent("nobody"))).toBe("not_found");
+  });
+});
+
+describe("DevFakeTntGateway access demo denial scenarios", () => {
+  it.each([
+    ["photo_required", "Falta tu foto de socio. Acércate a recepción."],
+    ["photo_expired", "Tu foto de socio venció. Acércate a recepción."],
+    ["contract_required", "Falta firmar tu contrato. Acércate a recepción."],
+  ] as const)("%s arrives as a denial with TNT's copy", async (scenario, reason) => {
+    const fake = new DevFakeTntGateway();
+    const start = 1_000_000;
+    await fake.latestAccessEvent("demo-member-1001", scenario, start);
+    const result = await fake.latestAccessEvent("demo-member-1001", scenario, start + DEV_ACCESS_EVENT_DELAY_MS);
+    expect(result).toMatchObject({ supported: true, event: { outcome: "denied", reason } });
   });
 });

@@ -140,9 +140,13 @@ describe("getLatestAccessEvent", () => {
 });
 
 describe("parseDevAccessScenario", () => {
-  it("only `denegado` / `denied`", () => {
+  it("maps the demo names to denial scenarios; anything else is none", () => {
     expect(parseDevAccessScenario("denegado")).toBe("denied");
     expect(parseDevAccessScenario("denied")).toBe("denied");
+    expect(parseDevAccessScenario("sin-foto")).toBe("photo_required");
+    expect(parseDevAccessScenario("foto-vencida")).toBe("photo_expired");
+    expect(parseDevAccessScenario("sin-contrato")).toBe("contract_required");
+    expect(parseDevAccessScenario("toString")).toBeUndefined();
     expect(parseDevAccessScenario("granted")).toBeUndefined();
     expect(parseDevAccessScenario(null)).toBeUndefined();
     expect(parseDevAccessScenario(undefined)).toBeUndefined();
