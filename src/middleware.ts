@@ -1,7 +1,8 @@
 import NextAuth from "next-auth";
 import { NextResponse, type NextFetchEvent, type NextMiddleware, type NextRequest } from "next/server";
 import { authConfig } from "@/auth.config";
-import { isAuthEnabled, isPublicPath } from "@/lib/auth";
+import { isAuthMisconfigured, isOpenAccessMode, isPublicPath } from "@/lib/auth";
+import { authUnavailableResponse } from "@/lib/authUnavailable";
 import { canonicalRedirectUrl, requestHost } from "@/lib/canonicalHost";
 
 const { auth } = NextAuth(authConfig);
@@ -29,12 +30,15 @@ export default function middleware(request: NextRequest, event: NextFetchEvent) 
   const canonical = canonicalRedirectUrl(requestHost(request.headers), request.nextUrl.pathname + request.nextUrl.search);
   if (canonical) return NextResponse.redirect(canonical, 308);
 
-  // No auth configured (local development): nothing to check, and no secret to decode with.
-  if (!isAuthEnabled()) return NextResponse.next();
+  // No auth configured outside development (lost env vars): fail closed, never as the owner.
+  if (isAuthMisconfigured()) return authUnavailableResponse(request.nextUrl.pathname);
+  // No auth configured in local development: nothing to check, and no secret to decode with.
+  if (isOpenAccessMode()) return NextResponse.next();
   return withSession(request, event);
 }
 
 export const config = {
-  // PWA and brand assets stay public: manifest, service worker, icons, logos.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest|sw.js|icons/|brand/).*)"],
+  // PWA and brand assets stay public: manifest, service worker, icons, logos. So do
+  // robots.txt and /.well-known/* (app-link / TWA verification needs them without a session).
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest|sw.js|robots.txt|\\.well-known/|icons/|brand/).*)"],
 };

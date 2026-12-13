@@ -14,7 +14,7 @@ import { cache } from "react";
 import { auth, NOT_INVITED_PATH } from "@/auth";
 import type { MembershipBlockReason } from "@/domain/membershipGate";
 import type { TntMembershipSnapshot } from "@/domain/tntMembership";
-import { authSecret, isAuthEnabled } from "@/lib/auth";
+import { authSecret, isOpenAccessMode } from "@/lib/auth";
 import { ensureUsername } from "../social/usernames";
 import { displayImageOf } from "./avatars";
 import { evaluateMembershipGate } from "./membershipGate";
@@ -53,8 +53,9 @@ export const resolveCurrentUser = cache(async (): Promise<CurrentUser> => {
     const row = await getUserById(id);
     if (!row || !(await hasAccess(row))) return { status: "no-access" };
     user = await withUsername(row);
-  } else if (!isAuthEnabled()) {
-    // No auth configured (local development): everything runs as the owner user.
+  } else if (isOpenAccessMode()) {
+    // No auth configured in local development: everything runs as the owner user. Outside
+    // development a missing auth config is anonymous (the middleware also refuses to serve).
     user = await withUsername(await ensureOwnerUser());
   } else {
     return { status: "anonymous" };

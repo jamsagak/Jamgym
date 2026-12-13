@@ -30,9 +30,25 @@ export function isAuthEnabled(env: Env = process.env): boolean {
   return authMode(env) !== "none";
 }
 
+/**
+ * Open access (no login, every request acts as the owner) exists only for local
+ * development, gated like TNT_DEV_FAKE: NODE_ENV=development and no auth configured.
+ */
+export function isOpenAccessMode(env: Env = process.env): boolean {
+  return env.NODE_ENV === "development" && authMode(env) === "none";
+}
+
+/**
+ * True when the app must refuse to serve: no auth configured outside development (for
+ * example a production deploy that lost its auth env vars). It fails closed, never open.
+ */
+export function isAuthMisconfigured(env: Env = process.env): boolean {
+  return authMode(env) === "none" && env.NODE_ENV !== "development";
+}
+
 /** Development-only sign-in as any email (to try the app as several users). Never in production. */
 export function isDevLoginEnabled(env: Env = process.env): boolean {
-  return env.NODE_ENV === "development" && authMode(env) === "none";
+  return isOpenAccessMode(env);
 }
 
 /** Fixed secret for local development without AUTH_SECRET (dev test sign-in only). */
