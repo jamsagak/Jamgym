@@ -1,0 +1,131 @@
+# Checks every push and pull request: lint, types and unit tests; the integration tests
+# against a throwaway Postgres; and a production build with Playwright smoke tests on top.
+#
+# This repository is public: nothing here is a secret. Every credential below is a
+# throwaway value that only exists inside the job's own Postgres container and server.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  checks:
+    name: Lint, types and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      # Without TEST_DATABASE_URL the integration tests skip themselves: unit tests only.
+      - run: npm test
+
+  integration:
+    name: Integration tests (Postgres)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: jamgym_ci
+          POSTGRES_PASSWORD: ci-only-not-a-secret
+          POSTGRES_DB: jamgym_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U jamgym_ci -d jamgym_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      # The tests migrate this database themselves and wipe it between files.
+      TEST_DATABASE_URL: postgres://jamgym_ci:ci-only-not-a-secret@localhost:5432/jamgym_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:integration
+
+  e2e:
+    name: Production build and e2e smoke tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: jamgym_ci
+          POSTGRES_PASSWORD: ci-only-not-a-secret
+          POSTGRES_DB: jamgym_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U jamgym_ci -d jamgym_e2e"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      # Same build as the Dockerfile: no environment at all (no database, no auth, no API keys).
+      - name: Build
+        run: npm run build
+      - name: Assemble the standalone server (as in the Dockerfile)
+        run: |
+          cp -r .next/static .next/standalone/.next/static
+          cp -r public .next/standalone/public
+
+      - name: Prepare the e2e database (migrations, seed, onboarded owner with a routine)
+        env:
+          DATABASE_URL: postgres://jamgym_ci:ci-only-not-a-secret@localhost:5432/jamgym_e2e
+        run: |
+          node scripts/migrate.mjs
+          npx tsx e2e/fixture.ts
+
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+
+      # A production server without any auth fails closed (503), so the smoke tests use the
+      # password fallback: APP_PASSWORD signs in as the owner. Throwaway values, CI only.
+      - name: E2E smoke tests
+        env:
+          DATABASE_URL: postgres://jamgym_ci:ci-only-not-a-secret@localhost:5432/jamgym_e2e
+          AUTH_SECRET: ci-only-auth-secret-not-used-anywhere-else
+          APP_PASSWORD: ci-only-e2e-password
+          AUTH_TRUST_HOST: "true"
+        run: npm run test:e2e
+
+      - name: Upload the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

@@ -12,6 +12,11 @@ android
 .claude
 docker
 tests
+e2e
+playwright.config.ts
+playwright-report
+test-results
+.github
 *.md
 Dockerfile
 .dockerignore

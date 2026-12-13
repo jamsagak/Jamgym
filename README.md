@@ -83,6 +83,7 @@ src/
 drizzle/       Generated SQL migrations (committed).
 scripts/       migrate.mjs (plain JS, also used in the container).
 tests/         Integration tests against a real Postgres.
+e2e/           Playwright smoke tests and their database fixture.
 ```
 
 ## Local setup
@@ -297,6 +298,9 @@ joined; the bot chip turns their coach on/off; the bin removes the invitation (a
 | `npm run dev` / `build` / `start` | Next.js |
 | `npm run lint` / `typecheck` | ESLint / `tsc --noEmit` |
 | `npm test` | Vitest (unit tests; integration tests run when `TEST_DATABASE_URL` is set) |
+| `npm run test:integration` | Only the integration tests (`tests/integration`, needs `TEST_DATABASE_URL`) |
+| `npm run test:e2e` | Playwright smoke tests (`e2e/`, see "End-to-end smoke tests") |
+| `npm run test:e2e:fixture` | Prepares a local e2e database: seed + an onboarded owner with a routine |
 | `npm run db:generate` | Generate a SQL migration from `src/db/schema.ts` |
 | `npm run db:migrate` | Apply migrations in `drizzle/` |
 | `npm run db:seed` | Seed exercises and the profile (idempotent) |
@@ -306,6 +310,55 @@ Integration tests wipe their database, so they use a separate one:
 ```bash
 TEST_DATABASE_URL=postgres://jamgym:jamgym@localhost:5433/jamgym_test npm test
 ```
+
+### End-to-end smoke tests
+
+`e2e/smoke.spec.ts` checks, on a phone-sized screen, that the login page renders, Hoy renders, the tab
+bar moves between Hoy, Rutina, Ejercicios and Perfil, a routine day opens with its exercises, and Perfil
+renders. They only read (nothing is logged or changed), so they are safe against the local dev server.
+
+Against the dev server you already have running (open access, no login), using the installed Microsoft
+Edge (no browser download):
+
+```bash
+E2E_BASE_URL=http://localhost:3000 npm run test:e2e
+```
+
+Without `E2E_BASE_URL`, Playwright starts the production standalone server (`node .next/standalone/server.js`)
+on port 3100, so build and assemble it first, as the Dockerfile does. Use a separate, local database:
+`npm run test:e2e:fixture` refuses any non-local host and leaves an owner who already finished onboarding alone.
+
+```bash
+npm run build
+cp -r .next/static .next/standalone/.next/static && cp -r public .next/standalone/public
+DATABASE_URL=postgres://… npm run db:migrate && DATABASE_URL=postgres://… npm run test:e2e:fixture
+DATABASE_URL=postgres://… AUTH_SECRET=any-local-value APP_PASSWORD=any-local-value npm run test:e2e
+```
+
+**How the tests sign in.** A production server with no auth configured fails closed (503 on every page),
+and the development open-access mode and test sign-in only exist with `NODE_ENV=development`. So the
+tests use the existing **password fallback**: with `APP_PASSWORD` set, `e2e/auth.setup.ts` fills the
+password form on `/login` once (signing in as the owner user) and every test reuses that session. When the
+server shows no password form (open-access development), it skips the login. The password comes from
+`E2E_APP_PASSWORD`, else `APP_PASSWORD`. One sign-in per run stays well under the password rate limit.
+
+`E2E_BROWSER_CHANNEL` picks another installed browser (for example `chrome`); with `CI` set, Playwright's own
+Chromium is used (`npx playwright install chromium`). Failures keep a screenshot and a trace in `test-results/`.
+
+### CI
+
+`.github/workflows/ci.yml` runs on every push and pull request, in three jobs:
+
+| Job | What it runs |
+| --- | --- |
+| Lint, types and unit tests | `npm ci`, `npm run lint`, `npm run typecheck`, `npm test` (integration tests skip without a database) |
+| Integration tests | `npm run test:integration` against a `postgres:17` service container |
+| Production build and e2e | `npm run build` with **no environment at all** (like the Dockerfile), the standalone server assembled as in the Dockerfile, migrations + `e2e/fixture.ts` on a `postgres:17` container, then `npm run test:e2e` on Chromium |
+
+The repository is public, so the workflow holds no secrets: the database user and password, `AUTH_SECRET`
+and `APP_PASSWORD` in it are throwaway values that only exist inside that job's container and server.
+Never add real keys to it; the build needs none (no `DATABASE_URL`, auth or Anthropic key). On failure
+the Playwright report and traces are uploaded as the `playwright-report` artifact.
 
 ## TNT integration (membership, access QR, trainers)
 

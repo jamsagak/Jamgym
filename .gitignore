@@ -28,3 +28,8 @@ android/
 
 # test coverage
 coverage/
+
+# Playwright (e2e) output and the saved sign-in state
+playwright-report/
+test-results/
+e2e/.auth/
