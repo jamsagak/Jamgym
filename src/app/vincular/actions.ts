@@ -1,18 +1,18 @@
 "use server";
 
 /**
- * Linking the account to TNT (and unlinking). The user always comes from the session.
+ * Linking the account to TNT. The user always comes from the session.
  * Linking works for people the membership gate holds at "link first" (that is how they
- * get in); unlinking needs full access.
+ * get in).
  * The document number is forwarded to TNT and dropped: never stored, logged or returned.
  */
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { toUserMessage } from "@/server/errors";
-import { cancelOtpChallenge, confirmEmailLink, startOtpChallenge, unlinkTnt, verifyOtpChallenge } from "@/server/tnt/links";
+import { cancelOtpChallenge, confirmEmailLink, startOtpChallenge, verifyOtpChallenge } from "@/server/tnt/links";
 import { LINK_PROMPT_COOKIE } from "@/server/tnt/linkPrompt";
 import { refreshMembership } from "@/server/tnt/membership";
-import { requireSignedInUser, requireUser } from "@/server/users/currentUser";
+import { requireSignedInUser } from "@/server/users/currentUser";
 import { evaluateMembershipGate, type GateSubject } from "@/server/users/membershipGate";
 import type { ActionResult } from "../actions";
 
@@ -93,14 +93,5 @@ export async function cancelOtpChallengeAction(): Promise<ActionResult> {
   return { ok: true, data: undefined };
 }
 
-/** Perfil → "Desvincular". The client also clears the device's offline QR. */
-export async function unlinkTntAction(): Promise<ActionResult> {
-  const user = await requireUser();
-  try {
-    await unlinkTnt(user.id);
-    refresh();
-    return { ok: true, data: undefined };
-  } catch (error) {
-    return { ok: false, error: toUserMessage(error) };
-  }
-}
+// No self-service unlink: only TNT members use the app, so a member can never drop their
+// own link (that would also have skipped the membership gate for DNI-linked accounts).

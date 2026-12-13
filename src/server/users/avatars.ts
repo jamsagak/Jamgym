@@ -23,9 +23,13 @@ export const customAvatarColumns = {
 /** The image to show for a row selected with `users.image` (as `image`) and `customAvatarColumns`. */
 export const personImage = avatarUrlFor;
 
-/** The shown image of one person (for the signed-in user). */
+/**
+ * The shown image of one person (for the signed-in user). It runs on every request (the
+ * session user), so a failing avatar lookup falls back to the Google photo instead of
+ * breaking every page.
+ */
 export async function displayImageOf(userId: string, googleImage: string | null): Promise<string | null> {
-  const avatar = await getCustomAvatar(userId);
+  const avatar = await getCustomAvatar(userId).catch(() => null);
   return avatarUrlFor({ image: googleImage, customAvatarId: avatar?.publicId, customAvatarVersion: avatar?.version });
 }
 

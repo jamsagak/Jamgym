@@ -471,12 +471,16 @@ describe.skipIf(!TEST_URL)("TNT integration (real database, mocked TNT)", () => 
     expect(consoleLines.join("\n")).not.toContain(DNI);
   });
 
-  it("unlink revokes the link, clears the cache, keeps history and allows linking again", async () => {
+  it("there is no self-service unlink action", () => {
+    expect("unlinkTntAction" in linkActions).toBe(false);
+  });
+
+  it("unlink (service) revokes the link, clears the cache, keeps history and allows linking again", async () => {
     const a = await createTestUser("ana@example.com");
     await signInAs(a);
     await linkActions.confirmEmailLinkAction();
     expect(await db.select().from(schema.tntMembershipCache)).toHaveLength(1);
-    expect(await linkActions.unlinkTntAction()).toEqual({ ok: true, data: undefined });
+    await links.unlinkTnt(a);
     expect(await links.getActiveLink(a)).toBeNull();
     expect(await db.select().from(schema.tntMembershipCache)).toHaveLength(0);
     expect(await membership.getAccessPass(a)).toEqual({ state: "unlinked" });
@@ -952,9 +956,7 @@ describe.skipIf(!TEST_URL)("TNT integration (real database, mocked TNT)", () => 
     const b = await createTestUser("beto.other@example.com");
     await signInAs(a);
     await linkActions.confirmEmailLinkAction();
-    // B unlinking affects only B.
     await signInAs(b);
-    expect(await linkActions.unlinkTntAction()).toEqual({ ok: true, data: undefined });
     expect(await links.getActiveLink(a)).not.toBeNull();
     // B's membership / access never shows A's data.
     expect(await membership.getAccessPass(b)).toEqual({ state: "unlinked" });
