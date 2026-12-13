@@ -15,6 +15,9 @@
  * | entrenador@example.com            | Active trainer of Sede Demo Centro (assigned trainer of TNT1005) |
  * | The emailed code is always 123456.|                                                              |
  *
+ * "Entrar con mi correo" (auth/email-challenge): the member emails above get a code
+ * (123456); any other email gets the same answer with a challenge that never verifies.
+ *
  * Access events (the /acceso welcome): each member's latest event is a check-in from two
  * hours ago; about 6 s after the first call of a visit (a pause of 15 s or more starts a
  * new visit) a new check-in arrives. The "denied" scenario (dev only, `/acceso?demo=denegado`)
@@ -281,6 +284,25 @@ export class DevFakeTntGateway implements TntGateway {
       challengeId,
       channel: "email",
       maskedDestination: `${user!.slice(0, 1)}***@${domain}`,
+      expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+    };
+  }
+
+  /**
+   * Email sign-in: a demo member's email gets a real challenge (code 123456); any other
+   * email gets the same answer with a random id that never verifies (anti-enumeration).
+   * The masked destination is always the email that was typed.
+   */
+  async emailLoginChallenge(email: string): Promise<TntLinkChallenge> {
+    const typed = email.trim().toLowerCase();
+    const challengeId = `demo-challenge-${crypto.randomUUID()}`;
+    const m = members().find((x) => x.email !== null && x.email === typed);
+    if (m) this.challenges.set(challengeId, m.summary.member.id);
+    const [user, domain] = typed.split("@");
+    return {
+      challengeId,
+      channel: "email",
+      maskedDestination: `${(user ?? "").slice(0, 1)}***@${domain ?? ""}`,
       expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
     };
   }

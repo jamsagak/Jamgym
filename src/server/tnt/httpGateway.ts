@@ -101,6 +101,11 @@ export class HttpTntGateway implements TntGateway {
     return this.call("link/verify", "POST", "link/verify", input, linkVerifyResponse);
   }
 
+  /** Optional route (newer TNT): a 404 without the contract's body → `unsupported`, never a breaker failure. */
+  emailLoginChallenge(email: string): Promise<TntLinkChallenge> {
+    return this.call("auth/email-challenge", "POST", "auth/email-challenge", { email }, linkChallengeResponse, { optionalRoute: true });
+  }
+
   async resolveStaffByEmail(email: string): Promise<TntStaff> {
     const body = await this.call("staff/resolve-email", "POST", "staff/resolve-email", { email }, staffResponse);
     return body.staff;

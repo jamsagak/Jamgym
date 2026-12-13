@@ -143,6 +143,12 @@ export interface TntGateway {
   /** The document number goes only in this request body; callers never keep it. */
   requestLinkChallenge(input: { code: string; documentType: DocumentType; documentNumber: string }): Promise<TntLinkChallenge>;
   verifyLinkChallenge(input: { challengeId: string; otp: string }): Promise<{ memberId: string }>;
+  /**
+   * Email sign-in (contract: POST auth/email-challenge). Anti-enumeration: TNT answers the
+   * same for members and non-members (a non-member's challenge never verifies), and the
+   * code is verified with verifyLinkChallenge. A TNT without the route → `unsupported`.
+   */
+  emailLoginChallenge(email: string): Promise<TntLinkChallenge>;
   resolveStaffByEmail(email: string): Promise<TntStaff>;
   trainerMemberLookup(input: { staffId: string; code: string }): Promise<TntTrainerMemberLookup>;
   /** Unknown member → `not_found`; a TNT without the route → `{ supported: false }`. */
@@ -168,6 +174,9 @@ export class DisabledTntGateway implements TntGateway {
   }
   verifyLinkChallenge(): Promise<{ memberId: string }> {
     return Promise.reject(new TntError("disabled", "link/verify"));
+  }
+  emailLoginChallenge(): Promise<TntLinkChallenge> {
+    return Promise.reject(new TntError("disabled", "auth/email-challenge"));
   }
   resolveStaffByEmail(): Promise<TntStaff> {
     return Promise.reject(new TntError("disabled", "staff/resolve-email"));

@@ -7,7 +7,7 @@
  * - a Google email TNT resolves to an active member or active staff (tnt/identity.ts),
  * - in local development without auth configured, any test user.
  */
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { getDb, type DbExecutor } from "@/db/client";
 import { invites, tntMemberLinks, trainerProfiles, users, type UserRow } from "@/db/schema";
 import { hasCoachEntitlement, parseCoachAccess, type CoachAccess } from "@/domain/coachEntitlement";
@@ -52,6 +52,22 @@ export const coachEntitled = (user: Pick<AppUser, "coachAccess" | "isAdmin">): b
 export async function getUserById(id: string, db: DbExecutor = getDb()): Promise<UserRow | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const [row] = await db.select().from(users).where(eq(users.id, id)).limit(1);
+  return row ?? null;
+}
+
+/**
+ * The account with this email, matched case-insensitively (an exact match first, then the
+ * oldest), so a differently-cased address never ends up as a second account.
+ */
+export async function getUserByEmail(email: string, db: DbExecutor = getDb()): Promise<UserRow | null> {
+  const normalized = normalizeEmail(email);
+  if (!normalized) return null;
+  const [row] = await db
+    .select()
+    .from(users)
+    .where(sql`lower(${users.email}) = ${normalized}`)
+    .orderBy(desc(sql`${users.email} = ${normalized}`), asc(users.createdAt))
+    .limit(1);
   return row ?? null;
 }
 

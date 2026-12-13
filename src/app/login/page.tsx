@@ -2,19 +2,32 @@ import Link from "next/link";
 import { brand } from "@/brand";
 import { GateActions, GateBody, GateBrand, GateShell } from "@/components/gate/GateShell";
 import { FormError } from "@/components/ui/FormError";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { EMAIL_LOGIN_COOKIE } from "@/domain/emailLogin";
 import { authMode, isDevLoginEnabled, safeNextPath } from "@/lib/auth";
+import { EMAIL_LOGIN_MESSAGES, getOpenEmailLogin } from "@/server/auth/emailLogin";
 import { LINK_REQUIRED_PATH, MEMBERSHIP_BLOCKED_PATH, resolveCurrentUser } from "@/server/users/currentUser";
 import { googleLogin } from "./actions";
+import { EmailLoginFlow, type OpenEmailLogin } from "./EmailLoginFlow";
 import { DevLoginForm, PasswordLoginForm } from "./LoginForm";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Entrar" };
 
 const ERRORS: Record<string, string> = {
-  AccessDenied: `Tu cuenta no tiene invitación para usar ${brand.name}.`,
+  AccessDenied: `Esta cuenta no tiene acceso a ${brand.name}.`,
   Configuration: "El inicio de sesión no está bien configurado en el servidor.",
+  OAuthAccountNotLinked: "Ese correo ya tiene una cuenta en la app. Entra con tu correo y el código que te enviamos, o con la cuenta de Google que usaste antes.",
+  CredentialsSignin: "No pudimos completar el ingreso. Pide un código nuevo e inténtalo otra vez.",
+  Verification: "El enlace o el código ya no es válido. Inténtalo de nuevo.",
 };
+
+/** The open "Entrar con mi correo" challenge of this browser (cookie id only), to reopen the code step. */
+async function openEmailLogin(): Promise<OpenEmailLogin | null> {
+  const open = await getOpenEmailLogin((await cookies()).get(EMAIL_LOGIN_COOKIE)?.value).catch(() => null);
+  return open ? { ...open, notice: EMAIL_LOGIN_MESSAGES.sent } : null;
+}
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; error?: string }> }) {
   const { next: rawNext, error } = await searchParams;
@@ -33,6 +46,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     if (current.status === "membership-blocked") redirect(MEMBERSHIP_BLOCKED_PATH);
   }
 
+  const emailLogin = mode === "google" ? await openEmailLogin() : null;
+
   return (
     <GateShell>
       <h1 className="sr-only">{brand.name}</h1>
@@ -43,7 +58,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <GateActions>
         <p className="t-body mb-1 text-center text-muted">
           {mode === "google"
-            ? "Entra con tu cuenta de Google para continuar"
+            ? "Entra con Google o con el correo que registraste en TNT"
             : mode === "password"
               ? "Ingresa tu contraseña para continuar"
               : "Inicio de sesión desactivado en este entorno"}
@@ -67,6 +82,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             </button>
           </form>
         )}
+        {mode === "google" && <EmailLoginFlow next={next} open={emailLogin} />}
         {mode === "password" && <PasswordLoginForm next={next} />}
         {mode === "none" && devLogin && (
           <>

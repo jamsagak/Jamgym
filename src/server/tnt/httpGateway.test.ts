@@ -576,3 +576,42 @@ describe("HttpTntGateway: members/:id/photo", () => {
     expect(safeEtag(null)).toBeNull();
   });
 });
+
+describe("HttpTntGateway: auth/email-challenge (email sign-in)", () => {
+  const challenge = { challengeId: "6f1d2c3b-0a4e-4f5d-8c7b-1a2b3c4d5e6f", channel: "email", maskedDestination: "a***@example.com", expiresAt: "2026-12-13T10:10:00.000Z" };
+
+  it("POSTs only the email with the secret header and returns the challenge", async () => {
+    const { g, calls } = gateway([{ status: 200, body: challenge }]);
+    expect(await g.emailLoginChallenge("ana@example.com")).toEqual(challenge);
+    expect(calls[0]).toMatchObject({ method: "POST", url: `http://tnt-api.internal:3000${TNT_BASE_PATH}/auth/email-challenge`, body: { email: "ana@example.com" } });
+    expect(calls[0]!.headers[TNT_SECRET_HEADER]).toBe(SECRET);
+  });
+
+  it("an older TNT without the route (404 without the contract body) is `unsupported` and never trips the breaker", async () => {
+    const { g, calls, logs } = gateway(() => ({ status: 404, raw: "Cannot POST /api/integrations/jamgym/v1/auth/email-challenge" }), { threshold: 2 });
+    for (let i = 0; i < 4; i += 1) await expectKind(g.emailLoginChallenge("ana@example.com"), "unsupported");
+    expect(calls).toHaveLength(4);
+    expect(g.breaker.state()).toBe("closed");
+    expect(logs.join("\n")).not.toContain("ana@example.com");
+  });
+
+  it("429 → rate_limited, 400 invalid_email → invalid, 5xx → unavailable (one attempt: a POST is never retried)", async () => {
+    await expectKind(gateway([{ status: 429, body: { error: "too_many_requests" } }]).g.emailLoginChallenge("ana@example.com"), "rate_limited");
+    await expectKind(gateway([{ status: 400, body: { error: "invalid_email" } }]).g.emailLoginChallenge("bad"), "invalid");
+    const down = gateway([{ status: 503 }, { status: 200, body: challenge }]);
+    await expectKind(down.g.emailLoginChallenge("ana@example.com"), "unavailable");
+    expect(down.calls).toHaveLength(1);
+  });
+
+  it("a body outside the contract is `invalid`; errors never carry the email", async () => {
+    const { g, logs } = gateway([{ status: 200, body: { challengeId: "x", channel: "sms", maskedDestination: "a***" } }]);
+    const error = await g.emailLoginChallenge("ana@example.com").catch((e: Error) => e);
+    expect(isTntError(error, "invalid")).toBe(true);
+    expect(String((error as Error).message)).not.toContain("ana@example.com");
+    expect(logs.join("\n")).not.toContain("ana@example.com");
+  });
+
+  it("DisabledTntGateway: `disabled`", async () => {
+    await expectKind(new DisabledTntGateway().emailLoginChallenge(), "disabled");
+  });
+});

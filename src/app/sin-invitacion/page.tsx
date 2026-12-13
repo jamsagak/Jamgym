@@ -7,9 +7,9 @@ import { SignOutForm } from "@/components/profile/SignOutForm";
 import { brand } from "@/brand";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Sin invitación" };
+export const metadata = { title: "Sin acceso" };
 
-/** Public page for Google accounts that are not invited (or whose invitation was removed). */
+/** Public page for accounts that may not use the app (not a member, not invited, or the invitation was removed). */
 export default async function NotInvitedPage({ searchParams }: { searchParams: Promise<{ motivo?: string }> }) {
   const session = authSecret() ? await auth() : null;
   const tntDown = (await searchParams).motivo === "tnt";
@@ -20,17 +20,20 @@ export default async function NotInvitedPage({ searchParams }: { searchParams: P
         <GateMessage
           icon={tntDown ? CloudOff : MailQuestion}
           tone="warning"
-          title={tntDown ? "No pudimos comprobar tu membresía" : "Tu cuenta no tiene invitación"}
+          title={tntDown ? "No pudimos comprobar tu membresía" : "Esta cuenta no tiene acceso"}
         >
           {tntDown ? (
             <p>Ahora mismo no podemos consultar el sistema del gimnasio para confirmar que eres socio. Vuelve a intentarlo en unos minutos.</p>
           ) : (
             <>
               <p>
-                La app de {brand.name} es privada: pueden entrar los socios y el equipo del gimnasio con el email que registraron en
+                La app de {brand.name} es privada: pueden entrar los socios y el equipo del gimnasio con el correo que registraron en
                 recepción, y las personas invitadas.
               </p>
-              <p>Si eres socio, pide en recepción que revisen tu email o pídele a quien te habló de la app que te invite.</p>
+              <p>
+                Si eres socio, entra con Google usando ese correo, o elige «Entrar con mi correo» y te enviaremos un código. Si aun así no
+                puedes, pide en recepción que revisen tu correo o pídele a quien te habló de la app que te invite.
+              </p>
             </>
           )}
         </GateMessage>

@@ -57,7 +57,7 @@ export async function getActiveLink(userId: string, db: DbExecutor = getDb()): P
 }
 
 /** Creates the link (idempotent for the same member) and delivers routines a trainer prepared before. */
-async function createLink(userId: string, member: { id: string; code: string }, method: TntLinkMethod): Promise<TntMemberLinkRow> {
+export async function createLink(userId: string, member: { id: string; code: string }, method: TntLinkMethod): Promise<TntMemberLinkRow> {
   try {
     return await getDb().transaction(async (tx) => {
       // Same lock as sendRoutineToMember: routines queued for this member are all delivered below.

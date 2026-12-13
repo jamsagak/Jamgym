@@ -21,6 +21,7 @@ function gatewayWith(latestAccessEvent: TntGateway["latestAccessEvent"]): TntGat
     getMemberSummary: never,
     requestLinkChallenge: never,
     verifyLinkChallenge: never,
+    emailLoginChallenge: never,
     resolveStaffByEmail: never,
     trainerMemberLookup: never,
     latestAccessEvent: vi.fn(latestAccessEvent),

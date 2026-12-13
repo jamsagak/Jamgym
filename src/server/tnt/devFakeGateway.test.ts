@@ -100,3 +100,20 @@ describe("DevFakeTntGateway access demo denial scenarios", () => {
     expect(result).toMatchObject({ supported: true, event: { outcome: "denied", reason } });
   });
 });
+
+describe("DevFakeTntGateway email sign-in", () => {
+  const g = new DevFakeTntGateway();
+
+  it("a demo member's email gets a challenge that verifies with the fake code", async () => {
+    const c = await g.emailLoginChallenge(" Socia@Example.com ");
+    expect(c).toMatchObject({ channel: "email", maskedDestination: "s***@example.com" });
+    expect(await g.verifyLinkChallenge({ challengeId: c.challengeId, otp: "123456" })).toEqual({ memberId: "demo-member-1001" });
+  });
+
+  it("any other email gets the same answer, and its challenge never verifies", async () => {
+    const c = await g.emailLoginChallenge("nadie@example.com");
+    expect(Object.keys(c).sort()).toEqual(["challengeId", "channel", "expiresAt", "maskedDestination"]);
+    expect(c.maskedDestination).toBe("n***@example.com");
+    expect(await kindOf(g.verifyLinkChallenge({ challengeId: c.challengeId, otp: "123456" }))).toBe("otp_invalid");
+  });
+});

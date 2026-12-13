@@ -830,6 +830,51 @@ export const tntIdentityChecks = pgTable("tnt_identity_checks", {
 });
 
 /**
+ * Pre-login "sign in with my email" challenges (src/server/auth/emailLogin.ts). The id is
+ * random and is the only thing the browser holds (an httpOnly cookie). `email` is the
+ * normalised address, kept only until the sign-in completes or the row expires (rows are
+ * deleted on success, after too many wrong codes, and when expired). After TNT verified
+ * the code the row holds the member and the SHA-256 of a one-time server-side proof that
+ * the Credentials provider consumes exactly once.
+ */
+export const loginChallenges = pgTable(
+  "login_challenges",
+  {
+    id: uuid("id").primaryKey(),
+    /** HMAC of the normalised email (rate limits, replacing an earlier pending row). */
+    emailHash: text("email_hash").notNull(),
+    email: text("email").notNull(),
+    tntChallengeId: text("tnt_challenge_id").notNull(),
+    maskedDestination: text("masked_destination").notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    /** Set once TNT verified the code. */
+    tntMemberId: text("tnt_member_id"),
+    memberCode: text("member_code"),
+    memberName: text("member_name"),
+    proofHash: text("proof_hash"),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("login_challenges_email_hash_idx").on(t.emailHash), index("login_challenges_expires_idx").on(t.expiresAt)],
+);
+
+/**
+ * Database-backed rate limit hits (shared by every server process, unlike the in-memory
+ * limiter). `bucket` is a hashed key such as `login-email:<hmac>` or `login-ip:<hmac>`:
+ * never a plain email or IP. Rows older than a day are deleted when new ones are added.
+ */
+export const rateLimitEvents = pgTable(
+  "rate_limit_events",
+  {
+    id: id(),
+    bucket: text("bucket").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("rate_limit_events_bucket_idx").on(t.bucket, t.createdAt), index("rate_limit_events_created_idx").on(t.createdAt)],
+);
+
+/**
  * Last membership summary TNT returned for a linked person (stale-while-revalidate).
  * The access QR payload is NOT stored here: /acceso asks TNT on every online open
  * and the device keeps its own offline copy.

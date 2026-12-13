@@ -145,6 +145,7 @@ describe.skipIf(!TEST_URL)("membership gate (real database, real currentUser, fa
       },
       requestLinkChallenge: () => Promise.reject(new port.TntError("disabled", "link/challenge")),
       verifyLinkChallenge: () => Promise.reject(new port.TntError("disabled", "link/verify")),
+      emailLoginChallenge: () => Promise.reject(new port.TntError("disabled", "auth/email-challenge")),
       async resolveStaffByEmail(email) {
         if (tnt.down) throw unavailable("staff/resolve-email");
         const role = tnt.staff.get(email);
