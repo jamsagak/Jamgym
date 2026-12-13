@@ -2,9 +2,10 @@
 
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { deleteBodyWeightAction, logBodyWeightAction, updateBodyWeightAction } from "@/app/cuerpo/actions";
 import { BottomSheet } from "@/components/routine/BottomSheet";
+import { FormError } from "@/components/ui/FormError";
 import { useToast } from "@/components/ui/Toast";
 import { formatDecimal } from "@/lib/formatNumber";
 
@@ -17,7 +18,8 @@ export interface WeighInEntry {
 
 /**
  * "Registrar peso": manual weigh-in (kg + date, today by default). With `entry` it corrects that
- * weigh-in instead (BHC-03).
+ * weigh-in instead (BHC-03). It always renders inside a bottom sheet, so errors show inline (a
+ * toast would sit behind the sheet's backdrop).
  */
 export function WeightForm({
   today,
@@ -35,6 +37,7 @@ export function WeightForm({
   const initial = entry?.weightKg ?? lastKg;
   const [weight, setWeight] = useState(initial ? formatDecimal(initial).replace(/\./g, "") : "");
   const [date, setDate] = useState(entry?.measuredOn ?? today);
+  const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   return (
@@ -43,6 +46,7 @@ export function WeightForm({
       onSubmit={(e) => {
         e.preventDefault();
         const weightKg = Number(weight.replace(",", "."));
+        setError(null);
         startTransition(async () => {
           const result = entry
             ? await updateBodyWeightAction({ id: entry.id, weightKg, measuredOn: date })
@@ -55,7 +59,7 @@ export function WeightForm({
             router.refresh();
             onSaved?.();
           } else {
-            show({ title: result.error, variant: "error" });
+            setError(result.error);
           }
         });
       }}
@@ -80,6 +84,7 @@ export function WeightForm({
           <input type="date" required max={today} value={date} onChange={(e) => setDate(e.target.value)} className="input" />
         </label>
       </div>
+      {error && <FormError>{error}</FormError>}
       <button type="submit" disabled={pending} className="btn-primary btn-lg w-full">
         {entry ? (
           "Guardar cambios"
@@ -95,23 +100,55 @@ export function WeightForm({
 
 /**
  * One row of the weigh-in history as a button: it opens the weigh-in to correct it or, after a
- * confirmation, delete it (BHC-03). `children` is the row's content.
+ * confirmation, delete it (BHC-03). `children` is the row's content. `canDelete` is false for the
+ * only weigh-in left, which can be corrected but not deleted.
  */
-export function WeighInRow({ entry, today, label, children }: { entry: WeighInEntry; today: string; label: string; children: React.ReactNode }) {
+export function WeighInRow({
+  entry,
+  today,
+  label,
+  canDelete,
+  children,
+}: {
+  entry: WeighInEntry;
+  today: string;
+  label: string;
+  canDelete: boolean;
+  children: React.ReactNode;
+}) {
   const { show } = useToast();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const confirmText = useId();
+  const deleteRef = useRef<HTMLButtonElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  // The footer swaps between "Borrar registro" and the confirmation: move focus with it so it
+  // never falls back to <body>.
+  const moveFocus = useRef(false);
+  useEffect(() => {
+    if (!moveFocus.current) return;
+    moveFocus.current = false;
+    (confirming ? confirmRef : deleteRef).current?.focus();
+  }, [confirming]);
+  const toggleConfirm = (next: boolean) => {
+    moveFocus.current = true;
+    setError(null);
+    setConfirming(next);
+  };
   const close = () => {
     setOpen(false);
     setConfirming(false);
+    setError(null);
   };
   const remove = () =>
     startTransition(async () => {
+      setError(null);
       const result = await deleteBodyWeightAction(entry.id);
       if (!result.ok) {
-        show({ title: result.error, variant: "error" });
+        setError(result.error);
         return;
       }
       show({ title: "Registro de peso borrado", variant: "info" });
@@ -124,7 +161,7 @@ export function WeighInRow({ entry, today, label, children }: { entry: WeighInEn
         type="button"
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
-        aria-label={`${label}. Corregir o borrar`}
+        aria-label={`${label}. ${canDelete ? "Corregir o borrar" : "Corregir"}`}
         className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-raised active:bg-raised"
       >
         {children}
@@ -136,18 +173,30 @@ export function WeighInRow({ entry, today, label, children }: { entry: WeighInEn
           subtitle={label}
           onClose={close}
           footer={
-            confirming ? (
+            !canDelete ? (
+              <p className="t-meta text-center">Es tu único registro de peso: puedes corregirlo, pero no borrarlo.</p>
+            ) : confirming ? (
               <div className="flex flex-col gap-2">
-                <p className="t-meta">Se borra de tu historial y tu peso actual pasa a ser el registro más reciente que quede.</p>
-                <button type="button" onClick={remove} disabled={pending} className="btn-secondary h-12 w-full text-base text-danger">
+                <p id={confirmText} className="t-meta">
+                  Se borra de tu historial y tu peso actual pasa a ser el registro más reciente que quede.
+                </p>
+                {error && <FormError>{error}</FormError>}
+                <button
+                  ref={confirmRef}
+                  type="button"
+                  onClick={remove}
+                  disabled={pending}
+                  aria-describedby={confirmText}
+                  className="btn-secondary h-12 w-full text-base text-danger"
+                >
                   <Trash2 className="size-4" aria-hidden="true" /> Sí, borrar este registro
                 </button>
-                <button type="button" onClick={() => setConfirming(false)} className="btn-ghost w-full">
+                <button type="button" onClick={() => toggleConfirm(false)} className="btn-ghost w-full">
                   Cancelar
                 </button>
               </div>
             ) : (
-              <button type="button" onClick={() => setConfirming(true)} className="btn-ghost h-12 w-full text-base text-danger">
+              <button ref={deleteRef} type="button" onClick={() => toggleConfirm(true)} className="btn-ghost h-12 w-full text-base text-danger">
                 <Trash2 className="size-4" aria-hidden="true" /> Borrar registro
               </button>
             )

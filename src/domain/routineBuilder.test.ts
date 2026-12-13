@@ -314,6 +314,40 @@ describe("buildStarterRoutine: deconditioned starts, compounds and short session
     for (const e of squats) expect(e.repMax).toBeLessThanOrEqual(10);
   });
 
+  it("isolation machines (adductors, abductors, pec deck) never lead a day and keep the accessory range", () => {
+    const MACHINES: CatalogExercise[] = [
+      ...GYM,
+      ex("Aductores en máquina", "legs", "Máquina", 12, 20),
+      ex("Abductores en máquina", "glutes", "Máquina", 12, 20),
+      ex("Contractora", "chest", "Máquina", 10, 15),
+    ];
+    const machineById = new Map(MACHINES.map((e) => [e.id, e]));
+    const isolationMachine = /^(Aductores en máquina|Abductores en máquina|Contractora)$/;
+    const strength = repRanges("strength");
+    const cases = [
+      { ...base, catalog: MACHINES, reps: strength, trainingDays: [1, 2, 3, 4, 5, 6], split: recommendSplit(6, 75, "advanced"), conservativeStart: false },
+      { ...base, catalog: MACHINES, reps: strength, trainingDays: [1, 2, 3, 4, 5], split: recommendSplit(5, 60, "intermediate"), conservativeStart: false },
+      { ...base, catalog: MACHINES, reps: repRanges("strength", [], { deconditioned: true }), deconditioned: true },
+      { ...base, catalog: MACHINES, reps: repRanges("strength", [], { deconditioned: true }), deconditioned: true, trainingDays: [1, 2, 3, 4, 5], split: recommendSplit(5, 45, "beginner") },
+    ];
+    for (const input of cases) {
+      const routine = buildStarterRoutine(input);
+      for (const day of routine.days) {
+        const list = day.exercises.map((e) => ({ ...e, exercise: machineById.get(e.exerciseId)! }));
+        // The day's main lifts are real compounds.
+        for (const main of list.slice(0, 2).filter((e) => e.exercise.type === "strength")) {
+          expect(isolationMachine.test(main.exercise.name), `${day.title}: ${main.exercise.name}`).toBe(false);
+        }
+        for (const e of list.filter((x) => isolationMachine.test(x.exercise.name))) {
+          expect({ repMin: e.repMin, repMax: e.repMax }).toEqual({ repMin: input.reps.accessory.min, repMax: input.reps.accessory.max });
+        }
+      }
+    }
+    // The 6-day strength split does program them, as accessories.
+    const sixDay = buildStarterRoutine(cases[0]!).days.flatMap((d) => d.exercises.map((e) => machineById.get(e.exerciseId)!.name));
+    expect(sixDay.some((name) => isolationMachine.test(name))).toBe(true);
+  });
+
   it("30-minute sessions get no cardio block on strength days; longer ones keep it", () => {
     const cardioDays = (r: ReturnType<typeof buildStarterRoutine>) =>
       r.days.filter((d) => d.exercises.some((e) => gymById.get(e.exerciseId)!.type === "cardio")).length;

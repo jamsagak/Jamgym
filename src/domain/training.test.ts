@@ -37,6 +37,10 @@ describe("isCompoundExercise", () => {
     expect(isCompoundExercise(ex("Aperturas en polea", "chest", "Polea"))).toBe(false);
     expect(isCompoundExercise(ex("Elevaciones laterales", "shoulders", "Mancuernas"))).toBe(false);
     expect(isCompoundExercise(ex("Curl con barra", "biceps", "Barra"))).toBe(false);
+    expect(isCompoundExercise(ex("Aductores en máquina", "legs", "Máquina"))).toBe(false);
+    expect(isCompoundExercise(ex("Abductores en máquina", "glutes", "Máquina"))).toBe(false);
+    expect(isCompoundExercise(ex("Contractora", "chest", "Máquina"))).toBe(false);
+    expect(isCompoundExercise(ex("Máquina abductora", "glutes", "Máquina"))).toBe(false);
     expect(isCompoundExercise(ex("Caminata en cinta", "cardio", "Cinta"))).toBe(false);
   });
 });

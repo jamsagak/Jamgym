@@ -16,7 +16,7 @@ import { UserFacingError } from "../errors";
 import { logBodyWeightSchema, updateBodyWeightSchema, type LogBodyWeightInput, type UpdateBodyWeightInput } from "../schemas";
 import { syncProfileWeight } from "./currentWeight";
 import { getRecentDailyMetrics, getRecoveryHint, type DayMetrics } from "./metrics";
-import { listWeightLogs } from "./repository";
+import { countWeightLogs, listWeightLogs } from "./repository";
 
 export type { DayMetrics };
 
@@ -118,17 +118,21 @@ export interface BodyOverview {
   last7: DayMetrics[];
   recovery: RecoveryHint | null;
   watchWorkouts: WatchWorkout[];
+  /** False with a single weigh-in left: it can only be corrected (see deleteBodyWeight). */
+  canDeleteWeighIn: boolean;
 }
 
 export async function getBodyOverview(userId: string): Promise<BodyOverview> {
   const db = getDb();
   const date = today();
-  const [profile, weights, last7, recovery, watchWorkouts] = await Promise.all([
+  const [profile, weights, last7, recovery, watchWorkouts, weighInCount] = await Promise.all([
     ensureProfileRow(db, userId),
     listWeightLogs(db, userId, addDays(date, -365)),
     getRecentDailyMetrics(userId, 7, date, db),
     getRecoveryHint(userId, date, db),
     listWatchWorkouts(userId, 5, db),
+    // The history above covers one year; older weigh-ins still count for deleting.
+    countWeightLogs(db, userId),
   ]);
   // The latest weigh-in drives the guidelines (weights are sorted oldest first).
   const latestKg = currentBodyweightKg(weights.at(-1)?.weightKg ?? null, profile.bodyweightKg);
@@ -143,6 +147,7 @@ export async function getBodyOverview(userId: string): Promise<BodyOverview> {
     last7,
     recovery,
     watchWorkouts,
+    canDeleteWeighIn: weighInCount > 1,
   };
 }
 

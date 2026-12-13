@@ -127,11 +127,13 @@ describe.skipIf(!TEST_URL)("body weight source of truth (real database)", () => 
     await expect(body.updateBodyWeight(other, { id: wrong.id, weightKg: 60, measuredOn: "2026-01-12" })).rejects.toThrow(/ya no existe/);
     expect(await body.deleteBodyWeight(other, wrong.id)).toBe(false);
 
+    expect((await body.getBodyOverview(uid)).canDeleteWeighIn).toBe(true);
     expect(await body.deleteBodyWeight(uid, wrong.id)).toBe(true);
     expect((await athlete.getProfile(uid)).bodyweightKg).toBe(80);
     expect(await body.deleteBodyWeight(uid, wrong.id)).toBe(false);
 
-    // The last weigh-in stays: the plan needs a body weight.
+    // The last weigh-in stays: the plan needs a body weight (the page hides "Borrar registro").
+    expect((await body.getBodyOverview(uid)).canDeleteWeighIn).toBe(false);
     const [last] = await db.select({ id: schema.bodyWeightLogs.id }).from(schema.bodyWeightLogs).where(orm.eq(schema.bodyWeightLogs.userId, uid));
     await expect(body.deleteBodyWeight(uid, last!.id)).rejects.toThrow(/único registro/);
     await expect(body.updateBodyWeight(uid, { id: last!.id, weightKg: 80, measuredOn: "2999-01-01" })).rejects.toThrow(/futuro/);

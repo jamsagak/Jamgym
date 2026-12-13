@@ -1,5 +1,5 @@
 /** Queries over body weight logs and daily watch metrics, always scoped by user. */
-import { and, asc, between, desc, eq, gte, isNotNull } from "drizzle-orm";
+import { and, asc, between, count, desc, eq, gte, isNotNull } from "drizzle-orm";
 import type { DbExecutor } from "@/db/client";
 import { bodyWeightLogs, dailyMetrics, type DailyMetricsRow } from "@/db/schema";
 
@@ -27,6 +27,12 @@ export async function getStepsForMissions(
   if (!any) return null;
   const rows = await getDailyMetricsBetween(db, userId, start, end);
   return rows.map((r) => r.steps ?? 0);
+}
+
+/** All of the user's weigh-ins, whatever their date. */
+export async function countWeightLogs(db: DbExecutor, userId: string): Promise<number> {
+  const [row] = await db.select({ n: count() }).from(bodyWeightLogs).where(eq(bodyWeightLogs.userId, userId));
+  return row?.n ?? 0;
 }
 
 export async function listWeightLogs(db: DbExecutor, userId: string, since?: string) {

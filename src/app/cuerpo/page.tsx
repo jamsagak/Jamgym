@@ -53,6 +53,7 @@ export default async function BodyPage() {
         <WeighInRow
           entry={{ id: w.id, weightKg: w.weightKg, measuredOn: w.measuredOn }}
           today={body.today}
+          canDelete={body.canDeleteWeighIn}
           label={`${capitalize(formatDayLabel(w.measuredOn, "header"))}: ${kg(w.weightKg)} kg`}
         >
           <span className="t-headline flex-1 text-[15px]">{formatDayLabel(w.measuredOn, "short")}</span>

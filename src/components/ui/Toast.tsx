@@ -76,7 +76,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={{ show, showAchievements }}>
       {children}
-      <div className="pointer-events-none fixed inset-x-0 top-[max(0.75rem,env(safe-area-inset-top))] z-50 mx-auto flex max-w-md flex-col gap-2 px-4">
+      {/* Above bottom sheets (z-[70]) so a toast fired from a sheet is not hidden by its backdrop; below the skip link (z-[90]). */}
+      <div className="pointer-events-none fixed inset-x-0 top-[max(0.75rem,env(safe-area-inset-top))] z-[80] mx-auto flex max-w-md flex-col gap-2 px-4">
         {toasts.map((t) => (
           <div
             key={t.id}

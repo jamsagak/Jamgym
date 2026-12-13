@@ -210,7 +210,7 @@ export function WheelPicker({
         <Plus className="size-5" strokeWidth={1.75} aria-hidden />
       </button>
       <p id={hintId} className="sr-only">
-        {parse ? "Desliza, usa las flechas o los botones, o pulsa Enter para escribir el número." : "Desliza, usa las flechas o los botones."}
+        {parse ? "Desliza, usa las flechas o los botones, o presiona Enter para escribir el número." : "Desliza, usa las flechas o los botones."}
       </p>
     </div>
   );
