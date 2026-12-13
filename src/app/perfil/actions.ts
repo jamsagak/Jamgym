@@ -2,10 +2,12 @@
 
 /** Invitation management (admins) and the Google Health connection. The acting user comes from the session. */
 import { revalidatePath } from "next/cache";
+import { today } from "@/server/clock";
 import { toUserMessage } from "@/server/errors";
 import { isHealthEnabled } from "@/server/health/config";
 import { disconnectHealth } from "@/server/health/connection";
 import { syncGoogleHealth, type SyncResult } from "@/server/health/sync";
+import { adminUnlinkTnt, findLinkedAccountForAdmin } from "@/server/tnt/links";
 import { grantTrainerManually, revokeTrainer } from "@/server/trainer/profiles";
 import { requireUser } from "@/server/users/currentUser";
 import { addInvite, removeInvite, setCoachAccess } from "@/server/users/service";
@@ -98,4 +100,40 @@ export async function grantTrainerAction(input: { email: string; tntStaffId: str
 
 export async function revokeTrainerAction(userId: string): Promise<ActionResult> {
   return run((actor) => revokeTrainer(actor, String(userId)));
+}
+
+// ---------------------------------------------------------------------------
+// TNT links (admins, support cases such as a wrong link). Members cannot unlink.
+// ---------------------------------------------------------------------------
+
+export interface LinkedAccountView {
+  userId: string;
+  label: string;
+  email: string | null;
+  memberCode: string;
+  /** Local `YYYY-MM-DD` (app time zone). */
+  linkedOn: string;
+}
+
+export async function findLinkedAccountAction(query: string): Promise<ActionResult<LinkedAccountView | null>> {
+  const actor = await requireUser();
+  try {
+    const found = await findLinkedAccountForAdmin(actor, String(query ?? ""));
+    return {
+      ok: true,
+      data: found && {
+        userId: found.userId,
+        label: found.name || found.email || "Sin nombre",
+        email: found.email,
+        memberCode: found.memberCode,
+        linkedOn: today(found.linkedAt),
+      },
+    };
+  } catch (error) {
+    return { ok: false, error: toUserMessage(error) };
+  }
+}
+
+export async function adminUnlinkTntAction(userId: string): Promise<ActionResult> {
+  return run((actor) => adminUnlinkTnt(actor, String(userId)));
 }

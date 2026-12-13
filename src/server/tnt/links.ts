@@ -12,8 +12,9 @@
  */
 import { and, eq, gt, isNull, lt, sql } from "drizzle-orm";
 import { getDb, type DbExecutor } from "@/db/client";
-import { tntLinkChallenges, tntMemberLinks, tntMembershipCache, type TntLinkMethod, type TntMemberLinkRow } from "@/db/schema";
+import { adminAuditLog, tntLinkChallenges, tntMemberLinks, tntMembershipCache, users, type TntLinkMethod, type TntMemberLinkRow } from "@/db/schema";
 import { CHALLENGE_TTL_MINUTES, isDocumentType, MAX_OTP_ATTEMPTS, normalizeDocumentNumber, normalizeMemberCode, normalizeOtp } from "@/domain/tntLink";
+import { isValidEmail, normalizeEmail } from "@/lib/auth";
 import { isUniqueViolation, UserFacingError } from "../errors";
 import { createRateLimiter } from "../rateLimit";
 import { deliverPendingRoutines, lockTntMember } from "../trainer/assignments";
@@ -25,6 +26,8 @@ export const TNT_DISABLED_MESSAGE = "La conexión con TNT todavía no está acti
 export const NO_CONTACT_MESSAGE =
   "No tienes un email registrado en TNT, así que no podemos enviarte el código. Acércate a recepción para actualizar tus datos.";
 const ALREADY_LINKED_MESSAGE = "Esta membresía ya está vinculada a otra cuenta. Si crees que es un error, acércate a recepción.";
+/** Members cannot unlink themselves: reception asks an admin (adminUnlinkTnt). */
+const OTHER_LINK_MESSAGE = "Tu cuenta ya está vinculada a otra membresía. Acércate a recepción para cambiar la membresía vinculada.";
 
 /** Spanish message for a TNT failure (never includes request data). */
 export function tntErrorMessage(error: unknown, notFound = "No encontramos tu membresía en TNT."): string {
@@ -65,7 +68,7 @@ export async function createLink(userId: string, member: { id: string; code: str
       const current = await getActiveLink(userId, tx);
       if (current) {
         if (current.tntMemberId === member.id) return current;
-        throw new UserFacingError("Tu cuenta ya está vinculada a otra membresía. Desvincúlala primero desde Perfil.");
+        throw new UserFacingError(OTHER_LINK_MESSAGE);
       }
       const [taken] = await tx
         .select({ id: tntMemberLinks.id })
@@ -83,7 +86,7 @@ export async function createLink(userId: string, member: { id: string; code: str
     // A concurrent link won the race. Same user and member (double submit): it is done.
     const current = await getActiveLink(userId);
     if (current?.tntMemberId === member.id) return current;
-    if (current) throw new UserFacingError("Tu cuenta ya está vinculada a otra membresía. Desvincúlala primero desde Perfil.");
+    if (current) throw new UserFacingError(OTHER_LINK_MESSAGE);
     throw new UserFacingError(ALREADY_LINKED_MESSAGE);
   }
 }
@@ -238,14 +241,79 @@ export async function verifyOtpChallenge(userId: string, rawOtp: unknown, now: D
 // Unlink
 // ---------------------------------------------------------------------------
 
-/** Ends the link (history kept) and forgets the cached membership. */
+/** Ends the user's active link inside `tx` (history kept) and forgets the cached membership. */
+async function revokeLink(tx: DbExecutor, userId: string, now: Date): Promise<TntMemberLinkRow | null> {
+  const [revoked] = await tx
+    .update(tntMemberLinks)
+    .set({ revokedAt: now })
+    .where(and(eq(tntMemberLinks.userId, userId), isNull(tntMemberLinks.revokedAt)))
+    .returning();
+  await tx.delete(tntMembershipCache).where(eq(tntMembershipCache.userId, userId));
+  await tx.delete(tntLinkChallenges).where(eq(tntLinkChallenges.userId, userId));
+  return revoked ?? null;
+}
+
+/** Ends the link (history kept) and forgets the cached membership. Members have no way to call it. */
 export async function unlinkTnt(userId: string, now: Date = new Date()): Promise<void> {
+  await getDb().transaction((tx) => revokeLink(tx, userId, now).then(() => undefined));
+}
+
+// ---------------------------------------------------------------------------
+// Admin support: find and end a member's link (e.g. a wrong link), audited
+// ---------------------------------------------------------------------------
+
+export interface AdminLinkedAccount {
+  userId: string;
+  name: string | null;
+  email: string | null;
+  memberCode: string;
+  linkedAt: Date;
+}
+
+function requireAdmin(actor: { isAdmin: boolean }): void {
+  if (!actor.isAdmin) throw new UserFacingError("Solo un administrador puede desvincular socios.");
+}
+
+/** The active link of the account with this email, or of this TNT member code (null when none). */
+export async function findLinkedAccountForAdmin(actor: { isAdmin: boolean }, rawQuery: string): Promise<AdminLinkedAccount | null> {
+  requireAdmin(actor);
+  const query = String(rawQuery ?? "").trim();
+  const email = query.includes("@") ? normalizeEmail(query) : null;
+  if (email !== null && !isValidEmail(email)) throw new UserFacingError("Escribe un email válido o un código de socio.");
+  const code = email === null ? normalizeMemberCode(query) : null;
+  if (email === null && !code) throw new UserFacingError("Escribe un email válido o un código de socio.");
+  const [row] = await getDb()
+    .select({
+      userId: users.id,
+      name: users.name,
+      email: users.email,
+      memberCode: tntMemberLinks.memberCode,
+      linkedAt: tntMemberLinks.linkedAt,
+    })
+    .from(tntMemberLinks)
+    .innerJoin(users, eq(users.id, tntMemberLinks.userId))
+    .where(and(isNull(tntMemberLinks.revokedAt), email !== null ? eq(users.email, email) : eq(tntMemberLinks.memberCode, code!)))
+    .limit(1);
+  return row ?? null;
+}
+
+/**
+ * Admin support action: ends `userId`'s TNT link (history kept, cached membership cleared)
+ * and writes an admin_audit_log row with the TNT member id and code. The person can link
+ * again afterwards (for example to the right membership).
+ */
+export async function adminUnlinkTnt(actor: { id: string; isAdmin: boolean }, userId: string, now: Date = new Date()): Promise<void> {
+  requireAdmin(actor);
+  if (!/^[0-9a-f-]{36}$/i.test(String(userId))) throw new UserFacingError("Esa cuenta no tiene una membresía vinculada.");
   await getDb().transaction(async (tx) => {
-    await tx
-      .update(tntMemberLinks)
-      .set({ revokedAt: now })
-      .where(and(eq(tntMemberLinks.userId, userId), isNull(tntMemberLinks.revokedAt)));
-    await tx.delete(tntMembershipCache).where(eq(tntMembershipCache.userId, userId));
-    await tx.delete(tntLinkChallenges).where(eq(tntLinkChallenges.userId, userId));
+    const revoked = await revokeLink(tx, userId, now);
+    if (!revoked) throw new UserFacingError("Esa cuenta no tiene una membresía vinculada.");
+    await tx.insert(adminAuditLog).values({
+      actorUserId: actor.id,
+      targetUserId: userId,
+      action: "tnt_unlink",
+      details: { tntMemberId: revoked.tntMemberId, memberCode: revoked.memberCode },
+      at: now,
+    });
   });
 }

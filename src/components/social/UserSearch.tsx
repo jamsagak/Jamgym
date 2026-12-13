@@ -12,7 +12,7 @@ import { FormError } from "@/components/ui/FormError";
 const RELATION_LABELS: Partial<Record<PublicSearchResult["relation"], string>> = {
   friends: "Amigos",
   request_sent: "Solicitud enviada",
-  request_received: "Te ha enviado una solicitud",
+  request_received: "Te envió una solicitud",
 };
 
 /** "Buscar": username search (exact from 3 characters, prefix from 5). Never by email. */
@@ -75,12 +75,12 @@ export function UserSearch() {
                 <PersonName name={r.name} username={r.username} className="flex-1" />
                 {RELATION_LABELS[r.relation] && <span className="chip shrink-0">{RELATION_LABELS[r.relation]}</span>}
               </Link>
-              {r.relation === "none" && (
+              {(r.relation === "none" || r.relation === "request_received") && (
                 <FriendActions
                   username={r.username}
                   displayName={r.name || `@${r.username}`}
-                  relation="none"
-                  requestId={null}
+                  relation={r.relation}
+                  requestId={r.requestId}
                   compact
                   onChanged={() => setVersion((v) => v + 1)}
                 />

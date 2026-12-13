@@ -41,6 +41,7 @@ const STATUS_CHIP: Record<string, { label: string; className: string }> = {
   accepted: { label: "Aceptada", className: "bg-success/12 text-success" },
   rejected: { label: "Rechazada", className: "bg-danger/12 text-danger" },
   pending_link: { label: "Se entregará al vincular", className: "bg-tint text-muted" },
+  expired: { label: "Venció sin entregarse", className: "bg-tint text-muted" },
 };
 
 const label = <K extends string>(map: Record<K, string>, value: string | null | undefined) => (value ? (map[value as K] ?? value) : "—");

@@ -19,6 +19,7 @@ import { today } from "../clock";
 import { getTrainingStreak } from "../gamification/service";
 import { getActiveRoutine, getCycleStatus, type RoutineView } from "../routines/service";
 import { recentWorkouts, topPrs, weightTrend, type FriendWorkoutSummary } from "../social/profile";
+import { expirePendingRoutines } from "./assignments";
 import type { TrainerContext } from "./profiles";
 import { assertMemberScope, writeTrainerAudit, type AuditMeta, type MemberScope } from "./scope";
 import { customAvatarColumns, personImage } from "../users/avatars";
@@ -45,7 +46,8 @@ export interface TrainerMemberProfile {
 export interface TrainerRoutineStatusItem {
   id: string;
   name: string;
-  status: RoutineStatus | "pending_link";
+  /** `pending_link`: waiting for the member to link; `expired`: it waited too long and will not be delivered. */
+  status: RoutineStatus | "pending_link" | "expired";
   createdAt: Date;
   respondedAt: Date | null;
 }
@@ -72,8 +74,14 @@ export async function getTrainerMemberView(trainer: TrainerContext, tntMemberId:
   const member = await assertMemberScope(trainer, tntMemberId, now, db, meta);
   await writeTrainerAudit(db, trainer, { tntMemberId: member.tntMemberId, memberUserId: member.memberUserId, action: "view" }, meta);
 
+  await expirePendingRoutines(db, member.tntMemberId, now);
   const sentPending = await db
-    .select({ id: pendingTrainerRoutines.id, name: pendingTrainerRoutines.name, createdAt: pendingTrainerRoutines.createdAt })
+    .select({
+      id: pendingTrainerRoutines.id,
+      name: pendingTrainerRoutines.name,
+      createdAt: pendingTrainerRoutines.createdAt,
+      expiredAt: pendingTrainerRoutines.expiredAt,
+    })
     .from(pendingTrainerRoutines)
     .where(
       and(
@@ -83,7 +91,11 @@ export async function getTrainerMemberView(trainer: TrainerContext, tntMemberId:
       ),
     )
     .orderBy(desc(pendingTrainerRoutines.createdAt));
-  const pendingItems: TrainerRoutineStatusItem[] = sentPending.map((p) => ({ ...p, status: "pending_link", respondedAt: null }));
+  const pendingItems: TrainerRoutineStatusItem[] = sentPending.map(({ expiredAt, ...p }) => ({
+    ...p,
+    status: expiredAt ? "expired" : "pending_link",
+    respondedAt: expiredAt,
+  }));
 
   const userId = member.memberUserId;
   if (!userId) return { member, image: null, training: null, sent: pendingItems };

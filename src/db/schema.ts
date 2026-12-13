@@ -664,6 +664,7 @@ export const NOTIFICATION_TYPES = [
   "session_invite",
   "session_accepted",
   "session_cancelled",
+  "session_declined",
   "duo_completed",
   "challenge_invite",
   "challenge_accepted",
@@ -1021,7 +1022,9 @@ export const trainerTemplates = pgTable(
 
 /**
  * A routine a trainer prepared for a TNT member who has not linked the app yet. When
- * that member links, it becomes a proposed routine (and a notification).
+ * that member links, it becomes a proposed routine (and a notification). A routine still
+ * waiting after PENDING_ROUTINE_TTL_DAYS (server/trainer/assignments.ts), or whose trainer
+ * lost the role, is marked `expired_at` and never delivered; the row is kept.
  */
 export const pendingTrainerRoutines = pgTable(
   "pending_trainer_routines",
@@ -1037,8 +1040,31 @@ export const pendingTrainerRoutines = pgTable(
     createdAt: createdAt(),
     deliveredAt: timestamp("delivered_at", { withTimezone: true }),
     deliveredRoutineId: uuid("delivered_routine_id").references(() => routines.id, { onDelete: "set null" }),
+    expiredAt: timestamp("expired_at", { withTimezone: true }),
   },
   (t) => [index("pending_trainer_routines_member_idx").on(t.tntMemberId)],
+);
+
+/** `tnt_unlink`: an admin ended a member's TNT link (support case, e.g. a wrong link). */
+export const ADMIN_AUDIT_ACTIONS = ["tnt_unlink"] as const;
+export type AdminAuditAction = (typeof ADMIN_AUDIT_ACTIONS)[number];
+
+/**
+ * Append-only log of admin support actions on someone else's account. No foreign keys
+ * (rows outlive accounts) and a trigger rejects UPDATE, DELETE and TRUNCATE.
+ * `details` holds ids and codes only (e.g. the TNT member code), never personal data.
+ */
+export const adminAuditLog = pgTable(
+  "admin_audit_log",
+  {
+    id: id(),
+    actorUserId: uuid("actor_user_id").notNull(),
+    targetUserId: uuid("target_user_id"),
+    action: text("action").$type<AdminAuditAction>().notNull(),
+    details: jsonb("details").$type<Record<string, string | null>>().notNull().default({}),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("admin_audit_log_target_idx").on(t.targetUserId, t.at)],
 );
 
 export type UserRow = typeof users.$inferSelect;

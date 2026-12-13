@@ -202,13 +202,15 @@ describe.skipIf(!TEST_URL)("train together: session invites (real database)", ()
       expect((await invites.listTrainingInvites(u.b)).upcoming).toMatchObject([{ id, state: "accepted", direction: "in" }]);
     });
 
-    it("decline notifies nobody, and the same date cannot be re-sent", async () => {
+    it("decline tells the inviter, and the same date cannot be re-sent", async () => {
       await befriend(u.a, "ana", u.b, "beto");
       const { id } = await invites.sendTrainingInvite(u.a, "beto", { date: day(2), time: "07:00" });
       await invites.respondTrainingInvite(u.b, id, "decline");
 
       expect((await inviteRow(id)).status).toBe("declined");
-      expect((await notificationsOf(u.a)).filter((n) => n.type.startsWith("session_"))).toEqual([]);
+      expect(await togetherNotes(u.a)).toMatchObject([
+        { type: "session_declined", read: false, href: "/juntos#sesiones", text: `beto no puede esta vez (entreno del ${formatShortDate(day(2))}).` },
+      ]);
       expect(await togetherNotes(u.b)).toMatchObject([{ type: "session_invite", read: true }]);
       expect(await invites.listTrainingInvites(u.a)).toMatchObject({ sent: [], upcoming: [] });
 

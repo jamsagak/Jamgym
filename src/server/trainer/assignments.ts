@@ -4,9 +4,10 @@
  * notification → the member accepts (it becomes the active routine and starts a new
  * 4-week cycle, like activating a saved routine) or rejects it. Trainers see the status.
  * If the member has not linked the app yet, the routine waits in
- * pending_trainer_routines and is delivered when they link.
+ * pending_trainer_routines and is delivered when they link, unless it waited longer than
+ * PENDING_ROUTINE_TTL_DAYS or its trainer lost the role (then it is marked expired).
  */
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
 import { getDb, type DbExecutor } from "@/db/client";
 import { pendingTrainerRoutines, routines, trainerProfiles, users, type RoutineDay } from "@/db/schema";
 import { DAY_NAMES_ES } from "@/domain/dates";
@@ -170,12 +171,42 @@ export async function openMemberRoutineEditor(
   return { scope, proposal };
 }
 
-/** Turns the routines waiting for `tntMemberId` into proposals for the user who just linked. */
+/** A routine queued for an unlinked member is delivered only within this many days. */
+export const PENDING_ROUTINE_TTL_DAYS = 30;
+
+/**
+ * Marks `tntMemberId`'s queued routines as expired (kept, never delivered) when they waited
+ * longer than PENDING_ROUTINE_TTL_DAYS or their trainer no longer holds the role.
+ */
+export async function expirePendingRoutines(db: DbExecutor, tntMemberId: string, now: Date = new Date()): Promise<void> {
+  const cutoff = new Date(now.getTime() - PENDING_ROUTINE_TTL_DAYS * 86_400_000);
+  const trainerGone = sql`not exists (select 1 from ${trainerProfiles} where ${trainerProfiles.userId} = ${pendingTrainerRoutines.trainerUserId} and ${trainerProfiles.revokedAt} is null)`;
+  await db
+    .update(pendingTrainerRoutines)
+    .set({ expiredAt: now })
+    .where(
+      and(
+        eq(pendingTrainerRoutines.tntMemberId, tntMemberId),
+        isNull(pendingTrainerRoutines.deliveredAt),
+        isNull(pendingTrainerRoutines.expiredAt),
+        or(lt(pendingTrainerRoutines.createdAt, cutoff), trainerGone),
+      ),
+    );
+}
+
+/** Turns the routines waiting for `tntMemberId` into proposals for the user who just linked (expired ones stay). */
 export async function deliverPendingRoutines(db: DbExecutor, memberUserId: string, tntMemberId: string, now: Date = new Date()): Promise<number> {
+  await expirePendingRoutines(db, tntMemberId, now);
   const pending = await db
     .select()
     .from(pendingTrainerRoutines)
-    .where(and(eq(pendingTrainerRoutines.tntMemberId, tntMemberId), isNull(pendingTrainerRoutines.deliveredAt)))
+    .where(
+      and(
+        eq(pendingTrainerRoutines.tntMemberId, tntMemberId),
+        isNull(pendingTrainerRoutines.deliveredAt),
+        isNull(pendingTrainerRoutines.expiredAt),
+      ),
+    )
     .orderBy(asc(pendingTrainerRoutines.createdAt));
   for (const p of pending) {
     const routineId = await insertProposal(db, {

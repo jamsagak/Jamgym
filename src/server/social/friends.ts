@@ -3,9 +3,9 @@
  * blocking and username search. The acting user always comes from the session; any
  * id received from the client (a request id) is checked against that user here.
  */
-import { and, asc, desc, eq, inArray, ne, notExists, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, notExists, or, sql } from "drizzle-orm";
 import { getDb, type DbExecutor } from "@/db/client";
-import { friendships, userBlocks, userPrivacy, users } from "@/db/schema";
+import { friendships, tntMemberLinks, tntMembershipCache, userBlocks, userPrivacy, users } from "@/db/schema";
 import { normalizeUsername, SEARCH_PREFIX_MIN, USERNAME_MIN } from "@/domain/username";
 import { UserFacingError } from "../errors";
 import { createRateLimiter } from "../rateLimit";
@@ -20,7 +20,7 @@ import {
   noBlockBetween,
   relationBetween,
 } from "./access";
-import { createNotification, deleteNotificationsBetween, markRequestNotificationsRead } from "./notifications";
+import { createNotification, deleteEntityNotifications, deleteNotificationsBetween, markRequestNotificationsRead } from "./notifications";
 import { getPrivacySettings } from "./privacy";
 import { findUserIdByInviteToken, findUserIdByUsername } from "./usernames";
 import { cancelTogetherBetween } from "../together/invites";
@@ -146,6 +146,8 @@ async function sendRequestTo(
         .update(friendships)
         .set({ requesterId: actorId, addresseeId: targetId, status: "pending", createdAt: now, respondedAt: null })
         .where(eq(friendships.id, existing.id));
+      // The row is reused: drop the earlier request's notifications, or both would read as pending.
+      await deleteEntityNotifications(tx, ["friend_request"], existing.id);
       await createNotification(tx, { userId: targetId, type: "friend_request", actorUserId: actorId, entityId: existing.id });
       return "sent";
     }
@@ -255,8 +257,10 @@ export async function removeFriend(actorId: string, username: string): Promise<v
  * between them. Neither can find, request or see the other afterwards.
  * A declined request is kept so blocking and unblocking cannot skip the re-send cooldown.
  *
- * Unknown usernames and people who blocked the actor are a silent no-op with the same
- * response, so it never reveals whether someone who blocked you exists.
+ * Unknown usernames are a silent no-op with the same response. When the target already
+ * blocked the actor, only the actor's own block is stored (their block already cleared
+ * everything else), so it still holds if they unblock later; nothing is revealed, because
+ * being blocked wins in every read (blockStateBetween).
  */
 export async function blockUser(actorId: string, username: string): Promise<void> {
   const targetId = await findUserIdByUsername(username);
@@ -264,11 +268,12 @@ export async function blockUser(actorId: string, username: string): Promise<void
   if (!targetId) return;
   await getDb().transaction(async (tx) => {
     await lockPair(tx, actorId, targetId);
-    // They blocked the actor: nothing to remove (blocking cleared it) and nothing to reveal.
-    if ((await blockStateBetween(tx, actorId, targetId)) === "blocked_by") return;
+    const blockedBy = (await blockStateBetween(tx, actorId, targetId)) === "blocked_by";
+    await tx.insert(userBlocks).values({ blockerId: actorId, blockedId: targetId }).onConflictDoNothing();
+    // They blocked the actor: their block already removed everything between both.
+    if (blockedBy) return;
     // No canceller recorded: the blocked person must not learn who ended it.
     await cancelTogetherBetween(tx, actorId, targetId, null);
-    await tx.insert(userBlocks).values({ blockerId: actorId, blockedId: targetId }).onConflictDoNothing();
     await tx
       .delete(friendships)
       .where(
@@ -356,6 +361,8 @@ export async function getFriendCounts(userId: string): Promise<FriendCounts> {
 
 export interface SearchResult extends PersonCard {
   relation: Relation;
+  /** The pending request between both (request_sent / request_received), so the result can answer it. */
+  requestId: string | null;
 }
 
 /** Searches allowed per user and minute (anti-enumeration). */
@@ -365,8 +372,9 @@ export const searchRateLimiter = createRateLimiter({ limit: SEARCH_LIMIT_PER_MIN
 /**
  * Username search: exact match (3+ characters) or prefix (5+ characters), at most 10
  * results, rate-limited per user. Never by email or name, never everyone. Excludes
- * people who opted out of search (privacy "discoverable") and people who blocked the
- * searcher or whom the searcher blocked.
+ * people who opted out of search (privacy "discoverable"), people who blocked the
+ * searcher or whom the searcher blocked, and linked TNT members whose last membership
+ * answer says it is not current (lapsed members). Existing friendships are untouched.
  */
 export async function searchUsers(actorId: string, rawQuery: string, limit = 10): Promise<SearchResult[]> {
   const query = normalizeUsername(String(rawQuery ?? ""));
@@ -389,10 +397,30 @@ export async function searchUsers(actorId: string, rawQuery: string, limit = 10)
             .where(and(eq(userPrivacy.userId, users.id), eq(userPrivacy.discoverable, false))),
         ),
         noBlockBetween(users.id, actorId),
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(tntMemberLinks)
+            .innerJoin(tntMembershipCache, eq(tntMembershipCache.userId, tntMemberLinks.userId))
+            .where(
+              and(
+                eq(tntMemberLinks.userId, users.id),
+                isNull(tntMemberLinks.revokedAt),
+                sql`(${tntMembershipCache.summary} -> 'membership' ->> 'isCurrent') = 'false'`,
+              ),
+            ),
+        ),
       ),
     )
     // Exact match first, then shorter usernames.
     .orderBy(sql`lower(${users.username}) = ${query} desc`, sql`length(${users.username})`, asc(users.username))
     .limit(Math.min(Math.max(limit, 1), 20));
-  return Promise.all(rows.map(async (r) => ({ ...toCard(r), relation: await relationBetween(actorId, r.userId, db) })));
+  return Promise.all(
+    rows.map(async (r) => {
+      const relation = await relationBetween(actorId, r.userId, db);
+      const pending = relation === "request_received" || relation === "request_sent";
+      const requestId = pending ? ((await getFriendshipBetween(db, actorId, r.userId))?.id ?? null) : null;
+      return { ...toCard(r), relation, requestId };
+    }),
+  );
 }

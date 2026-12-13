@@ -112,7 +112,7 @@ export async function sendTrainingInvite(actorId: string, username: string, raw:
   }
 }
 
-/** Accepts or declines a pending invite the actor received. Declines notify nobody. */
+/** Accepts or declines a pending invite the actor received. Both answers notify the inviter. */
 export async function respondTrainingInvite(actorId: string, inviteId: string, answer: InviteAnswer): Promise<void> {
   const choice = inviteAnswerSchema.parse(answer);
   if (!UUID_RE.test(String(inviteId))) throw new UserFacingError(NOT_AVAILABLE);
@@ -144,9 +144,12 @@ export async function respondTrainingInvite(actorId: string, inviteId: string, a
       )
       .returning({ id: trainingInvites.id });
     if (!updated.length) throw new UserFacingError(NOT_AVAILABLE);
-    if (choice === "accept") {
-      await createNotification(tx, { userId: found.inviterId, type: "session_accepted", actorUserId: actorId, entityId: inviteId });
-    }
+    await createNotification(tx, {
+      userId: found.inviterId,
+      type: choice === "accept" ? "session_accepted" : "session_declined",
+      actorUserId: actorId,
+      entityId: inviteId,
+    });
     await markEntityNotificationsRead(tx, actorId, "session_invite", inviteId);
   });
 }
@@ -193,6 +196,7 @@ const TOGETHER_PAIR_NOTIFICATIONS = [
   "session_invite",
   "session_accepted",
   "session_cancelled",
+  "session_declined",
   "challenge_invite",
   "challenge_accepted",
 ] as const;

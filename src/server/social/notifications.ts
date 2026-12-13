@@ -3,7 +3,7 @@
  * and "Entrenar juntos" (session invites, answers, cancellations, duos, challenges).
  * Always scoped by user. Session and challenge texts read the current invite/challenge row.
  */
-import { and, count, desc, eq, inArray, isNull, notExists, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, isNull, lt, notExists, notInArray, or, sql } from "drizzle-orm";
 import { cache } from "react";
 import { getDb, type DbExecutor } from "@/db/client";
 import {
@@ -58,7 +58,7 @@ interface NotificationContext {
   challengeWeeks: number | null;
 }
 
-const SESSION_TYPES: NotificationType[] = ["session_invite", "session_accepted", "session_cancelled", "duo_completed"];
+const SESSION_TYPES: NotificationType[] = ["session_invite", "session_accepted", "session_cancelled", "session_declined", "duo_completed"];
 const CHALLENGE_TYPES: NotificationType[] = ["challenge_invite", "challenge_accepted"];
 
 function describe(
@@ -93,6 +93,8 @@ function describe(
       return { text: `${who} se apunta a entrenar contigo${on}${at}.`, href: sessions };
     case "session_cancelled":
       return { text: session ? `${who} canceló el entreno del ${formatShortDate(session.date)}.` : `${who} canceló un entreno.`, href: sessions };
+    case "session_declined":
+      return { text: session ? `${who} no puede esta vez (entreno del ${formatShortDate(session.date)}).` : `${who} no puede esta vez.`, href: sessions };
     case "duo_completed":
       // No bonus claim: the weekly cap may have left this duo without XP.
       return { text: `Tú y ${who} entrenaron juntos${on}.`, href: sessions };
@@ -106,7 +108,37 @@ function describe(
   }
 }
 
-export async function listNotifications(userId: string, limit = 50): Promise<NotificationView[]> {
+/** Read notifications older than this are deleted when the list is opened. */
+export const NOTIFICATION_RETENTION_DAYS = 90;
+/** Newest notifications kept per person; older read ones are deleted when the list is opened. */
+export const NOTIFICATION_KEEP_LATEST = 100;
+
+/**
+ * Deletes the user's read notifications that are older than NOTIFICATION_RETENTION_DAYS or
+ * outside their newest NOTIFICATION_KEEP_LATEST. Unread ones are always kept. One indexed
+ * statement, run when the list is opened (no background job).
+ */
+export async function pruneNotifications(userId: string, now: Date = new Date(), db: DbExecutor = getDb()): Promise<void> {
+  const cutoff = new Date(now.getTime() - NOTIFICATION_RETENTION_DAYS * 86_400_000);
+  const newest = db
+    .select({ id: notifications.id })
+    .from(notifications)
+    .where(eq(notifications.userId, userId))
+    .orderBy(desc(notifications.createdAt), desc(notifications.id))
+    .limit(NOTIFICATION_KEEP_LATEST);
+  await db
+    .delete(notifications)
+    .where(
+      and(
+        eq(notifications.userId, userId),
+        isNotNull(notifications.readAt),
+        or(lt(notifications.createdAt, cutoff), notInArray(notifications.id, newest)),
+      ),
+    );
+}
+
+export async function listNotifications(userId: string, limit = NOTIFICATION_KEEP_LATEST): Promise<NotificationView[]> {
+  await pruneNotifications(userId);
   const rows = await getDb()
     .select({
       id: notifications.id,

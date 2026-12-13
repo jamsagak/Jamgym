@@ -95,3 +95,5 @@ export async function cancelOtpChallengeAction(): Promise<ActionResult> {
 
 // No self-service unlink: only TNT members use the app, so a member can never drop their
 // own link (that would also have skipped the membership gate for DNI-linked accounts).
+// Support cases (a wrong link) go through reception: an admin unlinks from Perfil >
+// Administración (adminUnlinkTnt, audited).

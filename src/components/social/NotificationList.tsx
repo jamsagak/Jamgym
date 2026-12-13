@@ -21,6 +21,7 @@ export interface NotificationItem {
     | "session_invite"
     | "session_accepted"
     | "session_cancelled"
+    | "session_declined"
     | "duo_completed"
     | "challenge_invite"
     | "challenge_accepted";
@@ -42,6 +43,7 @@ const ICONS = {
   session_invite: CalendarPlus,
   session_accepted: CalendarCheck,
   session_cancelled: CalendarX,
+  session_declined: CalendarX,
   duo_completed: Users,
   challenge_invite: Flag,
   challenge_accepted: Flag,

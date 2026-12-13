@@ -25,7 +25,12 @@ export function WeeklyRanking({ ranking }: { ranking: WeeklyRankingData }) {
   if (entries.length < 2) {
     return (
       <div className="card">
-        <EmptyState icon={Trophy} title="Aún sin ranking" body="Cuando tus amigos registren entrenos, aparecerán aquí." compact />
+        <EmptyState
+          icon={Trophy}
+          title="Aún sin ranking"
+          body="Cada lunes se publica el ranking de la semana pasada. Aparece cuando tú y al menos un amigo que comparta su rutina y sus entrenos hayan entrenado esa semana."
+          compact
+        />
       </div>
     );
   }

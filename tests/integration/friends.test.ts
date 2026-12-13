@@ -338,6 +338,47 @@ describe.skipIf(!TEST_URL)("friends (real database)", () => {
       expect(await friends.searchUsers(u.a, "ana")).toEqual([]);
     });
 
+    it("a result that already sent you a request carries it, so it can be accepted from search", async () => {
+      await friends.sendFriendRequest(u.c, "beto");
+      const [request] = (await friends.listFriendRequests(u.b)).received;
+      expect(await friends.searchUsers(u.b, "carla")).toMatchObject([{ username: "carla", relation: "request_received", requestId: request!.requestId }]);
+      expect(await friends.searchUsers(u.c, "beto")).toMatchObject([{ username: "beto", relation: "request_sent", requestId: request!.requestId }]);
+      expect(await friends.searchUsers(u.b, "dani")).toMatchObject([{ username: "dani", relation: "none", requestId: null }]);
+      session.user = asUser(u.b, "beto");
+      const result = await actions.searchUsersAction("carla");
+      expect(result).toMatchObject({ ok: true, data: [{ username: "carla", relation: "request_received", requestId: request!.requestId }] });
+      if (result.ok) expect(Object.keys(result.data[0]!).sort()).toEqual(["image", "name", "relation", "requestId", "username"]);
+    });
+
+    it("linked TNT members whose membership is not current are not listed (existing friends stay)", async () => {
+      const { tntMemberLinks, tntMembershipCache } = schema;
+      const snapshot = (isCurrent: boolean | undefined) => ({
+        member: { id: "m-dani", code: "TNT9001", displayName: "Dani", status: isCurrent === false ? "expired" : "active" },
+        homeGym: null,
+        membership: { ...(isCurrent === undefined ? {} : { isCurrent }), current: null, scheduled: null },
+        freeze: null,
+      });
+      await befriend(u.a, u.d, "dani", "ana");
+      await db.insert(tntMemberLinks).values({ userId: u.d, tntMemberId: "m-dani", memberCode: "TNT9001", method: "email" });
+      try {
+        await db.insert(tntMembershipCache).values({ userId: u.d, tntMemberId: "m-dani", summary: snapshot(true), fetchedAt: new Date() });
+        expect((await friends.searchUsers(u.b, "dani")).map((r) => r.username)).toEqual(["dani"]);
+        await db.update(tntMembershipCache).set({ summary: snapshot(false) }).where(sql`${tntMembershipCache.userId} = ${u.d}`);
+        expect(await friends.searchUsers(u.b, "dani")).toEqual([]);
+        expect((await friends.searchUsers(u.a, "dani")).map((r) => r.username)).toEqual([]);
+        expect(await access.relationBetween(u.a, u.d)).toBe("friends");
+        // A cache without TNT's verdict (older contract) is not treated as lapsed.
+        await db.update(tntMembershipCache).set({ summary: snapshot(undefined) }).where(sql`${tntMembershipCache.userId} = ${u.d}`);
+        expect((await friends.searchUsers(u.b, "dani")).map((r) => r.username)).toEqual(["dani"]);
+        // An ended link does not hide them either.
+        await db.update(tntMembershipCache).set({ summary: snapshot(false) }).where(sql`${tntMembershipCache.userId} = ${u.d}`);
+        await db.update(tntMemberLinks).set({ revokedAt: new Date() }).where(sql`${tntMemberLinks.userId} = ${u.d}`);
+        expect((await friends.searchUsers(u.b, "dani")).map((r) => r.username)).toEqual(["dani"]);
+      } finally {
+        await db.execute(sql`truncate table tnt_membership_cache, tnt_member_links`);
+      }
+    });
+
     it("people who turn off 'Aparecer en la búsqueda' are not listed", async () => {
       expect((await privacy.getPrivacySettings(u.a)).discoverable).toBe(true);
       await privacy.updatePrivacySettings(u.a, { discoverable: false });
@@ -461,9 +502,25 @@ describe.skipIf(!TEST_URL)("friends (real database)", () => {
         await expect(friends.blockUser(u.a, username)).resolves.toBeUndefined();
         await expect(friends.unblockUser(u.a, username)).resolves.toBeUndefined();
       }
-      // Blocking someone who blocked you records nothing visible.
+      // Same answers either way; the loop unblocked again, so nothing is left in A's list.
       expect(await friends.listBlockedUsers(u.a)).toEqual([]);
       await expect(friends.blockUser(u.a, "ana")).rejects.toThrow(/ti mismo/);
+    });
+
+    it("your block on someone who blocked you first still holds after they unblock", async () => {
+      await befriend(u.a, u.d, "dani", "ana");
+      await friends.blockUser(u.d, "ana");
+      await friends.blockUser(u.a, "dani");
+      expect((await friends.listBlockedUsers(u.a)).map((p) => p.username)).toEqual(["dani"]);
+      // Being blocked still wins while both blocks exist.
+      expect(await access.relationBetween(u.a, u.d)).toBe("blocked_by");
+      expect(await access.relationBetween(u.d, u.a)).toBe("blocked_by");
+
+      await friends.unblockUser(u.d, "ana");
+      expect(await access.relationBetween(u.a, u.d)).toBe("blocking");
+      expect(await access.relationBetween(u.d, u.a)).toBe("blocked_by");
+      await expect(friends.sendFriendRequest(u.d, "ana")).rejects.toThrow(/No encontré/);
+      expect((await friends.searchUsers(u.d, "ana")).map((r) => r.username)).toEqual([]);
     });
 
     it("a friendship or request left next to a block is never treated as a relation", async () => {
@@ -562,8 +619,9 @@ describe.skipIf(!TEST_URL)("friends (real database)", () => {
 
   // -------------------------------------------------------------------------
   describe("copy routine", () => {
-    it("copies into the viewer's account: global ids kept, custom exercises duplicated with their guide, no weights", async () => {
+    it("copies into the viewer's account: global ids kept, custom exercises duplicated with their guide, no weights or notes", async () => {
       await befriend(u.a, u.b, "beto", "ana");
+      await db.update(schema.exercises).set({ notes: "Nota privada de Ana" }).where(sql`${schema.exercises.id} = ${ids.custom}`);
       const before = await routines.getActiveRoutine(u.a);
       const result = await copy.copyFriendRoutine(u.b, "ana", "replace");
       expect(result).toMatchObject({ active: true, exercisesCreated: 1, name: "Rutina de Ana · de @ana" });
@@ -579,7 +637,7 @@ describe.skipIf(!TEST_URL)("friends (real database)", () => {
       expect(Object.keys(second!).sort()).toEqual(["exerciseId", "exerciseName", "repMax", "repMin", "sets"]);
 
       const [dup] = await db.select().from(schema.exercises).where(sql`${schema.exercises.id} = ${second!.exerciseId}`);
-      expect(dup).toMatchObject({ ownerUserId: u.b, name: "Remo invertido de Ana", tips: ["Aprieta los glúteos."] });
+      expect(dup).toMatchObject({ ownerUserId: u.b, name: "Remo invertido de Ana", tips: ["Aprieta los glúteos."], notes: "" });
       expect(dup!.instructions).toHaveLength(2);
       // A's exercise and routine are untouched; B has no workouts or sets.
       const [original] = await db.select().from(schema.exercises).where(sql`${schema.exercises.id} = ${ids.custom}`);
@@ -627,6 +685,43 @@ describe.skipIf(!TEST_URL)("friends (real database)", () => {
 
   // -------------------------------------------------------------------------
   describe("notifications", () => {
+    it("a re-sent request after the cooldown leaves one notification, not two", async () => {
+      await friends.sendFriendRequest(u.c, "ana");
+      const [request] = (await friends.listFriendRequests(u.a)).received;
+      await friends.declineFriendRequest(u.a, request!.requestId);
+      const later = new Date(Date.now() + (friends.DECLINED_COOLDOWN_DAYS + 1) * 86_400_000);
+      expect(await friends.sendFriendRequest(u.c, "ana", later)).toBe("sent");
+      expect((await notifications.listNotifications(u.a)).filter((n) => n.type === "friend_request")).toMatchObject([
+        { read: false, href: "/amigos?tab=solicitudes" },
+      ]);
+    });
+
+    it("opening the list deletes read notifications older than 90 days or beyond the newest 100; unread ones stay", async () => {
+      const now = Date.now();
+      const day = 86_400_000;
+      const base = { userId: u.a, type: "routine_copied" as const, actorUserId: u.b };
+      // 3 old: two read (deleted), one unread (kept).
+      await db.insert(schema.notifications).values([
+        { ...base, createdAt: new Date(now - 120 * day), readAt: new Date(now - 100 * day) },
+        { ...base, createdAt: new Date(now - 95 * day), readAt: new Date(now - 94 * day) },
+        { ...base, createdAt: new Date(now - 91 * day), readAt: null },
+      ]);
+      // 102 recent read ones: the 2 oldest of them fall outside the newest 100.
+      await db.insert(schema.notifications).values(
+        Array.from({ length: 102 }, (_, i) => ({ ...base, createdAt: new Date(now - (i + 1) * 60_000), readAt: new Date(now) })),
+      );
+      const list = await notifications.listNotifications(u.a);
+      const rows = await db.select().from(schema.notifications).where(sql`${schema.notifications.userId} = ${u.a}`);
+      expect(rows).toHaveLength(101);
+      expect(rows.filter((r) => r.readAt === null)).toHaveLength(1);
+      expect(rows.every((r) => r.readAt === null || r.createdAt.getTime() > now - 90 * day)).toBe(true);
+      expect(list).toHaveLength(100);
+      // Other people's notifications are untouched.
+      await db.insert(schema.notifications).values({ ...base, userId: u.b, actorUserId: u.a, createdAt: new Date(now - 200 * day), readAt: new Date(now) });
+      await notifications.listNotifications(u.a);
+      expect(await db.select().from(schema.notifications).where(sql`${schema.notifications.userId} = ${u.b}`)).toHaveLength(1);
+    });
+
     it("unread count, mark one / all read, scoped to the owner", async () => {
       await friends.sendFriendRequest(u.b, "ana");
       await friends.sendFriendRequest(u.c, "ana");

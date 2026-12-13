@@ -2,6 +2,7 @@ import { Award, Bell, ChevronDown, ClipboardList, Dumbbell, Ruler, Shield, Shiel
 import { coachModelConfig } from "@/ai/models";
 import { CoachCostPanel } from "@/components/admin/CoachCostPanel";
 import { InvitesPanel } from "@/components/admin/InvitesPanel";
+import { TntLinksPanel } from "@/components/admin/TntLinksPanel";
 import { TrainersPanel } from "@/components/admin/TrainersPanel";
 import { TntCard } from "@/components/tnt/TntCard";
 import { AchievementIcon } from "@/components/game/AchievementBadge";
@@ -343,7 +344,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
               <IconTile icon={ShieldCheck} />
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="t-headline text-[15px]">Panel de administración</span>
-                <span className="t-meta truncate">Invitaciones, entrenadores y costo del coach</span>
+                <span className="t-meta truncate">Invitaciones, entrenadores, socios vinculados y costo del coach</span>
               </span>
               <ChevronDown
                 className="size-5 shrink-0 text-dim group-open:rotate-180 motion-safe:transition-transform motion-safe:duration-(--dur-base)"
@@ -382,6 +383,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
                   active: t.active,
                 }))}
               />
+              <TntLinksPanel />
               {coachCost && <CoachCostPanel report={coachCost} models={coachModelConfig().models} />}
             </div>
           </details>

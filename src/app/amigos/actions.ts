@@ -48,7 +48,7 @@ export async function searchUsersAction(query: string): Promise<ActionResult<Pub
     // Internal user ids never leave the server.
     return {
       ok: true,
-      data: results.map((r) => ({ username: r.username, name: r.name, image: r.image, relation: r.relation })),
+      data: results.map((r) => ({ username: r.username, name: r.name, image: r.image, relation: r.relation, requestId: r.requestId })),
     };
   } catch (error) {
     return { ok: false, error: toUserMessage(error) };
