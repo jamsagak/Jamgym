@@ -6,9 +6,10 @@ import { usePathname } from "next/navigation";
 import { hidesBottomNav } from "./navVisibility";
 
 const TABS = [
-  { href: "/", label: "Hoy", icon: Home },
   { href: "/rutina", label: "Rutina", icon: CalendarDays },
   { href: "/juntos", label: "Juntos", icon: Users },
+  // Hoy sits in the middle (owner decision): the home tab is the one under the thumb.
+  { href: "/", label: "Hoy", icon: Home },
   { href: "/ejercicios", label: "Ejercicios", icon: Dumbbell },
   { href: "/perfil", label: "Perfil", icon: User },
 ] as const;
