@@ -4,8 +4,11 @@
  * user's active link, never from the client.
  *
  * Events pass through to the member's own page only: they are never stored, logged, or
- * given to the coach, friends or notifications. Nothing else from TNT's answer is kept.
+ * given to the coach, friends or notifications. Nothing else from TNT's answer is kept,
+ * except that a GRANTED entry records that day's gym visit (the calendar date only, see
+ * src/server/attendance), so the attendance count updates right away.
  */
+import { accessVisitDate, recordVisit } from "../attendance/service";
 import { createRateLimiter } from "../rateLimit";
 import type { DevAccessScenario, DevFakeTntGateway } from "./devFakeGateway";
 import { getTntGateway } from "./gateway";
@@ -107,7 +110,17 @@ function shared(gateway: TntGateway, key: string, load: () => Promise<AccessEven
   return check.promise;
 }
 
-async function askTnt(gateway: TntGateway, tntMemberId: string, devScenario: DevAccessScenario | undefined): Promise<AccessEventCheck> {
+/** A granted entry is a gym visit: store its date (only the date). A failure never affects the welcome. */
+async function recordGrantedVisit(userId: string, event: AccessEvent): Promise<void> {
+  if (event.outcome !== "granted") return;
+  const date = accessVisitDate(event.occurredAt);
+  if (!date) return;
+  await recordVisit(userId, date).catch(() => {
+    console.warn("[attendance] could not record a visit");
+  });
+}
+
+async function askTnt(gateway: TntGateway, userId: string, tntMemberId: string, devScenario: DevAccessScenario | undefined): Promise<AccessEventCheck> {
   try {
     // The demo scenario only ever reaches the development fake (it refuses to run in production).
     const result =
@@ -115,7 +128,9 @@ async function askTnt(gateway: TntGateway, tntMemberId: string, devScenario: Dev
         ? await (gateway as DevFakeTntGateway).latestAccessEvent(tntMemberId, devScenario)
         : await gateway.latestAccessEvent(tntMemberId);
     if (!result.supported) return UNSUPPORTED;
-    return { kind: "answer", body: { supported: true, event: result.event ? pickEvent(result.event) : null } };
+    const event = result.event ? pickEvent(result.event) : null;
+    if (event) await recordGrantedVisit(userId, event);
+    return { kind: "answer", body: { supported: true, event } };
   } catch (error) {
     // TNT no longer knows the member (the QR screen says so) or the integration is off.
     if (isTntError(error, "not_found") || isTntError(error, "disabled") || isTntError(error, "unsupported")) return UNSUPPORTED;
@@ -132,5 +147,5 @@ export async function getLatestAccessEvent(userId: string, options: { devScenari
   if (!link) return UNSUPPORTED;
   const { tntMemberId } = link;
   const devScenario = gateway.kind === "dev-fake" ? options.devScenario : undefined;
-  return shared(gateway, `${tntMemberId}|${devScenario ?? ""}`, () => askTnt(gateway, tntMemberId, devScenario));
+  return shared(gateway, `${tntMemberId}|${devScenario ?? ""}`, () => askTnt(gateway, userId, tntMemberId, devScenario));
 }

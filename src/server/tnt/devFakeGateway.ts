@@ -27,11 +27,18 @@
  * grace (all three with a generated silhouette PNG, never a real person), TNT1003 and
  * TNT1005 without a photo. `/membresia?fotoDemo=vigente|vencida|plazo|sin-foto` previews each
  * status on the linked member (development only).
+ *
+ * Gym visits (Hoy / Perfil attendance): deterministic dates over the last 400 days. TNT1001
+ * goes about 3–4 times a week (with the odd short week), TNT1002 until its freeze started,
+ * TNT1004 until its membership expired; TNT1003 and TNT1005 have none.
  */
+import { addDays, isoDayOfWeek } from "@/domain/dates";
 import type { DocumentType } from "@/domain/tntLink";
 import type { TntPhotoInfo } from "@/domain/tntPhoto";
+import { today as appToday } from "../clock";
 import { syntheticPortraitPng } from "./devPhoto";
 import {
+  TNT_VISITS_MAX_DAYS,
   TntError,
   type TntAccessEvent,
   type TntMemberPhoto,
@@ -40,6 +47,7 @@ import {
   type TntLinkChallenge,
   type TntMemberMatch,
   type TntMemberSummary,
+  type TntMemberVisits,
   type TntStaff,
   type TntTrainerMemberLookup,
 } from "./port";
@@ -215,6 +223,39 @@ const DEV_DENIED_REASONS: Record<Exclude<DevAccessScenario, "granted">, string> 
   contract_required: "Falta firmar tu contrato. Acércate a recepción.",
 };
 
+/**
+ * Visit pattern per demo member code: the ISO weekdays they usually go, the chance (0–100) of
+ * going on one of those days, and the window of days ago with visits (`until` 0 = today).
+ */
+const DEV_VISIT_PATTERNS: Readonly<Record<string, { days: readonly number[]; rate: number; since: number; until: number }>> = {
+  TNT1001: { days: [1, 2, 3, 5, 6], rate: 72, since: 330, until: 0 },
+  TNT1002: { days: [2, 4, 6], rate: 85, since: 20, until: 4 },
+  TNT1004: { days: [1, 3, 5], rate: 80, since: 40, until: 11 },
+};
+
+/** FNV-1a: a stable pseudo-random number per member and date (the demo never changes between calls). */
+function stableHash(text: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash;
+}
+
+/** The demo member's visit dates from `from` to `today`, ascending. */
+export function devVisitDates(memberCode: string, from: string, today: string): string[] {
+  const pattern = DEV_VISIT_PATTERNS[memberCode];
+  if (!pattern) return [];
+  const start = [from, addDays(today, -pattern.since)].reduce((a, b) => (a > b ? a : b));
+  const end = addDays(today, -pattern.until);
+  const dates: string[] = [];
+  for (let d = start; d <= end; d = addDays(d, 1)) {
+    if (pattern.days.includes(isoDayOfWeek(d)) && stableHash(`${memberCode}:${d}`) % 100 < pattern.rate) dates.push(d);
+  }
+  return dates;
+}
+
 interface AccessDemo {
   lastCallAt: number;
   /** When the next new event appears (null: already delivered in this visit). */
@@ -343,6 +384,15 @@ export class DevFakeTntGateway implements TntGateway {
         .map((g) => g.name)
         .sort(),
     };
+  }
+
+  async getMemberVisits(memberId: string, from?: string): Promise<TntMemberVisits> {
+    const m = this.find((x) => x.summary.member.id === memberId, "members/visits");
+    if (from !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(from)) throw new TntError("invalid", "members/visits", 400);
+    const today = appToday();
+    const earliest = addDays(today, -TNT_VISITS_MAX_DAYS);
+    const start = from && from > earliest ? from : earliest;
+    return { supported: true, visits: devVisitDates(m.summary.member.code, start, today) };
   }
 
   async latestAccessEvent(memberId: string, scenario: DevAccessScenario = "granted", now: number = Date.now()): Promise<TntLatestAccessEvent> {

@@ -10,12 +10,14 @@ import {
   type AchievementLog,
 } from "@/domain/achievementLog";
 import type { AchievementCandidate } from "@/domain/achievements";
+import { visitXp } from "@/domain/attendance";
 import { addDays, isoWeekKey, isoWeekRange, isoDayOfWeek } from "@/domain/dates";
 import { computeWeeklyMissions, type Mission } from "@/domain/missions";
 import type { ProfileAccess } from "@/domain/privacy";
 import { trainingStreak } from "@/domain/streak";
 import { MUSCLE_GROUP_LABELS, MUSCLE_GROUPS, type MuscleGroup } from "@/domain/types";
 import { levelProgress, totalXp, type LevelProgress, type SkillXp } from "@/domain/xp";
+import { countVisits } from "../attendance/repository";
 import { appTimeZone, today } from "../clock";
 import { getActiveRoutineRow, getPastRoutinePeriods, routineStartedOn } from "../routines/repository";
 import { getProfileRow } from "../athlete/repository";
@@ -48,14 +50,21 @@ export async function getSkills(userId: string, db: DbExecutor = getDb()): Promi
   return MUSCLE_GROUPS.map((m) => ({ muscleGroup: m, label: MUSCLE_GROUP_LABELS[m], ...levelProgress(xp[m]) }));
 }
 
-/** Player level: all skill XP plus bonus XP from achievements. */
+/**
+ * Player level: all skill XP, plus bonus XP from achievements, plus XP_PER_VISIT for each gym
+ * visit date (TNT check-ins; counted here, never stored as one achievement per visit). The
+ * single source of the player's XP: Hoy, Perfil, friend profiles, Logros and the coach use it.
+ */
 export async function getPlayerLevel(userId: string, db: DbExecutor = getDb()): Promise<LevelProgress> {
-  const skills = await getSkillXp(userId, db);
-  const [bonus] = await db
-    .select({ xp: sum(achievements.xp).mapWith(Number) })
-    .from(achievements)
-    .where(eq(achievements.userId, userId));
-  return levelProgress(totalXp(skills) + (bonus?.xp ?? 0));
+  const [skills, [bonus], visits] = await Promise.all([
+    getSkillXp(userId, db),
+    db
+      .select({ xp: sum(achievements.xp).mapWith(Number) })
+      .from(achievements)
+      .where(eq(achievements.userId, userId)),
+    countVisits(db, userId),
+  ]);
+  return levelProgress(totalXp(skills) + (bonus?.xp ?? 0) + visitXp(visits));
 }
 
 export async function listAchievements(userId: string, limit?: number, db: DbExecutor = getDb()): Promise<AchievementRow[]> {

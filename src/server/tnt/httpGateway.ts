@@ -24,6 +24,7 @@ import {
   type TntMemberMatch,
   type TntMemberPhoto,
   type TntMemberSummary,
+  type TntMemberVisits,
   type TntStaff,
   type TntTrainerMemberLookup,
 } from "./port";
@@ -35,6 +36,7 @@ import {
   linkVerifyResponse,
   memberMatchResponse,
   memberSummaryResponse,
+  memberVisitsResponse,
   staffResponse,
   trainerLookupResponse,
 } from "./schemas";
@@ -132,6 +134,28 @@ export class HttpTntGateway implements TntGateway {
         { optionalRoute: true },
       );
       return { supported: true, event: body.event };
+    } catch (error) {
+      if (isTntError(error, "unsupported")) return { supported: false };
+      throw error;
+    }
+  }
+
+  /**
+   * Optional route (newer TNT): a 404 without the contract's body → `{ supported: false }`,
+   * never a breaker failure. `from` is sent only when it is a plain YYYY-MM-DD date.
+   */
+  async getMemberVisits(memberId: string, from?: string): Promise<TntMemberVisits> {
+    const query = from && /^\d{4}-\d{2}-\d{2}$/.test(from) ? `?from=${from}` : "";
+    try {
+      const body = await this.call(
+        "members/visits",
+        "GET",
+        `members/${encodeURIComponent(memberId)}/visits${query}`,
+        undefined,
+        memberVisitsResponse,
+        { optionalRoute: true },
+      );
+      return { supported: true, visits: body.visits };
     } catch (error) {
       if (isTntError(error, "unsupported")) return { supported: false };
       throw error;

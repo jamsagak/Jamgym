@@ -2,6 +2,8 @@
 
 /** Invitation management (admins) and the Google Health connection. The acting user comes from the session. */
 import { revalidatePath } from "next/cache";
+import { setWeeklyGoal } from "@/server/attendance/service";
+import type { UnlockedAchievement } from "@/server/gamification/service";
 import { today } from "@/server/clock";
 import { toUserMessage } from "@/server/errors";
 import { isHealthEnabled } from "@/server/health/config";
@@ -136,4 +138,21 @@ export async function findLinkedAccountAction(query: string): Promise<ActionResu
 
 export async function adminUnlinkTntAction(userId: string): Promise<ActionResult> {
   return run((actor) => adminUnlinkTnt(actor, String(userId)));
+}
+
+// ---------------------------------------------------------------------------
+// Gym attendance (any linked member, for their own weekly goal)
+// ---------------------------------------------------------------------------
+
+/** "Mi meta": visits per week (1..7) from this week on; past weeks keep their goal. */
+export async function setAttendanceGoalAction(goal: number): Promise<ActionResult<{ unlocked: UnlockedAchievement[] }>> {
+  const user = await requireUser();
+  try {
+    const unlocked = await setWeeklyGoal(user.id, goal);
+    revalidatePath("/perfil");
+    revalidatePath("/");
+    return { ok: true, data: { unlocked } };
+  } catch (error) {
+    return { ok: false, error: toUserMessage(error) };
+  }
 }

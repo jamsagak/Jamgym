@@ -91,6 +91,17 @@ export const TNT_PHOTO_MAX_BYTES = 2 * 1024 * 1024;
 export type TntLatestAccessEvent = { supported: false } | { supported: true; event: TntAccessEvent | null };
 
 /**
+ * The member's gym visits (contract: GET members/:id/visits?from=YYYY-MM-DD): the distinct
+ * calendar dates (America/Lima) with at least one GRANTED entry, from `from` to today,
+ * ascending. Dates only: no times, doors or QR payloads. `supported: false`: this TNT does
+ * not have the route yet (older deploy).
+ */
+export type TntMemberVisits = { supported: false } | { supported: true; visits: string[] };
+
+/** TNT's default and earliest `from` of the visits route: today minus this many days. */
+export const TNT_VISITS_MAX_DAYS = 400;
+
+/**
  * Typed failures. `disabled`: integration not configured; `unavailable`: network error,
  * timeout, 5xx, rejected secret, open circuit or a 404 without the contract's error
  * body; `not_found`: 404 with `{"error":"not_found"}` (also TNT's generic
@@ -158,6 +169,11 @@ export interface TntGateway {
    * a TNT without the route → `unsupported`. `ifNoneMatch` is passed through (→ `not_modified`).
    */
   memberPhoto(memberId: string, options?: { ifNoneMatch?: string | null }): Promise<TntMemberPhoto>;
+  /**
+   * Visit dates since `from` (YYYY-MM-DD; TNT clamps it to today minus TNT_VISITS_MAX_DAYS).
+   * Unknown member → `not_found`; a TNT without the route → `{ supported: false }`.
+   */
+  getMemberVisits(memberId: string, from?: string): Promise<TntMemberVisits>;
 }
 
 /** Adapter used when TNT_API_URL / JAMGYM_INTEGRATION_SECRET are not set: every call is `disabled`. */
@@ -189,5 +205,8 @@ export class DisabledTntGateway implements TntGateway {
   }
   memberPhoto(): Promise<TntMemberPhoto> {
     return Promise.reject(new TntError("disabled", "members/photo"));
+  }
+  getMemberVisits(): Promise<TntMemberVisits> {
+    return Promise.reject(new TntError("disabled", "members/visits"));
   }
 }

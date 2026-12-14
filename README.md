@@ -374,14 +374,14 @@ The app talks to TNT (the gym's member system) through one port, `TntGateway`
 Contract: `${TNT_API_URL}/api/integrations/jamgym/v1/…` (TNT's documented base URL
 `https://<tnt-api host>/api/integrations/jamgym/v1`) with header `x-tnt-jamgym-secret` —
 `members/resolve-email`, `members/:id/summary`, `link/challenge`, `link/verify`, `staff/resolve-email`,
-`trainer/member-lookup`, `members/:id/access-events/latest`. The HTTP adapter uses a 4 s timeout, retries idempotent GETs once, opens a circuit
+`trainer/member-lookup`, `members/:id/access-events/latest`, `members/:id/visits?from=YYYY-MM-DD`. The HTTP adapter uses a 4 s timeout, retries idempotent GETs once, opens a circuit
 breaker after 5 consecutive failures (30 s), validates every response with zod (`src/server/tnt/schemas.ts`)
 and maps failures to typed errors (`disabled`, `unavailable`, `not_found`, `rate_limited`, `invalid`, plus
 `forbidden`, `no_contact`, `otp_invalid`, `unsupported`). Only a 404 with the contract body `{"error":"not_found"}` is
 `not_found`; any other 404 (wrong base URL, routes not deployed, a proxy page) is `unavailable`, so it never
 revokes trainers, clears caches or the offline QR. The one exception is the newer, optional
-`access-events/latest` route: there a plain 404 means a TNT deployed before it, so it is `unsupported` (no
-retry, never counted by the breaker) and the welcome simply does not appear. Logs carry the operation and error kind only. Everything under
+`access-events/latest` and `visits` routes: there a plain 404 means a TNT deployed before them, so it is `unsupported` (no
+retry, never counted by the breaker) and the welcome / attendance simply do not appear or update. Logs carry the operation and error kind only. Everything under
 `src/server/tnt/` is server-only; the secret never reaches the browser.
 
 **Environment** (app service on Easypanel):
@@ -423,9 +423,19 @@ retry, never counted by the breaker) and the welcome simply does not appear. Log
   first answer is the baseline; only a different, newer event id opens a full-screen "¡Hola, {nombre}!" (neutral
   wording; with today's session and "Empezar entrenamiento") or "Acceso denegado" with TNT's reason. A
   denial keeps the watch going (the member can fix it at reception and scan again); a granted event ends it.
-  Closing either returns focus to the QR screen. Events are never stored or logged. Unlinked, TNT off or an older
+  Closing either returns focus to the QR screen. Events are never stored or logged (a granted one only records
+  that day's date in `gym_visits`, see attendance below). Unlinked, TNT off or an older
   TNT: `supported: false` and the QR screen works as before. With the fake TNT a new check-in arrives about 6 s
   into each visit; `/acceso?demo=denegado` makes it a denial.
+- **Attendance** (Hoy, Perfil): `gym_visits` keeps only the calendar dates (America/Lima) of GRANTED entries,
+  imported from `members/:id/visits` after the page responds (`after()`), at most once per 10 min per user
+  (`users.visits_synced_at`), incrementally (a week before the last answered sync, `users.visits_synced_through`; 400 days until TNT first answers). A week
+  meets the goal when its distinct visit dates reach the member's weekly goal (`attendance_goals`, history: a
+  change applies from the current ISO week on; the first goal is the active routine's days clamped to 1..6, or 3).
+  The attendance streak counts consecutive met weeks (the current week only once met); one missed week per
+  calendar month (the week's Monday) is covered by the "comodín". Visit (10…500) and streak (4…52 weeks)
+  milestones are achievements; each visit date adds 10 XP to the player level (computed, not stored). The coach
+  sees counts only. Logic: `src/domain/attendance.ts`, `src/server/attendance/`; the fake TNT has demo visits.
 - **Trainers** (`trainer_profiles`): granted when the email resolves to an active TNT staff user with role
   `trainer`, re-verified at sign-in and every 24 h (72 h grace while TNT is down), revoked when TNT says
   inactive. Admins can grant/revoke by hand in Perfil → Entrenadores (testing); an admin revoke is final

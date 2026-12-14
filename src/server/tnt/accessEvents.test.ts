@@ -4,6 +4,9 @@ import type { TntGateway } from "./port";
 // The member always comes from the user's own active link (stubbed here; the database path is in tests/integration).
 const link = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("@/server/tnt/links", () => ({ getActiveLink: link.get }));
+// A granted entry records the visit date (the database path is in tests/integration/attendance.test.ts).
+const visits = vi.hoisted(() => ({ record: vi.fn(), dateOf: vi.fn() }));
+vi.mock("@/server/attendance/service", () => ({ recordVisit: visits.record, accessVisitDate: visits.dateOf }));
 
 const {
   ACCESS_EVENT_BUDGET_RETRY_SECONDS,
@@ -33,6 +36,7 @@ function gatewayWith(latestAccessEvent: TntGateway["latestAccessEvent"]): TntGat
     trainerMemberLookup: never,
     latestAccessEvent: vi.fn(latestAccessEvent),
     memberPhoto: never,
+    getMemberVisits: never,
   };
 }
 
@@ -41,6 +45,10 @@ describe("getLatestAccessEvent", () => {
     resetAccessEventBudget();
     link.get.mockReset();
     link.get.mockResolvedValue({ userId: USER, tntMemberId: "m-ana", memberCode: "TNT0001" });
+    visits.record.mockReset();
+    visits.record.mockResolvedValue([]);
+    visits.dateOf.mockReset();
+    visits.dateOf.mockReturnValue("2026-12-12");
   });
   afterEach(() => setTntGatewayForTests(null));
 
@@ -52,6 +60,32 @@ describe("getLatestAccessEvent", () => {
     expect(JSON.stringify(result)).not.toMatch(/TNT0001|Recepción/);
     expect(link.get).toHaveBeenCalledWith(USER);
     expect(gateway.latestAccessEvent).toHaveBeenCalledWith("m-ana");
+  });
+
+  it("a granted entry records that day's visit (date only); denials and errors recording it change nothing", async () => {
+    setTntGatewayForTests(gatewayWith(async () => ({ supported: true, event: EVENT })));
+    expect(await getLatestAccessEvent(USER)).toEqual({ kind: "answer", body: { supported: true, event: EVENT } });
+    expect(visits.dateOf).toHaveBeenCalledWith(EVENT.occurredAt);
+    expect(visits.record).toHaveBeenCalledWith(USER, "2026-12-12");
+
+    visits.record.mockClear();
+    const denied = { ...EVENT, id: "den_1", outcome: "denied" as const, reason: "Tu membresía está congelada." };
+    setTntGatewayForTests(gatewayWith(async () => ({ supported: true, event: denied })));
+    expect(await getLatestAccessEvent(USER)).toEqual({ kind: "answer", body: { supported: true, event: denied } });
+    expect(visits.record).not.toHaveBeenCalled();
+
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    visits.record.mockRejectedValue(new Error("connection reset"));
+    setTntGatewayForTests(gatewayWith(async () => ({ supported: true, event: EVENT })));
+    expect(await getLatestAccessEvent(USER)).toEqual({ kind: "answer", body: { supported: true, event: EVENT } });
+
+    // An entry too old to be today's or yesterday's visit is not recorded.
+    visits.record.mockClear();
+    visits.dateOf.mockReturnValue(null);
+    setTntGatewayForTests(gatewayWith(async () => ({ supported: true, event: EVENT })));
+    await getLatestAccessEvent(USER);
+    expect(visits.record).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
   });
 
   it("no event in the last 12 hours → supported with a null event", async () => {

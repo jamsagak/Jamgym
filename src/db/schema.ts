@@ -101,6 +101,14 @@ export const users = pgTable(
      * the coach's context only use messages from then on. NULL = the whole stored history.
      */
     coachConversationStartedAt: timestamp("coach_conversation_started_at", { withTimezone: true }),
+    /** Last time the gym visits were asked to TNT (src/server/attendance): at most one sync per 10 minutes. */
+    visitsSyncedAt: timestamp("visits_synced_at", { withTimezone: true }),
+    /**
+     * App date of the last visits sync TNT answered: the next one asks from a week before it.
+     * NULL = never imported, so the first sync asks for the whole 400 days (even when the
+     * /acceso welcome already recorded today's visit).
+     */
+    visitsSyncedThrough: date("visits_synced_through", { mode: "string" }),
     createdAt: createdAt(),
   },
   (t) => [
@@ -1077,6 +1085,41 @@ export const pendingTrainerRoutines = pgTable(
   (t) => [index("pending_trainer_routines_member_idx").on(t.tntMemberId)],
 );
 
+/**
+ * Days the linked TNT member entered the gym (a GRANTED door / QR entry, in the app time
+ * zone). Only the date is kept: never the time, the door, the QR payload or the member code.
+ * Synced from TNT (src/server/attendance) and recorded by the /acceso welcome.
+ */
+export const gymVisits = pgTable(
+  "gym_visits",
+  {
+    userId: ownedBy(),
+    visitDate: date("visit_date", { mode: "string" }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.visitDate] })],
+);
+
+/**
+ * Weekly visit goal history ("Mi meta: 3 días por semana"). A week's goal is the row with the
+ * latest `effective_week` (an ISO week's Monday) on or before it, so changing the goal never
+ * rewrites past weeks. One row per user and week (a second change that week updates it).
+ */
+export const attendanceGoals = pgTable(
+  "attendance_goals",
+  {
+    userId: ownedBy(),
+    weeklyGoal: smallint("weekly_goal").notNull(),
+    effectiveWeek: date("effective_week", { mode: "string" }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.effectiveWeek] }),
+    check("attendance_goals_weekly_goal", sql`${t.weeklyGoal} between 1 and 7`),
+    check("attendance_goals_monday", sql`extract(isodow from ${t.effectiveWeek}) = 1`),
+  ],
+);
+
 /** `tnt_unlink`: an admin ended a member's TNT link (support case, e.g. a wrong link). */
 export const ADMIN_AUDIT_ACTIONS = ["tnt_unlink"] as const;
 export type AdminAuditAction = (typeof ADMIN_AUDIT_ACTIONS)[number];
@@ -1120,3 +1163,4 @@ export type TrainerProfileRow = typeof trainerProfiles.$inferSelect;
 export type TrainerTemplateRow = typeof trainerTemplates.$inferSelect;
 export type TrainingInviteRow = typeof trainingInvites.$inferSelect;
 export type ConsistencyChallengeRow = typeof consistencyChallenges.$inferSelect;
+export type AttendanceGoalRow = typeof attendanceGoals.$inferSelect;

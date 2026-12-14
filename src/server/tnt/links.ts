@@ -78,6 +78,8 @@ export async function createLink(userId: string, member: { id: string; code: str
       if (taken) throw new UserFacingError(ALREADY_LINKED_MESSAGE);
       const [row] = await tx.insert(tntMemberLinks).values({ userId, tntMemberId: member.id, memberCode: member.code, method }).returning();
       if (!row) throw new Error("Link insert returned no row");
+      // A new member link imports that member's full visit history on the next sync.
+      await tx.update(users).set({ visitsSyncedThrough: null, visitsSyncedAt: null }).where(eq(users.id, userId));
       await deliverPendingRoutines(tx, userId, member.id);
       return row;
     });

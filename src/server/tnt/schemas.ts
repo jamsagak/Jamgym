@@ -135,6 +135,18 @@ export const latestAccessEventResponse = z.object({
     }),
 });
 
+/**
+ * GET members/:id/visits: distinct calendar dates only. Returned sorted and de-duplicated
+ * whatever TNT sent; anything that is not a list of YYYY-MM-DD dates is `invalid`. The cap is
+ * far above the route's 401 days, so a runaway answer is rejected instead of stored.
+ */
+export const memberVisitsResponse = z.object({
+  visits: z
+    .array(z.iso.date())
+    .max(1000)
+    .transform((dates) => [...new Set(dates)].sort()),
+});
+
 /** The photo route's "no photo" body: exactly `{"error":"photo_not_found"}`. */
 export function isPhotoNotFound(json: unknown): boolean {
   if (typeof json !== "object" || json === null || Array.isArray(json)) return false;

@@ -1,0 +1,80 @@
+/**
+ * Storage of gym visits (dates only) and the weekly visit goal history. No other module
+ * writes these tables; the attendance service is the only data path to them.
+ */
+import { and, asc, count, eq, isNull, lt, or } from "drizzle-orm";
+import type { DbExecutor } from "@/db/client";
+import { attendanceGoals, gymVisits, users } from "@/db/schema";
+import type { AttendanceGoal } from "@/domain/attendance";
+
+/** Every visit date of the user, ascending. */
+export async function listVisitDates(db: DbExecutor, userId: string): Promise<string[]> {
+  const rows = await db.select({ date: gymVisits.visitDate }).from(gymVisits).where(eq(gymVisits.userId, userId)).orderBy(asc(gymVisits.visitDate));
+  return rows.map((r) => r.date);
+}
+
+/** Number of distinct visit dates (each one is worth XP_PER_VISIT). */
+export async function countVisits(db: DbExecutor, userId: string): Promise<number> {
+  const [row] = await db.select({ n: count() }).from(gymVisits).where(eq(gymVisits.userId, userId));
+  return row?.n ?? 0;
+}
+
+/** App date of the last visits sync TNT answered (null: never imported). */
+export async function getVisitsSyncedThrough(db: DbExecutor, userId: string): Promise<string | null> {
+  const [row] = await db.select({ through: users.visitsSyncedThrough }).from(users).where(eq(users.id, userId));
+  return row?.through ?? null;
+}
+
+/** Records that TNT answered the visits up to `date` (the app's today). */
+export async function setVisitsSyncedThrough(db: DbExecutor, userId: string, date: string): Promise<void> {
+  await db.update(users).set({ visitsSyncedThrough: date }).where(eq(users.id, userId));
+}
+
+/** Inserts the dates that are not stored yet; returns how many were new. */
+export async function insertVisitDates(db: DbExecutor, userId: string, dates: readonly string[]): Promise<number> {
+  if (dates.length === 0) return 0;
+  const inserted = await db
+    .insert(gymVisits)
+    .values(dates.map((visitDate) => ({ userId, visitDate })))
+    .onConflictDoNothing({ target: [gymVisits.userId, gymVisits.visitDate] })
+    .returning({ date: gymVisits.visitDate });
+  return inserted.length;
+}
+
+export async function listGoals(db: DbExecutor, userId: string): Promise<AttendanceGoal[]> {
+  return db
+    .select({ weeklyGoal: attendanceGoals.weeklyGoal, effectiveWeek: attendanceGoals.effectiveWeek })
+    .from(attendanceGoals)
+    .where(eq(attendanceGoals.userId, userId))
+    .orderBy(asc(attendanceGoals.effectiveWeek));
+}
+
+/** Inserts a goal row unless that week already has one (the first, default goal). */
+export async function insertGoalIfAbsent(db: DbExecutor, userId: string, goal: AttendanceGoal): Promise<void> {
+  await db
+    .insert(attendanceGoals)
+    .values({ userId, weeklyGoal: goal.weeklyGoal, effectiveWeek: goal.effectiveWeek })
+    .onConflictDoNothing({ target: [attendanceGoals.userId, attendanceGoals.effectiveWeek] });
+}
+
+/** Sets the goal from `goal.effectiveWeek` on (a second change in the same week replaces the first). */
+export async function upsertGoal(db: DbExecutor, userId: string, goal: AttendanceGoal): Promise<void> {
+  await db
+    .insert(attendanceGoals)
+    .values({ userId, weeklyGoal: goal.weeklyGoal, effectiveWeek: goal.effectiveWeek })
+    .onConflictDoUpdate({ target: [attendanceGoals.userId, attendanceGoals.effectiveWeek], set: { weeklyGoal: goal.weeklyGoal } });
+}
+
+/**
+ * Claims the user's visits sync: sets visits_synced_at to `now` only when the last sync is
+ * older than `intervalMs` (or never happened). False = synced recently (or another request
+ * just claimed it), so concurrent page loads never ask TNT twice.
+ */
+export async function claimVisitSync(db: DbExecutor, userId: string, now: Date, intervalMs: number): Promise<boolean> {
+  const rows = await db
+    .update(users)
+    .set({ visitsSyncedAt: now })
+    .where(and(eq(users.id, userId), or(isNull(users.visitsSyncedAt), lt(users.visitsSyncedAt, new Date(now.getTime() - intervalMs)))))
+    .returning({ id: users.id });
+  return rows.length > 0;
+}

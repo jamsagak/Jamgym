@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Award, Flag, Flame, Handshake, Medal, Target, Trophy, TrendingUp, Users } from "lucide-react";
+import { Award, CalendarCheck, DoorOpen, Flag, Flame, Handshake, Medal, Target, Trophy, TrendingUp, Users } from "lucide-react";
 import { localizeDecimals, formatInteger } from "@/lib/formatNumber";
 import { recordLabel, recordValue } from "./recordValue";
 
@@ -13,6 +13,9 @@ function iconFor(code: string) {
   if (code.startsWith("mission")) return Target;
   if (code.startsWith("week_") || code.startsWith("streak")) return Flame;
   if (code.startsWith("workouts")) return Medal;
+  // Gym attendance (TNT door check-ins): visit milestones and the weekly attendance streak.
+  if (code.startsWith("visits:")) return DoorOpen;
+  if (code.startsWith("attendance_streak:")) return CalendarCheck;
   return Award;
 }
 

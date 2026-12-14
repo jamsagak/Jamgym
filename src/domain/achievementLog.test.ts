@@ -29,6 +29,8 @@ describe("achievementCategory", () => {
     ["workouts:10", "workouts"],
     ["streak:7", "consistency"],
     ["week_3:2026-W50", "consistency"],
+    ["visits:10", "attendance"],
+    ["attendance_streak:4", "attendance"],
     ["mission:2026-W50:steps", "missions"],
     ["skill_level:chest:3", "levels"],
     ["duo:2026-12-09", "together"],

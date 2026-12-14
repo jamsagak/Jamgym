@@ -6,6 +6,7 @@ import { after } from "next/server";
 import { RecoveryCard } from "@/components/body/RecoveryCard";
 import { PhaseChip } from "@/components/cycle/PhaseChip";
 import { AchievementBadge } from "@/components/game/AchievementBadge";
+import { AttendanceStrip } from "@/components/game/AttendanceCard";
 import { MissionList } from "@/components/game/MissionList";
 import { ExerciseThumb } from "@/components/exercises/ExerciseThumb";
 import { ExerciseRow } from "@/components/routine/ExerciseRow";
@@ -19,6 +20,7 @@ import { ListRow } from "@/components/ui/ListRow";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { addDays, formatDayLabel, isoDayOfWeek } from "@/domain/dates";
 import { getProfile } from "@/server/athlete/service";
+import { getAttendance, syncVisitsInBackground } from "@/server/attendance/service";
 import { getRecoveryHint } from "@/server/body/metrics";
 import { today } from "@/server/clock";
 import { getPlayerLevel, getTrainingStreak, getWeeklyMissions, listAchievements } from "@/server/gamification/service";
@@ -68,6 +70,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     proposals,
     trainer,
     upcomingTogether,
+    attendance,
   ] = await Promise.all([
     searchParams,
     getPlayerLevel(user.id),
@@ -84,7 +87,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     listRoutineProposals(user.id),
     getTrainerContext(user),
     getUpcomingTogether(user.id),
+    getAttendance(user.id, date),
   ]);
+  // Gym visits from TNT, after the response: the page shows what is stored and never waits.
+  if (attendance) after(() => syncVisitsInBackground(user.id));
   const phase = cycle?.current ?? null;
   const tomorrowSession = upcomingTogether.find((s) => s.date === addDays(date, 1));
 
@@ -103,6 +109,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
       <div className="flex flex-col gap-8">
         <PlayerCard name={profile.name || user.name || ""} progress={player} variant="strip" streak={routine ? streak : undefined} />
+
+        {attendance && <AttendanceStrip attendance={attendance} />}
 
         <StaleSessionBanner date={date} />
 

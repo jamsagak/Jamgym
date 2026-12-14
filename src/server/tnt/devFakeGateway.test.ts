@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { DOCUMENT_TYPES } from "@/domain/tntLink";
-import { DEV_ACCESS_EVENT_DELAY_MS, DEV_ACCESS_NEW_VISIT_MS, DevFakeTntGateway } from "./devFakeGateway";
+import { addDays } from "@/domain/dates";
+import { today } from "../clock";
+import { DEV_ACCESS_EVENT_DELAY_MS, DEV_ACCESS_NEW_VISIT_MS, DevFakeTntGateway, devVisitDates } from "./devFakeGateway";
 import { sniffImageType } from "./httpGateway";
 import { isTntError, TNT_PHOTO_MAX_BYTES } from "./port";
 
@@ -84,6 +86,36 @@ describe("DevFakeTntGateway follows the contract", () => {
     // Each member has their own demo; unknown members are a contract 404.
     expect((await fake.latestAccessEvent("demo-member-1002", "granted", visit)).supported).toBe(true);
     expect(await kindOf(fake.latestAccessEvent("nobody"))).toBe("not_found");
+  });
+});
+
+describe("DevFakeTntGateway visits", () => {
+  const g = new DevFakeTntGateway();
+
+  it("deterministic dates only, ascending, within [from, today] and never older than 400 days", async () => {
+    const now = today();
+    const first = await g.getMemberVisits("demo-member-1001");
+    expect(first.supported).toBe(true);
+    if (!first.supported) return;
+    expect(first.visits.length).toBeGreaterThan(100);
+    expect(first.visits).toEqual([...first.visits].sort());
+    expect(first.visits.every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= now && d >= addDays(now, -400))).toBe(true);
+    expect(await g.getMemberVisits("demo-member-1001")).toEqual(first);
+
+    const recent = await g.getMemberVisits("demo-member-1001", addDays(now, -30));
+    expect(recent).toEqual({ supported: true, visits: first.visits.filter((d) => d >= addDays(now, -30)) });
+    // An older `from` is clamped to 400 days back.
+    expect(await g.getMemberVisits("demo-member-1001", "2000-01-01")).toEqual(first);
+  });
+
+  it("frozen and expired members stop going; members without a membership have none; unknown → not_found", async () => {
+    const now = today();
+    const frozen = await g.getMemberVisits("demo-member-1002");
+    expect(frozen.supported && frozen.visits.every((d) => d <= addDays(now, -4))).toBe(true);
+    expect(await g.getMemberVisits("demo-member-1003")).toEqual({ supported: true, visits: [] });
+    expect(await kindOf(g.getMemberVisits("nobody"))).toBe("not_found");
+    expect(await kindOf(g.getMemberVisits("demo-member-1001", "ayer"))).toBe("invalid");
+    expect(devVisitDates("TNT9999", "2026-01-01", "2026-12-13")).toEqual([]);
   });
 });
 

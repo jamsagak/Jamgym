@@ -405,6 +405,53 @@ describe("HttpTntGateway: access-events/latest", () => {
   });
 });
 
+describe("HttpTntGateway: members/:id/visits", () => {
+  it("GET with the secret header and ?from; dates only, sorted and de-duplicated", async () => {
+    const { g, calls } = gateway([{ status: 200, body: { visits: ["2026-12-10", "2026-12-01", "2026-12-10"] } }]);
+    expect(await g.getMemberVisits("mbr 1", "2026-11-01")).toEqual({ supported: true, visits: ["2026-12-01", "2026-12-10"] });
+    expect(calls[0]).toMatchObject({
+      method: "GET",
+      url: `${BASE.replace(/\/$/, "")}${TNT_BASE_PATH}/members/mbr%201/visits?from=2026-11-01`,
+      headers: { [TNT_SECRET_HEADER]: SECRET },
+    });
+  });
+
+  it("`from` is optional and only sent when it is a plain date", async () => {
+    const { g, calls } = gateway(() => ({ status: 200, body: { visits: [] } }));
+    expect(await g.getMemberVisits("m")).toEqual({ supported: true, visits: [] });
+    await g.getMemberVisits("m", "2026-12-01&x=1");
+    expect(calls.map((c) => c.url.split("/members/")[1])).toEqual(["m/visits", "m/visits"]);
+  });
+
+  it("keeps only dates: anything else in the body is dropped; times or other shapes → invalid", async () => {
+    const extra = gateway([{ status: 200, body: { visits: ["2026-12-01"], qrPayload: "TNT0001", doors: ["d1"] } }]);
+    expect(await extra.g.getMemberVisits("m")).toEqual({ supported: true, visits: ["2026-12-01"] });
+    for (const body of [{ visits: ["2026-12-01T07:00:00-05:00"] }, { visits: "2026-12-01" }, {}, { visits: [20261201] }]) {
+      const { g } = gateway([{ status: 200, body }]);
+      await expectKind(g.getMemberVisits("m"), "invalid");
+    }
+  });
+
+  it("unknown member → not_found; a TNT without the route → unsupported without tripping the breaker", async () => {
+    await expectKind(gateway([{ status: 404, body: fixture("error.not-found.json") }]).g.getMemberVisits("nobody"), "not_found");
+    const { g, calls } = gateway(() => ({ status: 404, raw: "404 Not Found" }), { threshold: 2 });
+    for (let i = 0; i < 4; i += 1) expect(await g.getMemberVisits("m")).toEqual({ supported: false });
+    expect(calls).toHaveLength(4);
+    expect(g.breaker.state()).toBe("closed");
+  });
+
+  it("an invalid `from` (400) → invalid; TNT down → unavailable and counted by the breaker", async () => {
+    await expectKind(gateway([{ status: 400, body: { error: "invalid_from" } }]).g.getMemberVisits("m", "2026-02-30"), "invalid");
+    const down = gateway(() => ({ status: 503 }), { threshold: 2 });
+    await expectKind(down.g.getMemberVisits("m"), "unavailable");
+    expect(down.g.breaker.state()).toBe("open");
+  });
+
+  it("the disabled gateway rejects with `disabled`", async () => {
+    await expectKind(new DisabledTntGateway().getMemberVisits(), "disabled");
+  });
+});
+
 describe("isTntError", () => {
   it("recognises TntErrors from another copy of the module (Next.js bundle layers)", () => {
     const foreign = Object.assign(new Error("TNT x: not_found"), { name: "TntError", kind: "not_found" });

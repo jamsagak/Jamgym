@@ -8,6 +8,7 @@ import { equipmentAccessFromItems, normalizeEquipment, normalizeFocusAreas } fro
 import { goalsOf, normalizeGoals, resolvePrimaryGoal } from "@/domain/goals";
 import type { EquipmentAccess, EquipmentItem, FocusArea, Goal, Motivation } from "@/domain/types";
 import type { Mission } from "@/domain/missions";
+import { getAttendance } from "../attendance/service";
 import { today } from "../clock";
 import { UserFacingError } from "../errors";
 import { getPlayerLevel, getSkills, getTrainingStreak, getWeeklyMissions, listRecentRecords } from "../gamification/service";
@@ -208,13 +209,31 @@ export interface AthleteSummary {
   body: WatchSummaryForCoach;
   /** Number of friends in the app. The coach never reads anything else about other users. */
   friendsCount: number;
+  /**
+   * Gym attendance from the TNT door check-ins (counts only: no dates, times or member data).
+   * Null when the athlete is not linked to TNT.
+   */
+  attendance: AttendanceForCoach | null;
+}
+
+export interface AttendanceForCoach {
+  visitsThisMonth: number;
+  visitsThisWeek: number;
+  totalVisits: number;
+  /** Weekly visits goal the athlete chose (1..7). */
+  weeklyGoal: number;
+  /** Consecutive weeks meeting the goal (the current week counts once met). */
+  streakWeeks: number;
+  bestStreakWeeks: number;
+  /** Whether a missed week this month would still be covered by the monthly joker. */
+  jokerAvailable: boolean;
 }
 
 /** Everything the coach (and the home screen) needs to know about the athlete right now. */
 export async function getAthleteSummary(userId: string): Promise<AthleteSummary> {
   const db = getDb();
   const date = today();
-  const [profile, player, skills, totalWorkouts, lastWorkoutDate, records, weeklyMissions, activeRoutine, streak, lastSession, cycle, body, friendIds] =
+  const [profile, player, skills, totalWorkouts, lastWorkoutDate, records, weeklyMissions, activeRoutine, streak, lastSession, cycle, body, friendIds, attendance] =
     await Promise.all([
       ensureProfileRow(db, userId).then((row) => withCurrentBodyweight(db, row)),
       getPlayerLevel(userId, db),
@@ -229,6 +248,7 @@ export async function getAthleteSummary(userId: string): Promise<AthleteSummary>
       getCycleStatus(userId, date),
       getWatchSummary(userId, date, db),
       listFriendIds(userId, db),
+      getAttendance(userId, date, db),
     ]);
   return {
     today: date,
@@ -270,5 +290,16 @@ export async function getAthleteSummary(userId: string): Promise<AthleteSummary>
     mesocycle: cycle ? { ...cycle.current, effort: effortText(cycle.current) } : null,
     body,
     friendsCount: friendIds.length,
+    attendance: attendance
+      ? {
+          visitsThisMonth: attendance.visitsThisMonth,
+          visitsThisWeek: attendance.visitsThisWeek,
+          totalVisits: attendance.totalVisits,
+          weeklyGoal: attendance.weeklyGoal,
+          streakWeeks: attendance.streakWeeks,
+          bestStreakWeeks: attendance.bestStreakWeeks,
+          jokerAvailable: attendance.jokerAvailable,
+        }
+      : null,
   };
 }

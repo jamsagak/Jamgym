@@ -190,6 +190,13 @@
       "when": 1797205070602,
       "tag": "0026_routine_periods",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797211713852,
+      "tag": "0027_attendance",
+      "breakpoints": true
     }
   ]
 }

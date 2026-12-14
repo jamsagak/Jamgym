@@ -5,7 +5,9 @@ import { InvitesPanel } from "@/components/admin/InvitesPanel";
 import { TntLinksPanel } from "@/components/admin/TntLinksPanel";
 import { TrainersPanel } from "@/components/admin/TrainersPanel";
 import { TntCard } from "@/components/tnt/TntCard";
+import { after } from "next/server";
 import { AchievementIcon } from "@/components/game/AchievementBadge";
+import { AttendancePanel } from "@/components/game/AttendanceCard";
 import { PlayerCard, type HeroStat } from "@/components/game/PlayerCard";
 import { GoogleHealthCard } from "@/components/health/GoogleHealthCard";
 import { ProgressBar } from "@/components/game/ProgressBar";
@@ -25,6 +27,7 @@ import { goalsOf } from "@/domain/goals";
 import type { EquipmentItem, FocusArea, Motivation } from "@/domain/types";
 import { coachDailyLimit, isAuthEnabled, isDevLoginEnabled } from "@/lib/auth";
 import { getProfile } from "@/server/athlete/service";
+import { getAttendance, syncVisitsInBackground } from "@/server/attendance/service";
 import { appTimeZone } from "@/server/clock";
 import { getCoachCostReport } from "@/server/coach/usageEvents";
 import { getAchievementTotals, getPlayerLevel, getSkills, listAchievements } from "@/server/gamification/service";
@@ -68,6 +71,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
     trainers,
     uninvited,
     avatarState,
+    attendance,
   ] = await Promise.all([
     getProfile(user.id),
     getPlayerLevel(user.id),
@@ -86,7 +90,10 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
     user.isAdmin ? listTrainers(user) : Promise.resolve([]),
     user.isAdmin ? listUninvitedUsers(user) : Promise.resolve([]),
     getAvatarState(user.id),
+    getAttendance(user.id),
   ]);
+  // Gym visits from TNT, after the response (throttled to one sync per 10 minutes).
+  if (attendance) after(() => syncVisitsInBackground(user.id));
   const healthFlash = query.health;
   const tntState = getTntGateway().kind === "disabled" ? "disabled" : tntLink ? "linked" : "unlinked";
   const timeZone = appTimeZone();
@@ -171,6 +178,16 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
             chevron
           />
         </div>
+
+        {attendance && (
+          <>
+            <div className="mt-6 mb-3 flex items-baseline justify-between gap-3">
+              <h3 className="t-eyebrow">Asistencia al gym</h3>
+              <p className="t-meta">Con tu QR de acceso</p>
+            </div>
+            <AttendancePanel attendance={attendance} />
+          </>
+        )}
 
         <div className="mt-6 mb-3 flex items-baseline justify-between gap-3">
           <h3 className="t-eyebrow">Habilidades</h3>

@@ -15,7 +15,7 @@ assertServerSide();
  * Bumped whenever the TntGateway port gains a method, so a development server's hot
  * reload replaces the shared instance instead of keeping one without the new method.
  */
-const PORT_VERSION = 4;
+const PORT_VERSION = 5;
 
 const store = globalThis as unknown as { __jamgymTnt?: { key: string; gateway: TntGateway }; __jamgymTntOverride?: TntGateway | null };
 
