@@ -264,6 +264,50 @@ describe.skipIf(!TEST_URL)("web push (real database)", () => {
       expect(await logRows()).toHaveLength(0);
     });
 
+    it("sends the door-scan welcome in the quiet hours too, once per event, even with every switch off", async () => {
+      const ana = await user("ana");
+      await push.updatePushPreferences(ana, { trainingReminder: false, streakRisk: false, weeklyGoal: false, social: false, motivation: false });
+      const { sender, sent } = fakeSender();
+      vi.setSystemTime(lima(MONDAY, "06:30"));
+      const welcome = { kind: "access" as const, dedupeKey: "access:evt-1", title: "¡Hola, Ana!", body: "Te damos la bienvenida.", url: "/" };
+      const outcomes = await push.deliverPushes(
+        [
+          { userId: ana, message: welcome },
+          { userId: ana, message: { kind: "social", dedupeKey: "n-1", title: "x", body: "y", url: "/" } },
+        ],
+        { sender },
+      );
+      expect(outcomes).toMatchObject([{ status: "sent" }, { status: "skipped", reason: "quiet_hours" }]);
+      expect(await push.sendToUser(ana, welcome, { sender })).toMatchObject({ status: "skipped", reason: "duplicate" });
+      expect(sent).toHaveLength(1);
+    });
+
+    it("greets a fresh granted door scan once, however many polls see it; old scans and denials send nothing", async () => {
+      const access = await import("@/server/push/accessWelcome");
+      access.resetAccessWelcomeMemo();
+      const ana = await user("ana");
+      const { sender, sent } = fakeSender();
+      const now = lima(MONDAY, "05:10");
+      vi.setSystemTime(now);
+      const scan = (id: string, secondsAgo: number, outcome: "granted" | "denied" = "granted") => ({
+        id,
+        outcome,
+        occurredAt: new Date(now.getTime() - secondsAgo * 1000).toISOString(),
+      });
+      const who = { id: ana, name: "Ana Pérez" };
+      expect(await access.sendAccessWelcomePush(who, scan("evt-1", 4), { sender })).toMatchObject({ status: "sent" });
+      expect(await access.sendAccessWelcomePush(who, scan("evt-1", 4), { sender })).toBeNull();
+      expect(await access.sendAccessWelcomePush(who, scan("evt-old", 600), { sender })).toBeNull();
+      expect(await access.sendAccessWelcomePush(who, scan("evt-no", 4, "denied"), { sender })).toBeNull();
+      expect(sent).toHaveLength(1);
+      expect(sent[0]!.payload).toMatchObject({ body: "Te damos la bienvenida. Es hora de entrenar.", url: "/", tag: "access-welcome" });
+      expect(JSON.stringify(sent[0]!.payload)).not.toContain("evt-1");
+      // A restarted process (memo empty) still sends it once: push_log dedupes.
+      access.resetAccessWelcomeMemo();
+      expect(await access.sendAccessWelcomePush(who, scan("evt-1", 4), { sender })).toMatchObject({ status: "skipped", reason: "duplicate" });
+      expect(sent).toHaveLength(1);
+    });
+
     it("deletes devices the push service reports gone and counts other failures", async () => {
       const ana = await user("ana");
       await subscribe(ana, 2);

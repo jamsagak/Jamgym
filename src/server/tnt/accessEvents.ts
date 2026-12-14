@@ -4,7 +4,9 @@
  * user's active link, never from the client.
  *
  * Events pass through to the member's own page only: they are never stored, logged, or
- * given to the coach, friends or notifications. Nothing else from TNT's answer is kept,
+ * given to the coach or friends. A fresh granted scan also sends the member's own welcome
+ * push (src/server/push/accessWelcome.ts: first name and fixed words, the event id only as
+ * the dedupe key). Nothing else from TNT's answer is kept,
  * except that a GRANTED entry records that day's gym visit (the calendar date only, see
  * src/server/attendance), so the attendance count updates right away.
  */

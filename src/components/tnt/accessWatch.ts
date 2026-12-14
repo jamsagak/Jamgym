@@ -93,19 +93,5 @@ export function pollDelay(elapsedMs: number, retryAfter: string | null = null): 
   return Math.max(base, Math.min(seconds * 1_000, ACCESS_MAX_RETRY_AFTER_MS));
 }
 
-/**
- * The welcome's words. Neutral on purpose: the profile's sex is biological and only feeds
- * the formulas, so it never picks "Bienvenido" or "Bienvenida".
- */
-export function welcomeCopy(firstName: string | null): { heading: string; line: string } {
-  return {
-    heading: firstName ? `¡Hola, ${firstName}!` : "¡Hola!",
-    line: "Te damos la bienvenida. Es hora de entrenar.",
-  };
-}
-
-/** "Ana María Pérez" → "Ana"; blank → null. */
-export function firstNameOf(name: string | null | undefined): string | null {
-  const first = name?.trim().split(/\s+/)[0];
-  return first ? first : null;
-}
+/** The welcome's words and the first-name helper live in the domain (shared with the welcome push). */
+export { firstNameOf, welcomeCopy } from "@/domain/accessWelcome";

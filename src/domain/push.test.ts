@@ -39,7 +39,7 @@ describe("preferences", () => {
     expect(allowsKind(everythingOff, "promotions")).toBe(true);
     // A stale `promotions: false` from before the switch was removed changes nothing.
     expect(allowsKind({ ...everythingOff, promotions: false } as typeof everythingOff, "promotions")).toBe(true);
-    expect(ALWAYS_ON_PUSH_KINDS).toEqual(["promotions"]);
+    expect(ALWAYS_ON_PUSH_KINDS).toEqual(["promotions", "access"]);
     expect(Object.keys(DEFAULT_PUSH_PREFERENCES)).not.toContain("promotions");
   });
 

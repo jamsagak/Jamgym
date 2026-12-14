@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { queueAccessWelcomePush } from "@/server/push/accessWelcome";
 import { getLatestAccessEvent, parseDevAccessScenario } from "@/server/tnt/accessEvents";
 import { requireApiUser } from "@/server/users/currentUser";
 
@@ -26,5 +27,9 @@ export async function GET(request: Request) {
     const retryAfter = String(result.retryAfterSeconds ?? 3);
     return NextResponse.json({ error: "unavailable" }, { status: 503, headers: { ...NO_STORE, "Retry-After": retryAfter } });
   }
+  const event = result.body.event;
+  // A fresh granted scan also reaches the member's phones as a push (vibration and sound,
+  // iPhone included). After the response, so the welcome on screen never waits for it.
+  if (event) queueAccessWelcomePush(user, event);
   return NextResponse.json(result.body, { headers: NO_STORE });
 }

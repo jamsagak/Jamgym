@@ -19,6 +19,10 @@ vi.mock("@/server/tnt/accessEvents", async (importOriginal) => ({
   getLatestAccessEvent: service.latest,
 }));
 
+// The welcome push itself is covered by the domain and push tests.
+const welcomePush = vi.hoisted(() => vi.fn());
+vi.mock("@/server/push/accessWelcome", () => ({ queueAccessWelcomePush: welcomePush }));
+
 const { GET } = await import("./route");
 
 const USER: AppUser = {
@@ -39,6 +43,18 @@ describe("GET /api/access-events/latest", () => {
     current.user = USER;
     current.blocked = false;
     service.latest.mockReset();
+    welcomePush.mockClear();
+  });
+
+  it("hands the session user's event to the welcome push (which only sends for a fresh granted scan)", async () => {
+    const granted = { ...EVENT, id: "ok_1", outcome: "granted", reason: null };
+    service.latest.mockResolvedValue({ kind: "answer", body: { supported: true, event: granted } });
+    expect((await get()).status).toBe(200);
+    expect(welcomePush).toHaveBeenCalledWith(USER, granted);
+    welcomePush.mockClear();
+    service.latest.mockResolvedValue({ kind: "answer", body: { supported: true, event: null } });
+    await get();
+    expect(welcomePush).not.toHaveBeenCalled();
   });
 
   it("answers 401 / 403 without a usable session, never cached, without asking TNT", async () => {
