@@ -145,6 +145,8 @@ describe.skipIf(!TEST_URL)("friends ranking by gym visits (real database)", () =
     await db.execute(
       sql`truncate table gym_visits, tnt_member_links, workouts, notifications, friendships, user_blocks, user_privacy, achievements cascade`,
     );
+    // Users persist between tests: forget which month's wins were already checked.
+    await db.update(schema.users).set({ rankingCheckedMonth: null });
     await link(u.a, "m-ana");
     await link(u.b, "m-beto");
     await link(u.d, "m-dani");
@@ -187,11 +189,13 @@ describe.skipIf(!TEST_URL)("friends ranking by gym visits (real database)", () =
       // ana 3 visits (Dec 13, 14, 15) and 1 trained day; beto 3 visits, 0 trained days → ana ahead.
       expect(result).toEqual({
         month: DECEMBER,
+        total: 3,
         entries: [row("ana", true, 3, 1), row("beto", false, 3, 2), row("carla", false, 2, 3, "workouts")],
+        viewer: row("ana", true, 3, 1),
       });
 
       const keys = allKeys(result);
-      expect([...keys].sort()).toEqual(["count", "end", "entries", "image", "key", "metric", "month", "name", "person", "rank", "self", "start", "username"]);
+      expect([...keys].sort()).toEqual(["count", "end", "entries", "image", "key", "metric", "month", "name", "person", "rank", "self", "start", "total", "username", "viewer"]);
       for (const id of Object.values(u)) expect(JSON.stringify(result)).not.toContain(id);
     });
 
@@ -317,8 +321,29 @@ describe.skipIf(!TEST_URL)("friends ranking by gym visits (real database)", () =
       const january = await onDate("2027-01-01", () => ranking.getFriendsRanking(u.a));
       expect(january).toEqual({
         month: { start: "2027-01-01", end: "2027-01-31", key: "2027-01" },
+        total: 4,
         entries: [row("ana", true, 0, 1), row("beto", false, 0, 1), row("carla", false, 0, 1, "workouts"), row("dani", false, 0, 1)],
+        viewer: row("ana", true, 0, 1),
       });
+    });
+
+    it("each month is checked once per person; the next month is checked again", async () => {
+      // November: nothing yet, so no win; the check is recorded.
+      expect(friendsWins(await ranking.claimLastMonthRankingWins(u.a))).toEqual([]);
+      const checked = async () =>
+        (await db.select({ month: schema.users.rankingCheckedMonth }).from(schema.users).where(eq(schema.users.id, u.a)))[0]?.month;
+      expect(await checked()).toBe("2026-11");
+      // Visits synced later do not reopen November (best effort, no recount on every load)...
+      await visited(u.a, "2026-11-03", "2026-11-30");
+      expect(friendsWins(await ranking.claimLastMonthRankingWins(u.a))).toEqual([]);
+      // ...while someone checked for the first time counts everything synced so far.
+      await visited(u.b, "2026-11-04", "2026-11-05", "2026-11-06");
+      expect(friendsWins(await ranking.claimLastMonthRankingWins(u.b)).map((a) => a.code)).toEqual(["ranking_month_friends_1:2026-11"]);
+      // December is a new month: checked again in January.
+      await visited(u.a, "2026-12-02");
+      const january = friendsWins(await ranking.claimLastMonthRankingWins(u.a, "2027-01-02"));
+      expect(january.map((a) => a.code)).toEqual(["ranking_month_friends_1:2026-12"]);
+      expect(await checked()).toBe("2026-12");
     });
 
     it("weekly wins of the earlier ranking are no longer awarded but still render", async () => {

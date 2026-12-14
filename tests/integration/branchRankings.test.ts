@@ -149,8 +149,8 @@ describe.skipIf(!TEST_URL)("sede and global gym rankings (real database)", () =>
     gatewayModule = await import("@/server/tnt/gateway");
 
     u.a = await createTestUser("ana@example.com", "ana");
-    u.b = await createTestUser("beto@example.com", "beto");
-    u.c = await createTestUser("carla@example.com", "carla");
+    u.b = await createTestUser("beto@example.com", "bparedes");
+    u.c = await createTestUser("carla@example.com", "cruiz");
     u.d = await createTestUser("dani@example.com", "dani");
     u.e = await createTestUser("eva@example.com", "eva");
     u.f = await createTestUser("fede@example.com", "fede");
@@ -177,12 +177,14 @@ describe.skipIf(!TEST_URL)("sede and global gym rankings (real database)", () =>
     await db.execute(
       sql`truncate table gym_visits, tnt_membership_cache, tnt_member_links, workouts, notifications, friendships, user_blocks, user_privacy, achievements cascade`,
     );
+    // Users persist between tests: forget which month's wins were already checked.
+    await db.update(schema.users).set({ rankingCheckedMonth: null });
     await member(u.a, SAN_MIGUEL);
     await member(u.b, SAN_MIGUEL);
     await member(u.c, SAN_MIGUEL);
     await member(u.e, SAN_MIGUEL);
     await member(u.d, LOS_OLIVOS);
-    await befriend(u.a, "ana", u.b, "beto");
+    await befriend(u.a, "ana", u.b, "bparedes");
   });
 
   afterEach(() => {
@@ -213,7 +215,7 @@ describe.skipIf(!TEST_URL)("sede and global gym rankings (real database)", () =>
       expect(result.total).toBe(4);
       expect(result.top).toEqual([
         { rank: 1, count: 4, self: false, friend: false, name: "Carla R.", username: null, image: null, district: null },
-        { rank: 2, count: 3, self: false, friend: true, name: "Beto Paredes", username: "beto", image: null, district: null },
+        { rank: 2, count: 3, self: false, friend: true, name: "Beto Paredes", username: "bparedes", image: null, district: null },
         { rank: 3, count: 2, self: true, friend: false, name: "Ana Torres", username: "ana", image: null, district: null },
         // eva has no name: a generic one, never her username.
         { rank: 4, count: 1, self: false, friend: false, name: "Socio", username: null, image: null, district: null },
@@ -226,7 +228,7 @@ describe.skipIf(!TEST_URL)("sede and global gym rankings (real database)", () =>
       );
       const json = JSON.stringify(result);
       for (const id of [...Object.values(u), ...fillers]) expect(json).not.toContain(id);
-      for (const secret of ["@example.com", "C-m-", "carla", "eva", "Deluxe", "Fitness", "gym-sm"]) expect(json).not.toContain(secret);
+      for (const secret of ["@example.com", "C-m-", "carla", "cruiz", "eva", "Deluxe", "Fitness", "gym-sm"]) expect(json).not.toContain(secret);
     });
 
     it("Global: every branch, each row with its district", async () => {
@@ -254,8 +256,13 @@ describe.skipIf(!TEST_URL)("sede and global gym rankings (real database)", () =>
       await visited(u.f, ...decemberDays(6));
       const result = await okRanking(u.a, "sede");
       expect(result.branch).toBe("San Miguel");
-      expect(result.top.map((e) => e.name)).toEqual(["fede", "Carla R.", "Beto Paredes", "Ana Torres", "Socio"]);
+      // fede's stored name is his email local part (createTestUser): never shown, not even masked.
+      expect(result.top.map((e) => e.name)).toEqual(["Socio", "Carla R.", "Beto Paredes", "Ana Torres", "Socio"]);
       expect(JSON.stringify(result)).not.toContain("Otra Marca");
+      // One label per district, whatever casing each branch stored: fede's sede and his row in the
+      // global ranking say "San Miguel" too.
+      expect((await okRanking(u.f, "sede")).branch).toBe("San Miguel");
+      expect(new Set((await okRanking(u.a, "global")).top.map((e) => e.district))).toEqual(new Set(["San Miguel", "Los Olivos"]));
       // Los Olivos stays apart.
       expect((await okRanking(u.d, "sede")).top.map(brief)).toEqual([["Daniel ávila", 1, 9, true]]);
     });
@@ -282,7 +289,7 @@ describe.skipIf(!TEST_URL)("sede and global gym rankings (real database)", () =>
     it("privacy: activity 'nobody', the opt-out, blocks, revoked links and lapsed memberships exclude a member", async () => {
       await member(u.f, SAN_MIGUEL);
       await visited(u.f, ...decemberDays(6));
-      expect((await okRanking(u.a, "sede")).top.map((e) => e.name)).toEqual(["fede", "Carla R.", "Beto Paredes", "Ana Torres", "Socio"]);
+      expect((await okRanking(u.a, "sede")).top.map((e) => e.name)).toEqual(["Socio", "Carla R.", "Beto Paredes", "Ana Torres", "Socio"]);
 
       await privacy.updatePrivacySettings(u.f, { activityVisibility: "nobody" });
       await privacy.updatePrivacySettings(u.e, { showInGymRankings: false });
@@ -302,9 +309,44 @@ describe.skipIf(!TEST_URL)("sede and global gym rankings (real database)", () =>
       expect((await okRanking(u.a, "global")).top.map((e) => e.name)).toEqual(["Ana Torres"]);
     });
 
+    it("a name that is really the email local part (any case) or a handle is never shown masked", async () => {
+      await member(u.f, SAN_MIGUEL);
+      await visited(u.f, ...decemberDays(6));
+      const fedeShown = async () => (await okRanking(u.a, "sede")).top[0]!.name;
+      // createTestUser saved "fede" (the local part of fede@example.com) as the name.
+      expect(await fedeShown()).toBe("Socio");
+      await db.update(schema.users).set({ name: " FEDE " }).where(eq(schema.users.id, u.f));
+      expect(await fedeShown()).toBe("Socio");
+      await db.update(schema.users).set({ name: "fede.gomez92" }).where(eq(schema.users.id, u.f));
+      expect(await fedeShown()).toBe("Socio");
+      await db.update(schema.users).set({ name: "Federico Gómez" }).where(eq(schema.users.id, u.f));
+      expect(await fedeShown()).toBe("Federico G.");
+      // A first name equal to the username would hand out the handle: masked as one too.
+      await db.update(schema.users).set({ name: "Fede Ruiz" }).where(eq(schema.users.id, u.f));
+      expect(await fedeShown()).toBe("Socio");
+      // A friend sees the stored name as everywhere else in the app.
+      await db.update(schema.users).set({ name: "fede" }).where(eq(schema.users.id, u.f));
+      await befriend(u.a, "ana", u.f, "fede");
+      expect((await okRanking(u.a, "sede")).top[0]).toMatchObject({ name: "fede", friend: true });
+    });
+
+    it("a viewer whose membership lapsed is told why they are missing", async () => {
+      await db
+        .update(schema.tntMembershipCache)
+        .set({ summary: snapshot("m-lapsed", SAN_MIGUEL, false) as never })
+        .where(eq(schema.tntMembershipCache.userId, u.a));
+      const access = await gym.getGymRankingAccess(u.a);
+      expect(access).toEqual({ tnt: "linked", branch: { id: "gym-sm", district: "San Miguel", label: "San Miguel" }, listed: false, membershipCurrent: false });
+      const result = await gym.getGymRanking(u.a, "sede", undefined, undefined, access);
+      if (result.state !== "ok") throw new Error(result.state);
+      expect(result.viewer).toBeNull();
+      expect(result.top.map((e) => e.name)).toEqual(["Carla R.", "Beto Paredes", "Socio"]);
+      expect(await gym.gymRankingPlace(u.a, "global", result.month)).toBeNull();
+    });
+
     it("an opted-out viewer still sees the table, without themselves", async () => {
       await privacy.updatePrivacySettings(u.a, { showInGymRankings: false });
-      expect(await gym.getGymRankingAccess(u.a)).toEqual({ tnt: "linked", branch: { id: "gym-sm", district: "San Miguel", label: "San Miguel" }, listed: false });
+      expect(await gym.getGymRankingAccess(u.a)).toEqual({ tnt: "linked", branch: { id: "gym-sm", district: "San Miguel", label: "San Miguel" }, listed: false, membershipCurrent: true });
       const result = await okRanking(u.a, "sede");
       expect(result.viewer).toBeNull();
       expect(result.total).toBe(3);
@@ -347,7 +389,7 @@ describe.skipIf(!TEST_URL)("sede and global gym rankings (real database)", () =>
       // Linked, but TNT has not told the branch yet: no sede, the global ranking works.
       await member(u.z, null);
       await visited(u.z, "2026-12-01");
-      expect(await gym.getGymRankingAccess(u.z)).toEqual({ tnt: "linked", branch: null, listed: true });
+      expect(await gym.getGymRankingAccess(u.z)).toEqual({ tnt: "linked", branch: null, listed: true, membershipCurrent: true });
       expect(await gym.getGymRanking(u.z, "sede")).toEqual({ scope: "sede", state: "no_branch" });
       expect((await okRanking(u.z, "global")).viewer).toMatchObject({ self: true, count: 1, district: null });
 

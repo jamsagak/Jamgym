@@ -127,6 +127,8 @@ describe.skipIf(!TEST_URL)("train together: monthly friends ranking (real databa
 
   beforeEach(async () => {
     await db.execute(sql`truncate table workouts, notifications, friendships, user_blocks, user_privacy, achievements cascade`);
+    // Users persist between tests: forget which month's wins were already checked.
+    await db.update(schema.users).set({ rankingCheckedMonth: null });
     // Every routine started long ago unless a test says otherwise.
     await db.execute(sql`update routines set created_at = now() - interval '60 days'`);
   });
@@ -186,12 +188,14 @@ describe.skipIf(!TEST_URL)("train together: monthly friends ranking (real databa
       const result = await octoberRanking();
       expect(result).toEqual({
         month: OCTOBER,
+        total: 4,
         entries: [row("beto", false, 4, 1), row("ana", true, 2, 2), row("carla", false, 1, 3), row("dani", false, 1, 3)],
+        viewer: row("ana", true, 2, 2),
       });
 
       const keys = allKeys(result);
       expect(keys.has("userId")).toBe(false);
-      expect([...keys].sort()).toEqual(["count", "end", "entries", "image", "key", "metric", "month", "name", "person", "rank", "self", "start", "username"]);
+      expect([...keys].sort()).toEqual(["count", "end", "entries", "image", "key", "metric", "month", "name", "person", "rank", "self", "start", "total", "username", "viewer"]);
       expect(JSON.stringify(result)).not.toContain(u.b);
     });
 
@@ -227,7 +231,7 @@ describe.skipIf(!TEST_URL)("train together: monthly friends ranking (real databa
     });
 
     it("fewer than two people → empty", async () => {
-      expect(await octoberRanking()).toEqual({ month: OCTOBER, entries: [] });
+      expect(await octoberRanking()).toEqual({ month: OCTOBER, total: 0, entries: [], viewer: null });
       await befriend(u.a, "ana", u.b, "beto");
       // Two people, even with nothing done yet: both are listed, tied.
       expect((await octoberRanking()).entries).toEqual([row("ana", true, 0, 1), row("beto", false, 0, 1)]);

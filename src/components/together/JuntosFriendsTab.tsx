@@ -8,29 +8,58 @@ import { SectionHeader } from "@/components/ui/SectionHeader";
 import { brand } from "@/brand";
 import type { FriendTrainingToday } from "@/server/social/activity";
 import type { FriendRequestView, PersonCard } from "@/server/social/friends";
+import { friendsPreview, seeAllLabel } from "./juntosFriendsPreview";
 import { friendRowSubtitle } from "./juntosTabs";
 
 /**
- * "Amigos" tab of Entrenar juntos: requests waiting for an answer, the friends list (with
- * today's status when the friend shares it) and the username search. Server component:
- * the inputs keep user ids, so only usernames reach the client components.
+ * "Amigos" tab of Entrenar juntos, a short preview: the username search first, then the
+ * newest received requests and a few friends (those with something today first), each
+ * with a "Ver todos (N)" link to the full lists in /amigos. Server component: the inputs
+ * keep user ids, so only usernames reach the client components.
+ *
+ * The loaders already cap the rows (`received`, `byUsername`, `today`); the totals come
+ * from getFriendCounts.
  */
 export function JuntosFriendsTab({
-  friends,
+  friendCount,
+  pendingReceived,
   received,
+  byUsername,
   today,
 }: {
-  friends: PersonCard[];
+  /** All friends. */
+  friendCount: number;
+  /** All pending received requests. */
+  pendingReceived: number;
+  /** The newest received requests (at most REQUESTS_PREVIEW). */
   received: FriendRequestView[];
+  /** The start of the friends list by username (2 × FRIENDS_PREVIEW rows, see friendsPreview). */
+  byUsername: PersonCard[];
+  /** Friends with something today (at most FRIENDS_PREVIEW), in their own order. */
   today: FriendTrainingToday[];
 }) {
   const todayByUsername = new Map(today.map((f) => [f.username, f]));
+  const friends = friendsPreview<PersonCard>(today, byUsername);
 
   return (
     <>
+      <section aria-labelledby="juntos-buscar">
+        {/* Without friends the empty state below already offers the link. */}
+        <SectionHeader
+          id="juntos-buscar"
+          title="Agregar amigos"
+          action={friends.length > 0 ? { href: "/amigos?tab=enlace", label: "Mi enlace" } : undefined}
+        />
+        <UserSearch />
+      </section>
+
       {received.length > 0 && (
         <section aria-labelledby="juntos-solicitudes">
-          <SectionHeader id="juntos-solicitudes" title="Solicitudes" action={{ href: "/amigos?tab=solicitudes", label: "Ver todas" }} />
+          <SectionHeader
+            id="juntos-solicitudes"
+            title="Solicitudes"
+            action={{ href: "/amigos?tab=solicitudes", label: seeAllLabel("Ver todas", pendingReceived, received.length) }}
+          />
           <ul className="list-group">
             {received.map((r) => (
               <PersonActionRow key={r.requestId} person={r}>
@@ -52,8 +81,8 @@ export function JuntosFriendsTab({
           <>
             <SectionHeader
               id="juntos-amigos"
-              title={`${friends.length} ${friends.length === 1 ? "amigo" : "amigos"}`}
-              action={{ href: "/amigos", label: "Administrar" }}
+              title={`${friendCount} ${friendCount === 1 ? "amigo" : "amigos"}`}
+              action={{ href: "/amigos", label: friendCount > friends.length ? seeAllLabel("Ver todos", friendCount, friends.length) : "Administrar" }}
             />
             <ul className="list-group">
               {friends.map((f) => (
@@ -72,7 +101,7 @@ export function JuntosFriendsTab({
               <EmptyState
                 icon={UserPlus}
                 title="Suma a tu gente"
-                body={`Todavía no tienes amigos en ${brand.shortName}. Búscalos por usuario aquí abajo o comparte tu enlace.`}
+                body={`Todavía no tienes amigos en ${brand.shortName}. Búscalos por usuario aquí arriba o comparte tu enlace.`}
                 action={
                   <Link href="/amigos?tab=enlace" className="btn-secondary">
                     <Link2 className="size-5" strokeWidth={1.75} /> Compartir mi enlace
@@ -82,11 +111,6 @@ export function JuntosFriendsTab({
             </div>
           </>
         )}
-      </section>
-
-      <section aria-labelledby="juntos-buscar">
-        <SectionHeader id="juntos-buscar" title="Agregar amigos" action={friends.length > 0 ? { href: "/amigos?tab=enlace", label: "Mi enlace" } : undefined} />
-        <UserSearch />
       </section>
     </>
   );

@@ -1,14 +1,15 @@
 import { Trophy, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { rankingCountLabel, splitPodium } from "@/domain/friendsRanking";
+import { friendsBoardRows, rankingCountLabel } from "@/domain/friendsRanking";
+import { placeLabel } from "@/domain/gymRankings";
 import type { FriendsRanking as FriendsRankingData, RankingEntry } from "@/server/together/ranking";
 import { personLabel, shortPersonLabel } from "./format";
-import { RankingList, RankingPodium, type BoardRow } from "./RankingBoard";
+import { RankingList, RankingPodium, ViewerOutsideRow, type BoardRow } from "./RankingBoard";
 
 /** A ranking needs at least two people to compare. */
 export function hasRanking(ranking: FriendsRankingData): boolean {
-  return ranking.entries.length >= 2;
+  return ranking.total >= 2;
 }
 
 function toRow(e: RankingEntry): BoardRow {
@@ -27,8 +28,10 @@ function toRow(e: RankingEntry): BoardRow {
 
 /**
  * "Amigos" ranking: the viewer and their friends by gym visits (or trained days without TNT)
- * in the current month. A podium of bars (every person when they fit in five, otherwise the
- * top three) and a list for the rest. The viewer's row says "Tú" and is highlighted.
+ * in the current month, like the sede and global ones: a podium of bars (every person when they
+ * fit in five, otherwise the top three), the list down to the tenth, and the viewer's own row
+ * below it when they are further down ("Puesto 37 de 150"). The viewer's row says "Tú" and is
+ * highlighted.
  */
 export function FriendsRanking({ ranking, monthLabel }: { ranking: FriendsRankingData; monthLabel: string }) {
   if (!hasRanking(ranking)) {
@@ -48,12 +51,19 @@ export function FriendsRanking({ ranking, monthLabel }: { ranking: FriendsRankin
   }
 
   const rows = ranking.entries.map(toRow);
-  const { podium, rest } = splitPodium(rows);
+  const viewer = ranking.viewer ? toRow(ranking.viewer) : null;
+  const { podium, rest, viewerOutside } = friendsBoardRows(rows, viewer, ranking.total);
   const max = Math.max(...rows.map((r) => r.count));
   return (
     <>
+      {ranking.viewer && (
+        <p className="t-meta px-1">
+          Tú: <span className="font-semibold text-ink">{placeLabel(ranking.viewer.rank, ranking.total)}</span>
+        </p>
+      )}
       <RankingPodium rows={podium} max={max} label={`Podio de amigos: ${monthLabel}`} />
       {rest.length > 0 && <RankingList rows={rest} label="Resto del ranking de amigos" />}
+      {viewerOutside && <ViewerOutsideRow row={viewerOutside} />}
     </>
   );
 }

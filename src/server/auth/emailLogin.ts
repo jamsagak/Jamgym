@@ -35,7 +35,6 @@ import {
   emailLoginExpiry,
   isLoginChallengeId,
   maskEmail,
-  nameFromEmail,
   normalizeLoginEmail,
 } from "@/domain/emailLogin";
 import { normalizeOtp } from "@/domain/tntLink";
@@ -290,10 +289,16 @@ export async function verifyEmailLoginCode(challengeId: unknown, rawOtp: unknown
 // 3. Sign in (Credentials provider "email-code")
 // ---------------------------------------------------------------------------
 
+/**
+ * The account with this email, else a new one. A new account is named with TNT's member
+ * name, or left unnamed (null) when TNT has none: the email's local part is never stored as
+ * a name, because names are shown to other members (rankings, friends) and would expose the
+ * address. Every place that shows a person falls back to their @username.
+ */
 async function findOrCreateMemberUser(email: string, memberName: string | null, now: Date): Promise<UserRow> {
   const existing = await getUserByEmail(email);
   if (existing) return existing;
-  const name = memberName ?? nameFromEmail(email);
+  const name = memberName?.trim() || null;
   // An ADMIN_EMAILS person takes over the owner user, exactly as with Google.
   const claimed = await claimOwnerUser({ email, name, emailVerified: now });
   if (claimed) return claimed;

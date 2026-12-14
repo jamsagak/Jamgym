@@ -9,7 +9,9 @@
  *   source (no active TNT link, or TNT off) score their distinct trained days instead.
  * - Order: score desc, then trained days desc. Equal on both → same rank (standard competition
  *   ranking 1, 2, 2, 4); inside a tie, the stable `key` (username) only orders the rows.
+ * - Shown: the first FRIENDS_RANKING_TOP rows and the viewer's own row (never the whole list).
  */
+import { GYM_RANKING_TOP, gymBoardRows } from "./gymRankings";
 
 /** Bars on the podium when everyone fits (like the Samsung Health board). */
 export const PODIUM_MAX_BARS = 5;
@@ -50,13 +52,21 @@ export function rankFriends<T extends RankingCandidate>(entries: readonly T[]): 
   return result;
 }
 
+/** Rows of the friends ranking sent to the page (podium included), like the sede and global ones. */
+export const FRIENDS_RANKING_TOP = GYM_RANKING_TOP;
+
 /**
- * Podium and list: everyone on the podium when they fit in PODIUM_MAX_BARS bars, otherwise
- * the first PODIUM_TOP rows on the podium and the rest in the list.
+ * Podium, list and the viewer's own row of the friends ranking. `top` is the first
+ * FRIENDS_RANKING_TOP rows as ranked; `total` everyone ranked. Everyone goes on the podium when
+ * they fit in PODIUM_MAX_BARS bars; otherwise the first PODIUM_TOP rows go on it, the list goes
+ * down to the tenth, and the viewer's row shows apart when they are further down.
  */
-export function splitPodium<T>(entries: readonly T[]): { podium: T[]; rest: T[] } {
-  const cut = entries.length <= PODIUM_MAX_BARS ? entries.length : PODIUM_TOP;
-  return { podium: entries.slice(0, cut), rest: entries.slice(cut) };
+export function friendsBoardRows<T extends { self: boolean }>(
+  top: readonly T[],
+  viewer: T | null,
+  total: number,
+): { podium: T[]; rest: T[]; viewerOutside: T | null } {
+  return gymBoardRows(top, viewer, total <= PODIUM_MAX_BARS ? Math.min(total, top.length) : PODIUM_TOP);
 }
 
 /** Height of a bar in percent of the tallest: proportional to the score, never below MIN_BAR_PERCENT. */

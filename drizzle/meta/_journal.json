@@ -211,6 +211,13 @@
       "when": 1797222358783,
       "tag": "0029_gym_rankings",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797225923659,
+      "tag": "0030_gym_rankings_speed",
+      "breakpoints": true
     }
   ]
 }

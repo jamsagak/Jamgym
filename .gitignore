@@ -33,3 +33,6 @@ coverage/
 playwright-report/
 test-results/
 e2e/.auth/
+
+# local dev seed state (scripts/dev/seedManyMembers.mjs)
+scripts/dev/.seed-state.json

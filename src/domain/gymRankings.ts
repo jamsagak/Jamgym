@@ -10,7 +10,8 @@
  * - "global": TNT-linked members of every branch.
  *
  * Sede and global score visit days in the month; trained days break ties; equal on both →
- * same rank (1, 2, 2, 4). People who are not the viewer's friends are shown as "Javier M.".
+ * same rank (1, 2, 2, 4). People who are not the viewer's friends are shown as "Javier M."
+ * (or "Socio" when their stored name is really a handle, see maskedName).
  *
  * Monthly winner achievements (`ranking_month_<scope>_1:<YYYY-MM>`) go to everyone ranked #1
  * of a FINISHED month with a score of at least 1, when enough people took part. The old
@@ -79,27 +80,56 @@ export const GYM_RANKING_TOP = 10;
 /** Bars on the podium of the sede and global rankings. */
 export const GYM_PODIUM_SIZE = 3;
 
+/** Particles kept lowercase inside a district name ("San Juan de Lurigancho"). */
+const DISTRICT_PARTICLES = new Set(["de", "del", "la", "las", "los", "y", "e"]);
+
 /**
- * How a branch is named: its district ("San Miguel"), or TNT's branch name when the district
- * is unknown. Null without a branch.
+ * One canonical spelling of a district, whatever casing TNT stored for each branch: Spanish
+ * title case with lowercase particles ("SAN JUAN DE LURIGANCHO" → "San Juan de Lurigancho",
+ * "san miguel" → "San Miguel"). Words joined by a hyphen are capitalized each. Null when blank.
+ */
+export function districtLabel(district: string | null | undefined): string | null {
+  const words = (district ?? "").trim().toLocaleLowerCase("es").split(/\s+/).filter(Boolean);
+  if (!words.length) return null;
+  const capitalize = (word: string) =>
+    word
+      .split("-")
+      .map((part) => part.charAt(0).toLocaleUpperCase("es") + part.slice(1))
+      .join("-");
+  return words.map((word, i) => (i > 0 && DISTRICT_PARTICLES.has(word) ? word : capitalize(word))).join(" ");
+}
+
+/**
+ * How a branch is named: its district in its canonical spelling ("San Miguel", see
+ * districtLabel), or TNT's branch name when the district is unknown. Null without a branch.
  */
 export function branchLabel(gym: { district: string | null; name: string | null } | null | undefined): string | null {
-  return gym?.district?.trim() || gym?.name?.trim() || null;
+  return districtLabel(gym?.district) || gym?.name?.trim() || null;
 }
 
 /** Shown instead of a name when a non-friend has none. */
 export const MASKED_FALLBACK_NAME = "Socio";
 
 /**
- * A non-friend's name in the sede and global rankings: the first name and the initial of the
- * next word, "Javier Martínez López" → "Javier M.". Never the username.
+ * Whether a stored name is really a handle and not a person's name: the email local part
+ * (email-code sign-in saved it as the name when TNT gave none; `fromEmail` is computed in SQL)
+ * or anything with a digit or an "@" ("analucramire3140"). Masking it would still show it.
  */
-export function maskedName(name: string | null | undefined): string {
-  const words = (name ?? "").trim().split(/\s+/).filter(Boolean);
-  const first = words[0];
-  if (!first) return MASKED_FALLBACK_NAME;
+export function isHandleLikeName(name: string, fromEmail = false): boolean {
+  return fromEmail || /[\p{Nd}@]/u.test(name);
+}
+
+/**
+ * A non-friend's name in the sede and global rankings: the first name and the initial of the
+ * next word, "Javier Martínez López" → "Javier M.". Never the username, and never a name that
+ * looks like a handle (isHandleLikeName): those show MASKED_FALLBACK_NAME.
+ */
+export function maskedName(name: string | null | undefined, fromEmail = false): string {
+  const trimmed = (name ?? "").trim();
+  if (!trimmed || isHandleLikeName(trimmed, fromEmail)) return MASKED_FALLBACK_NAME;
+  const words = trimmed.split(/\s+/);
   const initial = words[1]?.match(/\p{L}/u)?.[0];
-  return initial ? `${first} ${initial.toLocaleUpperCase("es")}.` : first;
+  return initial ? `${words[0]} ${initial.toLocaleUpperCase("es")}.` : words[0]!;
 }
 
 /** "Puesto 37 de 210". */

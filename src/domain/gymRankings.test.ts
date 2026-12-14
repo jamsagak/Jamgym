@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   branchLabel,
+  districtLabel,
   earnsMonthlyWin,
   GYM_RANKING_TOP,
   gymBoardRows,
+  isHandleLikeName,
   isRankingWinCode,
   lastFinishedMonth,
   maskedName,
@@ -73,6 +75,38 @@ describe("branchLabel", () => {
     expect(branchLabel({ district: null, name: null })).toBeNull();
     expect(branchLabel(null)).toBeNull();
   });
+
+  it("one spelling per district, whatever casing each branch stored", () => {
+    expect(branchLabel({ district: "SAN MIGUEL", name: "Sede Anexo" })).toBe("San Miguel");
+    expect(branchLabel({ district: "san miguel", name: null })).toBe("San Miguel");
+    // The branch name is shown as TNT gives it.
+    expect(branchLabel({ district: null, name: "SEDE NORTE" })).toBe("SEDE NORTE");
+  });
+});
+
+describe("districtLabel", () => {
+  it("Spanish title case with lowercase particles", () => {
+    expect(districtLabel("SAN JUAN DE LURIGANCHO")).toBe("San Juan de Lurigancho");
+    expect(districtLabel("san juan de lurigancho")).toBe("San Juan de Lurigancho");
+    expect(districtLabel("  los   OLIVOS ")).toBe("Los Olivos");
+    expect(districtLabel("VILLA MARÍA DEL TRIUNFO")).toBe("Villa María del Triunfo");
+    expect(districtLabel("SANTIAGO DE SURCO")).toBe("Santiago de Surco");
+    expect(districtLabel("CARMEN DE LA LEGUA Y REYNOSO")).toBe("Carmen de la Legua y Reynoso");
+    expect(districtLabel("ÁNCASH")).toBe("Áncash");
+  });
+
+  it("a particle that starts the name is capitalized; hyphenated words each", () => {
+    expect(districtLabel("LA VICTORIA")).toBe("La Victoria");
+    expect(districtLabel("LOS OLIVOS")).toBe("Los Olivos");
+    expect(districtLabel("el agustino")).toBe("El Agustino");
+    expect(districtLabel("san martín-de porres")).toBe("San Martín-De Porres");
+  });
+
+  it("blank or missing → null", () => {
+    expect(districtLabel("   ")).toBeNull();
+    expect(districtLabel(null)).toBeNull();
+    expect(districtLabel(undefined)).toBeNull();
+  });
 });
 
 describe("maskedName", () => {
@@ -85,9 +119,28 @@ describe("maskedName", () => {
 
   it("skips symbols in the second word and falls back without a name", () => {
     expect(maskedName("Ana (prueba)")).toBe("Ana P.");
-    expect(maskedName("Ana 123")).toBe("Ana");
     expect(maskedName(null)).toBe(MASKED_FALLBACK_NAME);
     expect(maskedName("   ")).toBe(MASKED_FALLBACK_NAME);
+  });
+
+  it("a name that is really a handle never shows, not even masked", () => {
+    // Email-code sign-in saved the email local part as the name (flagged by SQL).
+    expect(maskedName("analucramire", true)).toBe(MASKED_FALLBACK_NAME);
+    expect(maskedName("Ana Ramírez", true)).toBe(MASKED_FALLBACK_NAME);
+    // Digits or an "@" anywhere: a handle, not a name.
+    expect(maskedName("analucramire3140")).toBe(MASKED_FALLBACK_NAME);
+    expect(maskedName("Ana 123")).toBe(MASKED_FALLBACK_NAME);
+    expect(maskedName("ana@correo.test")).toBe(MASKED_FALLBACK_NAME);
+    expect(maskedName("Ana Ramírez", false)).toBe("Ana R.");
+  });
+});
+
+describe("isHandleLikeName", () => {
+  it("the email local part, digits or an @", () => {
+    expect(isHandleLikeName("Ana", true)).toBe(true);
+    expect(isHandleLikeName("juan.perez92")).toBe(true);
+    expect(isHandleLikeName("juan@x")).toBe(true);
+    expect(isHandleLikeName("Juan Pérez")).toBe(false);
   });
 });
 

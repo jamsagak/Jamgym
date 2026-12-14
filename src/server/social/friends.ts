@@ -18,7 +18,6 @@ import {
   listFriendIds,
   lockPair,
   noBlockBetween,
-  relationBetween,
 } from "./access";
 import { createNotification, deleteEntityNotifications, deleteNotificationsBetween, markRequestNotificationsRead } from "./notifications";
 import { getPrivacySettings } from "./privacy";
@@ -302,10 +301,12 @@ export async function unblockUser(actorId: string, username: string): Promise<vo
 // Lists
 // ---------------------------------------------------------------------------
 
-export async function listFriends(userId: string): Promise<PersonCard[]> {
+/** The user's friends by username; `limit` caps the rows read (previews), unlimited by default. */
+export async function listFriends(userId: string, options: { limit?: number } = {}): Promise<PersonCard[]> {
   const ids = await listFriendIds(userId);
   if (!ids.length) return [];
-  const rows = await getDb().select(personColumns).from(users).where(inArray(users.id, ids)).orderBy(asc(users.username));
+  const query = getDb().select(personColumns).from(users).where(inArray(users.id, ids)).orderBy(asc(users.username), asc(users.id));
+  const rows = options.limit === undefined ? await query : await query.limit(Math.max(0, Math.floor(options.limit)));
   return rows.map(toCard);
 }
 
@@ -314,22 +315,37 @@ export interface FriendRequestView extends PersonCard {
   createdAt: Date;
 }
 
-export async function listFriendRequests(userId: string): Promise<{ received: FriendRequestView[]; sent: FriendRequestView[] }> {
-  const db = getDb();
-  const received = await db
+const toRequestView = (r: Parameters<typeof toCard>[0] & { requestId: string; createdAt: Date }): FriendRequestView => ({
+  ...toCard(r),
+  requestId: r.requestId,
+  createdAt: r.createdAt,
+});
+
+/**
+ * Pending requests the user received (newest first) from people not blocked either way.
+ * `limit` caps the rows read (the Juntos preview); getFriendCounts().pendingReceived is the total.
+ */
+export async function listReceivedFriendRequests(userId: string, options: { limit?: number } = {}): Promise<FriendRequestView[]> {
+  const query = getDb()
     .select({ ...personColumns, requestId: friendships.id, createdAt: friendships.createdAt })
     .from(friendships)
     .innerJoin(users, eq(users.id, friendships.requesterId))
     .where(and(eq(friendships.addresseeId, userId), eq(friendships.status, "pending"), noBlockBetween(friendships.requesterId, userId)))
-    .orderBy(desc(friendships.createdAt));
+    .orderBy(desc(friendships.createdAt), asc(friendships.id));
+  const rows = options.limit === undefined ? await query : await query.limit(Math.max(0, Math.floor(options.limit)));
+  return rows.map(toRequestView);
+}
+
+export async function listFriendRequests(userId: string): Promise<{ received: FriendRequestView[]; sent: FriendRequestView[] }> {
+  const db = getDb();
+  const received = await listReceivedFriendRequests(userId);
   const sent = await db
     .select({ ...personColumns, requestId: friendships.id, createdAt: friendships.createdAt })
     .from(friendships)
     .innerJoin(users, eq(users.id, friendships.addresseeId))
     .where(and(eq(friendships.requesterId, userId), eq(friendships.status, "pending"), noBlockBetween(friendships.addresseeId, userId)))
     .orderBy(desc(friendships.createdAt));
-  const view = (r: (typeof received)[number]): FriendRequestView => ({ ...toCard(r), requestId: r.requestId, createdAt: r.createdAt });
-  return { received: received.map(view), sent: sent.map(view) };
+  return { received, sent: sent.map(toRequestView) };
 }
 
 export async function listBlockedUsers(userId: string): Promise<PersonCard[]> {
@@ -369,12 +385,33 @@ export interface SearchResult extends PersonCard {
 export const SEARCH_LIMIT_PER_MINUTE = 30;
 export const searchRateLimiter = createRateLimiter({ limit: SEARCH_LIMIT_PER_MINUTE, windowMs: 60_000 });
 
+/** The friendship row between the searcher and one result (at most one per pair: friendships_pair_idx). */
+export interface SearchFriendship {
+  id: string;
+  status: string;
+  requesterId: string;
+}
+
+/**
+ * Relation of a search result to the searcher, from the friendship row between both (same
+ * labels as relationBetween). Blocked pairs never reach this: the search query excludes them
+ * in the same statement, so there is no "blocking" / "blocked_by" result.
+ */
+export function searchRelation(actorId: string, friendship: SearchFriendship | null): Pick<SearchResult, "relation" | "requestId"> {
+  if (!friendship || friendship.status === "declined") return { relation: "none", requestId: null };
+  if (friendship.status === "accepted") return { relation: "friends", requestId: null };
+  return { relation: friendship.requesterId === actorId ? "request_sent" : "request_received", requestId: friendship.id };
+}
+
 /**
  * Username search: exact match (3+ characters) or prefix (5+ characters), at most 10
  * results, rate-limited per user. Never by email or name, never everyone. Excludes
  * people who opted out of search (privacy "discoverable"), people who blocked the
  * searcher or whom the searcher blocked, and linked TNT members whose last membership
  * answer says it is not current (lapsed members). Existing friendships are untouched.
+ *
+ * One query whatever the number of results: each result's friendship with the searcher
+ * comes from a left join (one row per pair), not from a lookup per result.
  */
 export async function searchUsers(actorId: string, rawQuery: string, limit = 10): Promise<SearchResult[]> {
   const query = normalizeUsername(String(rawQuery ?? ""));
@@ -384,8 +421,20 @@ export async function searchUsers(actorId: string, rawQuery: string, limit = 10)
   const matches =
     query.length >= SEARCH_PREFIX_MIN ? sql`starts_with(lower(${users.username}), ${query})` : sql`lower(${users.username}) = ${query}`;
   const rows = await db
-    .select(personColumns)
+    .select({
+      ...personColumns,
+      friendshipId: friendships.id,
+      friendshipStatus: friendships.status,
+      friendshipRequesterId: friendships.requesterId,
+    })
     .from(users)
+    .leftJoin(
+      friendships,
+      or(
+        and(eq(friendships.requesterId, actorId), eq(friendships.addresseeId, users.id)),
+        and(eq(friendships.requesterId, users.id), eq(friendships.addresseeId, actorId)),
+      ),
+    )
     .where(
       and(
         ne(users.id, actorId),
@@ -415,12 +464,11 @@ export async function searchUsers(actorId: string, rawQuery: string, limit = 10)
     // Exact match first, then shorter usernames.
     .orderBy(sql`lower(${users.username}) = ${query} desc`, sql`length(${users.username})`, asc(users.username))
     .limit(Math.min(Math.max(limit, 1), 20));
-  return Promise.all(
-    rows.map(async (r) => {
-      const relation = await relationBetween(actorId, r.userId, db);
-      const pending = relation === "request_received" || relation === "request_sent";
-      const requestId = pending ? ((await getFriendshipBetween(db, actorId, r.userId))?.id ?? null) : null;
-      return { ...toCard(r), relation, requestId };
-    }),
-  );
+  return rows.map(({ friendshipId, friendshipStatus, friendshipRequesterId, ...person }) => {
+    const friendship =
+      friendshipId && friendshipStatus && friendshipRequesterId
+        ? { id: friendshipId, status: friendshipStatus, requesterId: friendshipRequesterId }
+        : null;
+    return { ...toCard(person), ...searchRelation(actorId, friendship) };
+  });
 }

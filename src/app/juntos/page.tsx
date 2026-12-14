@@ -5,6 +5,7 @@ import { ChallengeCard } from "@/components/together/ChallengeCard";
 import { hasRanking } from "@/components/together/FriendsRanking";
 import { InviteList, type InviteListKind } from "@/components/together/InviteList";
 import { JuntosFriendsTab } from "@/components/together/JuntosFriendsTab";
+import { FRIENDS_PREVIEW, REQUESTS_PREVIEW } from "@/components/together/juntosFriendsPreview";
 import { friendStatusText, JUNTOS_TABS, parseJuntosTab, type JuntosTab } from "@/components/together/juntosTabs";
 import { MyWeekProgress } from "@/components/together/MyWeekProgress";
 import { RankingSection } from "@/components/together/RankingSection";
@@ -16,7 +17,7 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { parseRankingScope } from "@/domain/gymRankings";
 import { today } from "@/server/clock";
 import { getFriendsTrainingToday, type FriendTrainingToday } from "@/server/social/activity";
-import { getFriendCounts, listFriendRequests, listFriends } from "@/server/social/friends";
+import { getFriendCounts, listFriends, listReceivedFriendRequests } from "@/server/social/friends";
 import { listChallenges } from "@/server/together/challenges";
 import { listTrainingInvites, type InviteLists } from "@/server/together/invites";
 import { getGymRanking, getGymRankingAccess } from "@/server/together/gymRankings";
@@ -42,9 +43,6 @@ const INVITE_GROUPS: { kind: InviteListKind; title: string }[] = [
 
 const STEPS = ["Invita", "Entrenen", "Suban en el ranking"];
 
-/** Generous cap for the friends tab: every friend with something today gets a status line. */
-const FRIENDS_TODAY_LIMIT = 500;
-
 export default async function TrainTogetherPage({
   searchParams,
 }: {
@@ -58,17 +56,24 @@ export default async function TrainTogetherPage({
   const date = today();
 
   if (tab === "amigos") {
-    const [counts, friends, requests, friendsToday] = await Promise.all([
+    // A preview: capped rows plus the totals; the full lists live in /amigos.
+    const [counts, byUsername, received, friendsToday] = await Promise.all([
       getFriendCounts(user.id),
-      listFriends(user.id),
-      listFriendRequests(user.id),
-      getFriendsTrainingToday(user.id, date, FRIENDS_TODAY_LIMIT),
+      listFriends(user.id, { limit: 2 * FRIENDS_PREVIEW }),
+      listReceivedFriendRequests(user.id, { limit: REQUESTS_PREVIEW }),
+      getFriendsTrainingToday(user.id, date, FRIENDS_PREVIEW),
     ]);
     return (
       <main className="flex flex-col gap-8">
         <TabTopBar />
         <Header tab={tab} pendingRequests={counts.pendingReceived} />
-        <JuntosFriendsTab friends={friends} received={requests.received} today={friendsToday} />
+        <JuntosFriendsTab
+          friendCount={counts.friends}
+          pendingReceived={counts.pendingReceived}
+          received={received}
+          byUsername={byUsername}
+          today={friendsToday}
+        />
       </main>
     );
   }

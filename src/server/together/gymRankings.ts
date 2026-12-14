@@ -11,21 +11,24 @@
  * no district, is the viewer's very branch (tnt_membership_cache.home_gym_id / _district, copied
  * from the TNT snapshot on every refresh).
  *
- * Everything is aggregated in SQL and bounded to the month: one query for the top
- * GYM_RANKING_TOP rows (rank() over every participant, then LIMIT) and one for the viewer's
- * own row, so no member list is ever loaded into memory.
+ * Everything is aggregated in SQL and bounded to the month, in ONE query: visits and on-time
+ * trained days are counted with GROUP BY over the participants (no per-member subqueries; the
+ * sede filters on the indexed tnt_membership_cache.home_gym_district_key, so the planner knows
+ * how many members it holds), rank() and the row position are window functions, and only the
+ * first GYM_RANKING_TOP rows plus the viewer's row leave the database.
  *
  * Freshness: each member's visits are only as fresh as their last TNT sync (it runs when THEY
  * open the app, src/server/attendance), so someone who has not opened it lately may show
  * fewer visits than they made.
  *
  * Privacy of the payload: people who are not the viewer's friends carry only a masked name
- * ("Javier M."), their avatar and, in the global ranking, their branch district; never a
- * username, profile link, user id, member code, QR, DNI, TNT photo or email.
+ * ("Javier M.", or "Socio" when the stored name is really a handle such as the email local part,
+ * see domain maskedName), their avatar and, in the global ranking, their branch district; never
+ * a username, profile link, user id, member code, QR, DNI, TNT photo or email.
  */
 import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
 import { getDb, type DbExecutor } from "@/db/client";
-import { tntMemberLinks, tntMembershipCache, userPrivacy, users } from "@/db/schema";
+import { tntMemberLinks, tntMembershipCache, userBlocks, userPrivacy, users } from "@/db/schema";
 import {
   branchLabel,
   GYM_RANKING_TOP,
@@ -37,7 +40,7 @@ import {
 import { appearsInGymRankings, ACTIVITY_VISIBILITY, DEFAULT_PRIVACY, type ActivityVisibility } from "@/domain/privacy";
 import { visitDaysByUserSql } from "../attendance/repository";
 import { today } from "../clock";
-import { listFriendIds, noBlockBetween } from "../social/access";
+import { listFriendIds } from "../social/access";
 import { getTntGateway } from "../tnt/gateway";
 import { customAvatarColumns, personImage } from "../users/avatars";
 import { onTimeTrainedDaysByUserSql } from "../workouts/repository";
@@ -52,8 +55,13 @@ export type GymRankingAccess =
       tnt: "linked";
       /** The viewer's home branch (null until TNT gave one). `label` is its district. */
       branch: GymBranch | null;
-      /** False when the viewer's privacy keeps them out of these rankings. */
+      /** False when the viewer's privacy or a membership that is not current keeps them out. */
       listed: boolean;
+      /**
+       * False when TNT reports the viewer's membership as not current (lapsed): they are out of
+       * these rankings until they renew it (like the username search). True without a snapshot.
+       */
+      membershipCurrent: boolean;
     };
 
 /** A home branch: TNT id, its district (null when TNT gives none) and its label (district, else name). */
@@ -109,6 +117,7 @@ export async function getGymRankingAccess(viewerId: string, db: DbExecutor = get
       homeGymId: tntMembershipCache.homeGymId,
       homeGymName: tntMembershipCache.homeGymName,
       homeGymDistrict: tntMembershipCache.homeGymDistrict,
+      isCurrent: sql<string | null>`${tntMembershipCache.summary} -> 'membership' ->> 'isCurrent'`,
       activityVisibility: userPrivacy.activityVisibility,
       showInGymRankings: userPrivacy.showInGymRankings,
     })
@@ -125,71 +134,85 @@ export async function getGymRankingAccess(viewerId: string, db: DbExecutor = get
   const activityVisibility: ActivityVisibility = (ACTIVITY_VISIBILITY as readonly string[]).includes(row.activityVisibility ?? "")
     ? row.activityVisibility!
     : DEFAULT_PRIVACY.activityVisibility;
+  // The same rule as the ranking query: only an explicit "false" counts as lapsed.
+  const membershipCurrent = row.isCurrent !== "false";
   return {
     tnt: "linked",
     branch: row.homeGymId && label ? { id: row.homeGymId, district: row.homeGymDistrict, label } : null,
-    listed: appearsInGymRankings({ activityVisibility, showInGymRankings: row.showInGymRankings ?? DEFAULT_PRIVACY.showInGymRankings }),
+    listed:
+      membershipCurrent &&
+      appearsInGymRankings({ activityVisibility, showInGymRankings: row.showInGymRankings ?? DEFAULT_PRIVACY.showInGymRankings }),
+    membershipCurrent,
   };
 }
 
 /**
- * `with eligible, ranked`: the participants (see the module comment), each with their visit
- * days (`score`) and on-time trained days (`trained`) in `month`, the competition rank and
- * the number of participants (`total`). `branch` keeps one sede ("Tu sede"): its district
- * (case-insensitive), or the branch itself without a district.
+ * The ranking of `month` as one query: `rows` picks which ranked rows come back ("top" → the
+ * first GYM_RANKING_TOP rows plus the viewer's row; "viewer" → only the viewer's row), ordered
+ * by position. Participants are described in the module comment; `branch` keeps one sede ("Tu
+ * sede"): its branch id or its district (normalized key), or the branch itself without a
+ * district.
+ *
+ * Plan shape (no per-member subqueries): `hidden` (the viewer's blocks both ways) is an anti
+ * join, `visits` and `trained` are GROUP BY aggregates over the participants (semi-joins), and
+ * `ranked` computes the competition rank (score, then trained days), the position (rank, then
+ * username, then id: the order rows are listed in) and the participant count with window
+ * functions over the same sort.
  */
-function rankedCte(viewerId: string, month: RankingMonth, branch: Pick<GymBranch, "id" | "district"> | null): SQL {
-  const sameSede = !branch
-    ? sql``
-    : branch.district
-      ? sql`and (${tntMembershipCache.homeGymId} = ${branch.id} or lower(${tntMembershipCache.homeGymDistrict}) = lower(${branch.district}))`
-      : sql`and ${tntMembershipCache.homeGymId} = ${branch.id}`;
-  const eligible = sql`select ${tntMemberLinks.userId} as user_id
-    from ${tntMemberLinks}
-    left join ${tntMembershipCache}
-      on ${tntMembershipCache.userId} = ${tntMemberLinks.userId} and ${tntMembershipCache.tntMemberId} = ${tntMemberLinks.tntMemberId}
-    left join ${userPrivacy} on ${userPrivacy.userId} = ${tntMemberLinks.userId}
-    where ${tntMemberLinks.revokedAt} is null
-      and coalesce(${tntMembershipCache.summary} -> 'membership' ->> 'isCurrent', 'true') <> 'false'
-      and coalesce(${userPrivacy.activityVisibility}, 'friends') <> 'nobody'
-      and coalesce(${userPrivacy.showInGymRankings}, true)
-      and ${noBlockBetween(tntMemberLinks.userId, viewerId)}
-      ${sameSede}`;
+function rankingSql(viewerId: string, month: RankingMonth, branch: Pick<GymBranch, "id" | "district"> | null, rows: "top" | "viewer"): SQL {
+  const common = sql`coalesce(c.summary -> 'membership' ->> 'isCurrent', 'true') <> 'false'
+        and coalesce(p.activity_visibility, 'friends') <> 'nobody'
+        and coalesce(p.show_in_gym_rankings, true)`;
+  // Global: every active link, with or without a snapshot. Sede: the snapshots of the sede (by
+  // branch id or district key) whose link is active. The sede starts from the snapshot and
+  // checks the link with EXISTS: joining on (user_id, tnt_member_id) makes the planner multiply
+  // both selectivities and expect ONE member, which turned every count into a per-member loop.
+  const eligible = !branch
+    ? sql`select l.user_id
+      from ${tntMemberLinks} l
+      left join ${tntMembershipCache} c on c.user_id = l.user_id and c.tnt_member_id = l.tnt_member_id
+      left join ${userPrivacy} p on p.user_id = l.user_id
+      where l.revoked_at is null
+        and ${common}
+        and not exists (select 1 from hidden h where h.user_id = l.user_id)`
+    : sql`select c.user_id
+      from ${tntMembershipCache} c
+      left join ${userPrivacy} p on p.user_id = c.user_id
+      where ${
+        branch.district
+          ? sql`(c.home_gym_id = ${branch.id} or c.home_gym_district_key = lower(btrim(${branch.district}::text)))`
+          : sql`c.home_gym_id = ${branch.id}`
+      }
+        and exists (
+          select 1 from ${tntMemberLinks} l
+          where l.user_id = c.user_id and l.tnt_member_id = c.tnt_member_id and l.revoked_at is null
+        )
+        and ${common}
+        and not exists (select 1 from hidden h where h.user_id = c.user_id)`;
   const ids = sql`select user_id from eligible`;
-  return sql`with eligible as (${eligible}),
+  const pick = rows === "top" ? sql`r.pos <= ${GYM_RANKING_TOP} or r.user_id = ${viewerId}` : sql`r.user_id = ${viewerId}`;
+  return sql`with hidden as (
+      select ${userBlocks.blockedId} as user_id from ${userBlocks} where ${userBlocks.blockerId} = ${viewerId}
+      union
+      select ${userBlocks.blockerId} from ${userBlocks} where ${userBlocks.blockedId} = ${viewerId}
+    ),
+    eligible as (${eligible}),
     visits as (${visitDaysByUserSql(ids, month.start, month.end)}),
     trained as (${onTimeTrainedDaysByUserSql(ids, month.start, month.end)}),
     ranked as (
       select e.user_id,
         coalesce(v.days, 0) as score,
-        coalesce(t.days, 0) as trained,
         (rank() over (order by coalesce(v.days, 0) desc, coalesce(t.days, 0) desc))::int as rank,
+        row_number() over (order by coalesce(v.days, 0) desc, coalesce(t.days, 0) desc, lower(coalesce(u.username, '')), e.user_id) as pos,
         (count(*) over ())::int as total
       from eligible e
+      join ${users} u on u.id = e.user_id
       left join visits v on v.user_id = e.user_id
       left join trained t on t.user_id = e.user_id
-    )`;
-}
-
-interface RankedRow extends Record<string, unknown> {
-  user_id: string;
-  score: number;
-  rank: number;
-  total: number;
-  name: string | null;
-  username: string | null;
-  image: string | null;
-  custom_avatar_id: string | null;
-  custom_avatar_version: number | null;
-  home_gym_district: string | null;
-  home_gym_name: string | null;
-}
-
-/** Ranked rows joined with the person and their branch; `where` and `limit` pick which. */
-function rankedRowsSql(cte: SQL, where: SQL, limit: number): SQL {
-  return sql`${cte}
-    select r.user_id, r.score, r.rank, r.total,
+    )
+    select r.user_id, r.score, r.rank, r.pos::int as pos, r.total,
       ${users.name} as name, ${users.username} as username, ${users.image} as image,
+      coalesce(lower(btrim(${users.name})) = lower(split_part(${users.email}, '@', 1)), false) as name_from_email,
       ${customAvatarColumns.customAvatarId} as custom_avatar_id,
       ${customAvatarColumns.customAvatarVersion} as custom_avatar_version,
       ${tntMembershipCache.homeGymDistrict} as home_gym_district,
@@ -197,9 +220,25 @@ function rankedRowsSql(cte: SQL, where: SQL, limit: number): SQL {
     from ranked r
     join ${users} on ${users.id} = r.user_id
     left join ${tntMembershipCache} on ${tntMembershipCache.userId} = r.user_id
-    where ${where}
-    order by r.rank, lower(coalesce(${users.username}, '')), r.user_id
-    limit ${limit}`;
+    where ${pick}
+    order by r.pos`;
+}
+
+interface RankedRow extends Record<string, unknown> {
+  user_id: string;
+  score: number;
+  rank: number;
+  /** 1-based row position (rank, then username, then id). */
+  pos: number;
+  total: number;
+  name: string | null;
+  username: string | null;
+  image: string | null;
+  name_from_email: boolean;
+  custom_avatar_id: string | null;
+  custom_avatar_version: number | null;
+  home_gym_district: string | null;
+  home_gym_name: string | null;
 }
 
 /** The viewer's rank, score and the number of participants in `scope` for `month`; null when not ranked. */
@@ -213,9 +252,7 @@ export async function gymRankingPlace(
   if (access.tnt !== "linked" || !access.listed) return null;
   const branch = scope === "sede" ? access.branch : null;
   if (scope === "sede" && !branch) return null;
-  const rows = await db.execute<{ rank: number; score: number; total: number }>(
-    sql`${rankedCte(viewerId, month, branch)} select rank, score, total from ranked where user_id = ${viewerId}`,
-  );
+  const rows = await db.execute<RankedRow>(rankingSql(viewerId, month, branch, "viewer"));
   const row = rows[0];
   if (!row) return null;
   return { rank: Number(row.rank), score: Number(row.score), participants: Number(row.total), branch: scope === "sede" ? (access.branch?.label ?? null) : null };
@@ -223,7 +260,7 @@ export async function gymRankingPlace(
 
 /**
  * The sede or global ranking of the month of `date` for the viewer: the top
- * GYM_RANKING_TOP rows and the viewer's own row (even far below the top).
+ * GYM_RANKING_TOP rows and the viewer's own row (even far below the top), from one query.
  */
 export async function getGymRanking(
   viewerId: string,
@@ -237,10 +274,8 @@ export async function getGymRanking(
   if (standing.tnt === "unlinked") return { scope, state: "unlinked" };
   if (scope === "sede" && !standing.branch) return { scope, state: "no_branch" };
   const month = rankingMonth(date);
-  const cte = rankedCte(viewerId, month, scope === "sede" ? standing.branch : null);
-  const [top, mine, friendIds] = await Promise.all([
-    db.execute<RankedRow>(rankedRowsSql(cte, sql`true`, GYM_RANKING_TOP)),
-    standing.listed ? db.execute<RankedRow>(rankedRowsSql(cte, sql`r.user_id = ${viewerId}`, 1)) : Promise.resolve([] as RankedRow[]),
+  const [rows, friendIds] = await Promise.all([
+    db.execute<RankedRow>(rankingSql(viewerId, month, scope === "sede" ? standing.branch : null, "top")),
     listFriendIds(viewerId, db),
   ]);
   const friends = new Set(friendIds);
@@ -249,19 +284,23 @@ export async function getGymRanking(
     const friend = !self && friends.has(r.user_id);
     const known = self || friend;
     const username = r.username ?? "";
+    // A first name equal to the username would hand non-friends the handle: mask it as a handle too.
+    const firstWord = r.name?.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+    const handle = r.name_from_email === true || (firstWord !== "" && firstWord === username.toLowerCase());
     return {
       rank: Number(r.rank),
       count: Number(r.score),
       self,
       friend,
-      name: known ? r.name?.trim() || `@${username}` : maskedName(r.name),
+      name: known ? r.name?.trim() || `@${username}` : maskedName(r.name, handle),
       username: known ? username : null,
       image: personImage({ image: r.image, customAvatarId: r.custom_avatar_id, customAvatarVersion: r.custom_avatar_version }),
       district: scope === "global" ? branchLabel({ district: r.home_gym_district, name: r.home_gym_name }) : null,
     };
   };
-  const topRows = [...top];
-  const viewerRow = mine[0] ?? null;
+  // Rows come ordered by position; the viewer's row is among them when they are ranked.
+  const topRows = rows.filter((r) => Number(r.pos) <= GYM_RANKING_TOP);
+  const viewerRow = rows.find((r) => r.user_id === viewerId) ?? null;
   return {
     scope,
     state: "ok",

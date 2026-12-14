@@ -55,7 +55,12 @@ export function RankingSection({
           <p className="t-meta">{subtitle(scope, branch)}</p>
         </div>
         {scope !== "amigos" && gym ? (
-          <GymRanking ranking={gym} listed={access.tnt === "linked" && access.listed} monthLabel={monthLabel} />
+          <GymRanking
+            ranking={gym}
+            listed={access.tnt === "linked" && access.listed}
+            membershipCurrent={access.tnt !== "linked" || access.membershipCurrent}
+            monthLabel={monthLabel}
+          />
         ) : (
           <FriendsRanking ranking={friends} monthLabel={monthLabel} />
         )}

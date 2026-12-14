@@ -112,3 +112,15 @@ export function RankingList({ rows, label }: { rows: readonly BoardRow[]; label:
     </ol>
   );
 }
+
+/** The viewer's own row apart, after "⋯", when they are below the rows shown. */
+export function ViewerOutsideRow({ row }: { row: BoardRow }) {
+  return (
+    <ol aria-label="Tu puesto" className="flex flex-col gap-1">
+      <li aria-hidden="true" className="t-meta text-center leading-none">
+        ⋯
+      </li>
+      <RankingListItem row={row} />
+    </ol>
+  );
+}

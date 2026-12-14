@@ -4,7 +4,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { gymBoardRows, placeLabel, visitDaysLabel, type GymRankingScope } from "@/domain/gymRankings";
 import type { GymRanking as GymRankingData, GymRankingEntry } from "@/server/together/gymRankings";
 import { shortPersonLabel } from "./format";
-import { RankingList, RankingListItem, RankingPodium, type BoardRow } from "./RankingBoard";
+import { RankingList, RankingPodium, ViewerOutsideRow, type BoardRow } from "./RankingBoard";
 
 function toRow(e: GymRankingEntry, scope: GymRankingScope, index: number): BoardRow {
   const linked = e.friend && e.username ? e.username : null;
@@ -26,9 +26,20 @@ function toRow(e: GymRankingEntry, scope: GymRankingScope, index: number): Board
 /**
  * "Tu sede" / "Global" ranking: the top three on a podium, the list down to the tenth, and the
  * viewer's own row below it when they are further down ("Puesto 37 de 210"). Without a TNT
- * link it explains how to join instead. Display only (server component).
+ * link it explains how to join instead; a viewer left out is told why (a membership that is not
+ * current, or their privacy). Display only (server component).
  */
-export function GymRanking({ ranking, listed, monthLabel }: { ranking: GymRankingData; listed: boolean; monthLabel: string }) {
+export function GymRanking({
+  ranking,
+  listed,
+  membershipCurrent,
+  monthLabel,
+}: {
+  ranking: GymRankingData;
+  listed: boolean;
+  membershipCurrent: boolean;
+  monthLabel: string;
+}) {
   if (ranking.state === "unlinked" || ranking.state === "disabled") {
     return (
       <EmptyState
@@ -73,6 +84,13 @@ export function GymRanking({ ranking, listed, monthLabel }: { ranking: GymRankin
         <p className="t-meta px-1">
           Tú: <span className="font-semibold text-ink">{placeLabel(ranking.viewer.rank, ranking.total)}</span>
         </p>
+      ) : !membershipCurrent ? (
+        <p className="t-meta px-1">
+          Tu membresía no está vigente: cuando la renueves vuelves a aparecer en el ranking.{" "}
+          <Link href="/membresia" className="font-semibold text-ink-2 underline">
+            Ver mi membresía
+          </Link>
+        </p>
       ) : (
         !listed && (
           <p className="t-meta px-1">
@@ -90,19 +108,12 @@ export function GymRanking({ ranking, listed, monthLabel }: { ranking: GymRankin
         <>
           <RankingPodium rows={podium} max={top[0]!.count} label={`Podio ${where}: ${monthLabel}`} />
           {rest.length > 0 && <RankingList rows={rest} label={`Resto del top ${where}`} />}
-          {viewerOutside && (
-            <ol aria-label="Tu puesto" className="flex flex-col gap-1">
-              <li aria-hidden="true" className="t-meta text-center leading-none">
-                ⋯
-              </li>
-              <RankingListItem row={viewerOutside} />
-            </ol>
-          )}
+          {viewerOutside && <ViewerOutsideRow row={viewerOutside} />}
         </>
       )}
 
       <p className="t-meta px-1">
-        Si no son tus amigos, ves su nombre con la inicial de su apellido. Las visitas de cada socio se actualizan cuando abre la app.
+        Si no son tus amigos, ves su primer nombre y una inicial. Las visitas de cada socio se actualizan cuando abre la app.
       </p>
     </>
   );

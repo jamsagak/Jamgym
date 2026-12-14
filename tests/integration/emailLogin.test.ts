@@ -276,6 +276,15 @@ describe.skipIf(!TEST_URL)("email sign-in (real database, mocked TNT)", () => {
     expect(fake.deleted).toContainEqual({ name: COOKIE, path: "/login" });
   });
 
+  it("a member without a TNT name gets an unnamed account (never the email's local part)", async () => {
+    tnt.members[0]!.displayName = "   ";
+    await actions.startEmailLoginAction("ana@example.com");
+    expect(await enterCode(CODE)).toEqual({ redirected: expect.any(String) });
+    const user = (await users.getUserById(fake.signedIn!.id))!;
+    expect(user.email).toBe("ana@example.com");
+    expect(user.name).toBeNull();
+  });
+
   it("an unsafe `next` is replaced by /", async () => {
     await actions.startEmailLoginAction("ana@example.com");
     expect(await enterCode(CODE, "//evil.example.com")).toEqual({ redirected: "/" });

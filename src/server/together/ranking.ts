@@ -5,7 +5,8 @@
  *   lazy monthly "Puesto 1" achievements of the last finished month for the three rankings
  *   (amigos here, sede and global in ./gymRankings.ts). It counts showing up, never how much
  *   anyone lifts. Every query is batched (one per kind of data, whatever the number of
- *   friends) and every count is bounded to the month in SQL.
+ *   friends) and every count is bounded to the month in SQL. Only the first
+ *   FRIENDS_RANKING_TOP rows and the viewer's row are sent to the page, however many friends.
  * - "Tu semana": the viewer's own plan adherence (sessions done versus planned in the active
  *   routine; self only, no rank).
  *
@@ -15,10 +16,11 @@
  * - A routine switched mid-week starts counting on the day it became active, so that week's
  *   earlier sessions drop out of `done`.
  */
+import { and, eq, sql } from "drizzle-orm";
 import { getDb, type DbExecutor } from "@/db/client";
-import type { RoutineRow } from "@/db/schema";
+import { users, type RoutineRow } from "@/db/schema";
 import { isoWeekRange } from "@/domain/dates";
-import { rankFriends, type RankingMetric } from "@/domain/friendsRanking";
+import { FRIENDS_RANKING_TOP, rankFriends, type RankingMetric } from "@/domain/friendsRanking";
 import {
   earnsMonthlyWin,
   lastFinishedMonth,
@@ -97,8 +99,12 @@ export interface RankingEntry {
 export interface FriendsRanking {
   /** The calendar month ranked. */
   month: RankingMonth;
-  /** Empty when fewer than two people take part (the UI invites friends instead). */
+  /** Everyone ranked; 0 when fewer than two people take part (the UI invites friends instead). */
+  total: number;
+  /** The first FRIENDS_RANKING_TOP rows (ties may hold more than three ranks of 1); empty below two people. */
   entries: RankingEntry[];
+  /** The viewer's own row, even far below the top (null when the ranking is empty). */
+  viewer: RankingEntry | null;
 }
 
 /**
@@ -140,17 +146,23 @@ async function rankParticipants(viewerId: string, ids: string[], range: RankingM
 
 /**
  * Friends ranking of the calendar month of `date`. Everyone sharing takes part, zeros
- * included; with fewer than two people the entries are empty. Payloads carry no internal ids.
+ * included; with fewer than two people the entries are empty. Only the first
+ * FRIENDS_RANKING_TOP rows and the viewer's row are returned. Payloads carry no internal ids.
  */
 export async function getFriendsRanking(viewerId: string, date: string = today(), db: DbExecutor = getDb()): Promise<FriendsRanking> {
   const month = rankingMonth(date);
+  const empty: FriendsRanking = { month, total: 0, entries: [], viewer: null };
   const ids = await rankingParticipants(viewerId, db);
-  if (ids.length < 2) return { month, entries: [] };
+  if (ids.length < 2) return empty;
   const ranked = await rankParticipants(viewerId, ids, month, db);
-  if (ranked.length < 2) return { month, entries: [] };
+  if (ranked.length < 2) return empty;
+  const toEntry = (e: (typeof ranked)[number]): RankingEntry => ({ person: e.person, self: e.self, rank: e.rank, count: e.score, metric: e.metric });
+  const mine = ranked.find((e) => e.self);
   return {
     month,
-    entries: ranked.map((e) => ({ person: e.person, self: e.self, rank: e.rank, count: e.score, metric: e.metric })),
+    total: ranked.length,
+    entries: ranked.slice(0, FRIENDS_RANKING_TOP).map(toEntry),
+    viewer: mine ? toEntry(mine) : null,
   };
 }
 
@@ -166,14 +178,47 @@ async function friendsRankingPlace(viewerId: string, month: RankingMonth, db: Db
 const GYM_SCOPES: readonly GymRankingScope[] = ["sede", "global"];
 
 /**
+ * Marks `month` as checked for the viewer (users.ranking_checked_month) unless it already was:
+ * true only for the first caller, so the rankings of a month are computed once per person (a
+ * conditional UPDATE, safe when two page loads race).
+ */
+async function claimMonthCheck(db: DbExecutor, viewerId: string, monthKey: string): Promise<boolean> {
+  const claimed = await db
+    .update(users)
+    .set({ rankingCheckedMonth: monthKey })
+    .where(and(eq(users.id, viewerId), sql`${users.rankingCheckedMonth} is distinct from ${monthKey}`))
+    .returning({ id: users.id });
+  return claimed.length > 0;
+}
+
+/**
  * Lazily awards the viewer the monthly "Puesto 1" achievements of the last finished calendar
  * month before `date`, for the friends, sede and global rankings (no cron: called when the
  * viewer opens Juntos). Only the viewer is checked; a tied person gets theirs when they open
- * it. Idempotent: once awarded, a ranking is never computed again for that month. The sede
- * ranking uses the viewer's CURRENT home branch (no branch history is kept).
+ * it. Each month is checked ONCE per person (users.ranking_checked_month): later loads cost one
+ * UPDATE that changes nothing. Best effort: visits TNT syncs after that check (someone who had
+ * not opened the app since the month ended) do not reopen it; a check that fails is released so
+ * the next load retries. The sede ranking uses the viewer's CURRENT home branch (no branch
+ * history is kept).
  */
 export async function claimLastMonthRankingWins(viewerId: string, date: string = today(), db: DbExecutor = getDb()): Promise<UnlockedAchievement[]> {
   const month = lastFinishedMonth(date);
+  if (!(await claimMonthCheck(db, viewerId, month.key))) return [];
+  try {
+    return await awardLastMonthRankingWins(viewerId, month, db);
+  } catch (error) {
+    // Release the check (only if it is still ours) so the next visit retries.
+    await db
+      .update(users)
+      .set({ rankingCheckedMonth: null })
+      .where(and(eq(users.id, viewerId), eq(users.rankingCheckedMonth, month.key)))
+      .catch(() => {});
+    throw error;
+  }
+}
+
+/** Computes and awards the wins of `month` the viewer does not own yet (see claimLastMonthRankingWins). */
+async function awardLastMonthRankingWins(viewerId: string, month: RankingMonth, db: DbExecutor): Promise<UnlockedAchievement[]> {
   const scopes: RankingScope[] = ["amigos", ...GYM_SCOPES];
   const owned = await Promise.all(scopes.map((scope) => hasAchievement(db, viewerId, monthlyWinAchievement(scope, month.key).code)));
   const pending = scopes.filter((_, i) => !owned[i]);

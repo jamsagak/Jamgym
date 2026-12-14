@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { barHeightPercent, MIN_BAR_PERCENT, rankFriends, rankingCountLabel, rankingScore, splitPodium } from "./friendsRanking";
+import { barHeightPercent, friendsBoardRows, FRIENDS_RANKING_TOP, MIN_BAR_PERCENT, rankFriends, rankingCountLabel, rankingScore } from "./friendsRanking";
 
 const visits = (key: string, visitDays: number, trainedDays = 0) => ({ key, visitDays, trainedDays });
 const workouts = (key: string, trainedDays: number) => ({ key, visitDays: null, trainedDays });
@@ -81,16 +81,34 @@ describe("rankFriends", () => {
   });
 });
 
-describe("splitPodium", () => {
-  const people = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
+describe("friendsBoardRows", () => {
+  const row = (rank: number, self = false) => ({ rank, self });
+  const ranked = (n: number, selfAt: number) => Array.from({ length: n }, (_, i) => row(i + 1, i + 1 === selfAt));
+  /** What the server sends: the first FRIENDS_RANKING_TOP rows and the viewer's row. */
+  const sent = (n: number, selfAt: number) => {
+    const all = ranked(n, selfAt);
+    return [all.slice(0, FRIENDS_RANKING_TOP), all[selfAt - 1]!, n] as const;
+  };
 
   it("up to five people all stand on the podium", () => {
-    expect(splitPodium(people(2))).toEqual({ podium: [1, 2], rest: [] });
-    expect(splitPodium(people(5))).toEqual({ podium: [1, 2, 3, 4, 5], rest: [] });
+    expect(friendsBoardRows(...sent(2, 2))).toEqual({ podium: [row(1), row(2, true)], rest: [], viewerOutside: null });
+    expect(friendsBoardRows(...sent(5, 1)).podium.map((r) => r.rank)).toEqual([1, 2, 3, 4, 5]);
   });
 
-  it("with more, the top three go on the podium and the rest to the list", () => {
-    expect(splitPodium(people(6))).toEqual({ podium: [1, 2, 3], rest: [4, 5, 6] });
+  it("with more, the top three go on the podium and the list stops at the tenth", () => {
+    const six = friendsBoardRows(...sent(6, 4));
+    expect([six.podium.map((r) => r.rank), six.rest.map((r) => r.rank), six.viewerOutside]).toEqual([[1, 2, 3], [4, 5, 6], null]);
+    const many = friendsBoardRows(...sent(150, 7));
+    expect(many.podium).toHaveLength(3);
+    expect(many.rest.map((r) => r.rank)).toEqual([4, 5, 6, 7, 8, 9, 10]);
+    expect(many.viewerOutside).toBeNull();
+  });
+
+  it("the viewer further down shows apart, after the tenth", () => {
+    const { podium, rest, viewerOutside } = friendsBoardRows(...sent(150, 120));
+    expect(podium).toHaveLength(3);
+    expect(rest).toHaveLength(7);
+    expect(viewerOutside).toEqual(row(120, true));
   });
 });
 
