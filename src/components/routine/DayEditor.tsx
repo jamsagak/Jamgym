@@ -406,8 +406,18 @@ function ExerciseRow({
             <span className="t-headline text-[15px] leading-snug">{name}</span>
             <span className="t-meta">{summary}</span>
           </span>
-          <ChevronDown className={`mr-2 size-5 shrink-0 text-dim motion-safe:transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
+          <ChevronDown className={`size-5 shrink-0 text-dim motion-safe:transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
         </button>
+        {count > 1 && (
+          <button
+            type="button"
+            onClick={onRemove}
+            aria-label={`Quitar ${name}`}
+            className="flex size-11 shrink-0 items-center justify-center rounded-control text-dim hover:bg-danger/8 hover:text-danger"
+          >
+            <Trash2 className="size-5" aria-hidden="true" />
+          </button>
+        )}
       </div>
 
       {open && (

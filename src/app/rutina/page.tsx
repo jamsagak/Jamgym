@@ -303,7 +303,7 @@ function DayCard({ day, today, focus }: { day: WeekPlanDay; today: string; focus
       </div>
       <div className="flex items-center gap-2 border-t border-hairline p-3">
         <Link href={`/rutina/editar?dia=${day.dayOfWeek}`} aria-label={`Editar ${day.dayName}`} className="btn-ghost btn-sm shrink-0">
-          <Pencil className="size-4" aria-hidden="true" /> Editar
+          <Pencil className="size-4" aria-hidden="true" /> Editar día
         </Link>
         <div className="min-w-0 flex-1">
           {day.isToday ? (
