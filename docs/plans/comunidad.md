@@ -1,0 +1,257 @@
+# Plan: Comunidad en TNT Deluxe Gym
+
+> Estado: propuesta para revisión del dueño. Todavía no hay código. Fecha: 2026-12-14.
+
+## 1. Resumen
+
+Comunidad es un muro dentro de la app donde los socios comparten su entreno terminado, estados de texto y fotos, y se dan "Fuerza" 💪 y comentarios. Solo participan socios con membresía TNT vigente. Por eso es una red cerrada y más fácil de cuidar que una red abierta.
+
+La construimos **por fases chicas** porque una red social trae riesgos nuevos: acoso, fotos indebidas, menores de edad y datos personales. Cada fase sale sola y ya trae su parte de seguridad. La primera fase no tiene texto libre ni fotos, así que casi no necesita moderación. Arrancamos solo con amigos y abrimos a "Mi sede" y "Toda TNT" cuando la moderación esté probada.
+
+**Lo que NO haremos:** feed infinito ni ordenado por algoritmo, contadores públicos de likes, estadísticas falsas, XP por publicar, reposts, mensajes directos ni publicación automática de tus entrenos. El entreno sigue siendo lo primero: la app abre en Hoy, no en el muro.
+
+## 2. Lo que ya tenemos y se reutiliza
+
+| Ya existe | Cómo lo usa Comunidad |
+|---|---|
+| Amigos, solicitudes y bloqueos | Define quién ve tus publicaciones. Un bloqueo oculta todo en ambos sentidos. |
+| Ajustes de privacidad (compartir entrenos, logros, peso, aparecer en búsquedas) | Las tarjetas de entreno y logros respetan lo que ya elegiste. |
+| Campana de notificaciones y push (con horario silencioso 21–07) | Avisos de comentarios y de "Fuerza", agrupados, con su propio interruptor "Comunidad". |
+| Pestaña Juntos | Comunidad entra como tercera sub-pestaña: **Entrenar · Comunidad · Amigos**. |
+| Pantalla de fin de entreno | Botón "Compartir con amigos" en un toque. |
+| Subida segura de imágenes (admin) y fotos de perfil | Mismo proceso: se recomprime y se borran datos ocultos como el GPS. |
+| Año de nacimiento del perfil | Base para la edad mínima y las reglas de menores. |
+| Registro de auditoría de admin | Cada acción de moderación queda registrada. |
+| Sede del socio (distrito) y perfiles de entrenador | Base para "Mi sede" y la insignia "Coach TNT". |
+| Bloqueo por membresía vencida | Ya bloquea la app. Comunidad además oculta lo que publicó. |
+
+**Lo que falta y es requisito:** eliminar cuenta, páginas de privacidad y términos, reportes y moderación con avisos a quien modera, y respaldos de la base de datos y de las fotos.
+
+## 3. Fases
+
+### Fase 0 · Cimientos (M)
+
+**Objetivo:** cumplir lo legal y no perder datos antes de recibir contenido de los socios.
+
+- **Qué ve el socio:** "Eliminar mi cuenta" en Perfil y también en la pantalla de membresía vencida. Páginas de Privacidad, Términos y Reglas de la comunidad.
+- **Qué ve staff/admin:** nada nuevo en la app. En el servidor, respaldo diario cifrado de la base de datos y de las fotos fuera del VPS, con alerta si falla.
+- **Seguridad incluida:**
+  - Eliminar la cuenta borra todos sus datos en la app: perfil, foto, entrenos, amigos, push, chats del coach y, más adelante, publicaciones y archivos. No toca nada en el sistema de TNT.
+  - Hay un contacto para ejercer los derechos de datos personales (ARCO).
+- **Listo cuando:** una cuenta de prueba se elimina por completo (sin filas huérfanas), un socio vencido puede eliminar su cuenta, las páginas legales están publicadas y se restauró un respaldo con éxito al menos una vez.
+
+### Fase 1 · "Entreno hecho" entre amigos (M)
+
+**Objetivo:** la primera versión más chica y segura: crear el hábito sin texto libre ni fotos.
+
+- **Qué ve el socio:**
+  - La sub-pestaña Comunidad, con las publicaciones de sus amigos en orden cronológico. Al final dice "Estás al día".
+  - La tarjeta **"Entreno hecho"**, que se publica con un toque desde el fin del entreno. Muestra duración, ejercicios, series, volumen, récords y racha. No muestra la sede ni texto escrito por el socio.
+  - Reacción **"Fuerza" 💪**: un toque, y se puede quitar.
+  - Silenciar (ocultar sin que el otro se entere) y Bloquear en cada publicación.
+  - "Mis publicaciones" en Perfil y "Publicaciones" en el perfil de cada amigo.
+  - Una imagen para historias de Instagram con su entreno, que se descarga en el teléfono. No sale ningún dato que no esté en la tarjeta.
+- **Qué ve staff/admin:** nada nuevo.
+- **Seguridad incluida:** audiencia solo amigos. Si deshaces un entreno, su tarjeta se borra. Respeta "compartir entrenos".
+- **Listo cuando:** un socio publica, un amigo le da Fuerza, un usuario bloqueado no ve nada del otro, y deshacer el entreno borra la tarjeta.
+
+### Fase 2 · Estados de texto y moderación (M)
+
+**Objetivo:** abrir el texto libre con todas las herramientas de moderación listas.
+
+- **Qué ve el socio:**
+  - **Estados de texto** de hasta 500 caracteres. Pueden ser permanentes o durar 24 horas.
+  - Botón Reportar en cada publicación.
+  - Antes de publicar texto por primera vez, acepta las Reglas de la comunidad.
+  - Si le retiran una publicación, recibe un aviso con el motivo y puede apelar con un toque.
+- **Qué ve staff/admin:**
+  - Una cola de moderación en `/admin/comunidad` con tres acciones: mantener, retirar, o suspender al autor de Comunidad por 7 o 30 días. La suspensión no afecta su membresía.
+  - Un aviso (campana y push, también en horario silencioso) cuando algo se oculta solo o lleva más de 12 horas en la cola.
+  - Un post oficial de "TNT Deluxe Gym" con insignia verificada, que ven todos los socios. Solo uno fijado a la vez y con fecha de vencimiento.
+- **Seguridad incluida:**
+  - Una publicación se oculta sola con 3 reportes distintos, o con 1 de staff, hasta que se revise.
+  - Un filtro de palabras en español retiene para revisión insultos, contenido sexual y estafas, por ejemplo pedidos de dinero o Yape junto a un número de teléfono, o enlaces de WhatsApp.
+  - Los enlaces no están permitidos. Hay límites de uso.
+- **Listo cuando:** un amigo reporta un estado, se oculta, el admin recibe el aviso, lo retira, y el autor recibe el aviso del retiro.
+
+### Fase 3 · Fotos (L)
+
+**Objetivo:** sumar lo más pedido, que son las fotos.
+
+- **Qué ve el socio:**
+  - Publicaciones con hasta 4 fotos.
+  - Mientras su foto espera revisión, ve "Tu foto se publicará cuando la revisemos".
+- **Qué ve staff/admin:** las fotos pendientes en una grilla: "Aprobar todas" y un toque para rechazar una.
+- **Seguridad incluida:**
+  - Las 3 primeras fotos de cada socio, y todas las de menores de 18, se aprueban antes de publicarse.
+  - Antes de subir fotos, el socio marca la casilla "Las personas que aparecen aceptaron salir en esta foto".
+  - Hay un motivo de reporte "Salgo en esta foto sin permiso", que oculta la foto con un solo reporte.
+  - Están prohibidas las fotos en vestidores o baños.
+  - Se borra la ubicación GPS y los datos ocultos de cada foto.
+  - Las fotos solo se ven con sesión y si tienes permiso. No hay enlaces públicos.
+- **Listo cuando:** una foto nueva espera aprobación, ningún amigo ve una foto ya retirada, y un enlace copiado no funciona para alguien sin permiso.
+
+### Fase 4 · Comentarios (M)
+
+**Objetivo:** la conversación, sobre una moderación que ya funciona.
+
+- **Qué ve el socio:**
+  - Comentarios simples, sin hilos, de hasta 300 caracteres. El autor puede borrar comentarios en su publicación y desactivarlos.
+  - Avisos agrupados, por ejemplo "Ana y 3 más te dieron fuerza". Una notificación push solo cuando alguien comenta.
+  - Una burbuja de "N publicaciones nuevas".
+- **Qué ve staff/admin:** comentarios reportados en la misma cola.
+- **Seguridad incluida:** comentarios solo de amigos, mismo filtro de palabras y mismos reportes.
+- **Listo cuando:** un comentario reportado se oculta y el admin lo resuelve, y los avisos se agrupan sin duplicarse.
+
+### Fase 5 · Mi sede y Toda TNT (M)
+
+**Objetivo:** abrir la comunidad más allá de los amigos.
+
+- **Qué ve el socio:** los filtros **Amigos · Mi sede · Toda TNT**. Elige la audiencia de cada publicación antes de enviarla y siempre ve una etiqueta clara. La insignia "Coach TNT" en entrenadores.
+- **Qué ve staff/admin:** un permiso de moderador para staff de sede, que modera las publicaciones de los socios de su sede sin ser admin completo. Los entrenadores pueden publicar para su sede.
+- **Seguridad incluida:**
+  - Los menores de 18 siguen limitados a amigos.
+  - Quien desactivó "aparecer en búsquedas" no sale fuera de sus amigos.
+  - Las fotos de cuerpo y progreso son siempre solo para amigos.
+- **Listo cuando:** un socio de Los Olivos no ve publicaciones "Mi sede" de San Miguel, un menor no puede elegir "Toda TNT", y el moderador de sede solo actúa sobre socios de su sede.
+
+### Después · cuando haya uso real
+
+Cada uno se planifica aparte cuando los datos lo justifiquen: eventos de sede con confirmación de asistencia, grupos de sede liderados por staff, encuestas de staff, menciones de amigos y videos cortos. El video requiere antes pasar las fotos a la nube (ver anexo). No habrá check-in automático: las entradas por la puerta del gym nunca se usan en Comunidad.
+
+## 4. Reglas de seguridad y privacidad (valores por defecto)
+
+| Tema | Regla |
+|---|---|
+| Quién participa | Solo socios con membresía vigente y año de nacimiento en el perfil. Edad mínima: 14 años. Al aceptar las Reglas el año queda fijo; para cambiarlo hay que pedirlo a TNT. |
+| Menores de 18 | Solo amigos, comentarios solo de amigos, fotos siempre revisadas antes de publicarse. No aparecen en Mi sede, en Toda TNT ni en búsquedas. |
+| Audiencia por defecto | Amigos. Nunca se amplía sin que lo elijas. |
+| Comentarios | Solo amigos. El autor puede desactivarlos en cada publicación. |
+| Tarjeta "Entreno hecho" | Solo con un toque y nunca automática. Respeta "compartir entrenos". El peso corporal solo aparece si lo confirmaste. |
+| Nunca se publica | QR de acceso, código de socio, DNI, foto TNT, ubicación GPS ni entradas por la puerta del gym. La tarjeta de entreno se arma en el servidor solo con campos permitidos. |
+| Contador de "Fuerza" | El autor ve el número y quién reaccionó. Los demás ven solo los amigos que reaccionaron. Sin rankings de likes. |
+| XP y rankings | Publicar y reaccionar no da XP. |
+| Socio vencido | La app ya está bloqueada para él. Sus publicaciones, comentarios y reacciones se ocultan y vuelven si renueva. Puede eliminar su cuenta desde la pantalla de membresía vencida. |
+| Insignias | "Coach TNT" y "Verificado" salen solo de los datos del sistema. Los nombres con "TNT", "coach", "staff", "entrenador" o "admin" están reservados. |
+| Borrar | Tu publicación desaparece al instante y la foto se borra del disco. El registro se elimina a los 30 días. Si moderación retiró algo, se guarda una copia aparte 90 días como evidencia, aunque borres tu cuenta. Los reportes se guardan 1 año sin el nombre de quien reportó si borró su cuenta. Los respaldos guardan copias hasta 30 días. |
+| Texto | Solo texto plano, sin HTML y sin enlaces activos. |
+| Límites | 10 publicaciones al día, 40 fotos al día, 60 comentarios por hora, 20 reportes al día. Se rechaza el texto repetido en 10 minutos. |
+| Reportes | Motivos: acoso, contenido sexual, spam o estafa, suplantación, "salgo en esta foto sin permiso", menor de edad, otro. |
+| Tiempo de respuesta | Reportes y fotos pendientes se revisan en menos de 24 horas, también fines de semana. |
+| Contacto | Un enlace "Contactar a TNT" en las Reglas y en el formulario de reporte. |
+
+## 5. Decisiones que necesito de ti
+
+Ordenadas por importancia. La recomendación es lo que haremos si no indicas otra cosa. Lo técnico (dónde se guardan las fotos, cómo se arma el feed) lo decidimos nosotros y está en el anexo.
+
+1. **Audiencia al lanzar.**
+   - Opciones: (a) solo amigos, (b) amigos y mi sede, (c) toda TNT desde el inicio.
+   - **Recomendado: (a)**, y Mi sede y Toda TNT en la Fase 5. Abrir a desconocidos exige moderación que ya funcione.
+2. **Quién modera y quién te cubre.**
+   - Opciones: (a) solo tú y los admins, (b) tú y staff de cada sede con un permiso de moderador, (c) un moderador externo.
+   - **Recomendado: (a) hasta la Fase 4, y (b) desde la Fase 5.** Necesito el nombre de una segunda persona que revise cuando tú no puedas, para cumplir las 24 horas. Al abrir la Fase 3 cuenta con unas 1500 fotos por aprobar en el primer mes si 500 socios suben fotos; con la grilla son unas 2 horas en total.
+3. **Edad mínima y cómo la confirmamos.**
+   - Opciones de edad: 14, 16 o 18 años.
+   - **Recomendado: 14, con restricciones hasta los 18.** Por debajo de 14 la ley peruana exige consentimiento de los padres. El año de nacimiento lo escribe el socio, así que un menor puede mentir. Pídele a TNT que su sistema nos entregue la fecha de nacimiento o una marca de "menor de edad", porque ya la tiene por el DNI.
+4. **Cómo se moderan las fotos.**
+   - Opciones: (a) se publican al instante y se revisan por reportes, (b) staff aprueba todas antes, (c) mixto: las 3 primeras de cada socio y todas las de menores se aprueban antes.
+   - **Recomendado: (c), sin detección automática al inicio.** Un detector automático de desnudos externo cuesta poco (aprox. US$ 1–1.50 por cada 1 000 fotos), pero envía las fotos de los socios a otra empresa y hay que declararlo en la política de privacidad. Lo reconsideramos si la cola se atrasa seguido.
+5. **Textos legales y contacto oficial.**
+   - Opciones: (a) redactamos plantillas y el abogado de TNT las revisa antes del lanzamiento, (b) TNT entrega sus propios textos.
+   - **Recomendado: (a).** El abogado también confirma las obligaciones de TNT ante la ANPD (Ley 29733 y su reglamento), por ejemplo la inscripción del banco de datos. Esa gestión es tuya o de TNT, no de la app. Necesito el contacto oficial (WhatsApp o correo) para reportes y derechos ARCO.
+6. **Dónde vive Comunidad.**
+   - Opciones: (a) sub-pestaña de Juntos, con Entrenar por defecto, (b) sub-pestaña de Juntos como pestaña por defecto, (c) pestaña propia en la barra inferior, quitando una de las 5.
+   - **Recomendado: (a).** Mantiene el entreno primero.
+
+Ya decidido según el roadmap y este plan, sin necesidad de elegir: "Entreno hecho" con un toque y nunca automático, publicaciones de vencidos ocultas hasta que renueven, y video recién después de la Fase 5.
+
+## 6. Riesgos y cómo los mitigamos
+
+| Riesgo | Mitigación |
+|---|---|
+| Acoso o peleas entre socios | Bloquear, Silenciar, reportar con ocultamiento automático, suspensión solo de Comunidad y audiencia de amigos al inicio. |
+| Fotos indebidas (desnudos, vestidores, personas sin permiso) | Las primeras fotos se aprueban antes, hay casilla de consentimiento y un motivo de reporte que oculta con un solo reporte. Su incumplimiento lleva a suspensión. |
+| Menores expuestos o que mienten su edad | Edad mínima 14, restricciones hasta los 18, año fijo después de aceptar las Reglas y, si TNT lo entrega, la fecha de nacimiento real. |
+| Seguir a alguien hasta el gym | Las publicaciones no muestran la sede y las entradas por la puerta nunca se usan. |
+| Fuga de datos sensibles | Nunca salen el QR, el DNI, el código ni el GPS. Las fotos solo se ven con sesión y permiso, y las tarjetas se arman desde una lista cerrada de datos. |
+| Estafas y spam | Filtro de palabras que retiene para revisión, sin enlaces y con límites por socio. |
+| Suplantar a staff o a TNT | Insignias solo desde el sistema y nombres reservados. Los posts oficiales salen solo de la cuenta TNT. |
+| Carga de moderación sobre ti | Fase 1 sin texto libre ni fotos, avisos cuando algo espera, grilla de fotos, una persona de respaldo y permiso de moderador de sede en la Fase 5. |
+| La cola de fotos se atrasa | Aviso a las 12 horas, aprobación en grilla y, si se repite, detector automático (decisión 4). |
+| Muro vacío al inicio | La tarjeta "Entreno hecho" en un toque genera contenido real, y hay posts oficiales de TNT. |
+| La red social tapa el entreno | La app abre en Hoy. El muro es cronológico y termina en "Estás al día", y no da XP por publicar. |
+| Pérdida de fotos o datos | Respaldo diario cifrado fuera del servidor, alerta si falla y prueba de restauración (Fase 0). |
+| Servidor lento o sin espacio | Consultas de una sola pasada, fotos livianas (unos 210 KB) y una alerta al 60% de disco antes de pasar a R2. |
+| Riesgo legal (Ley 29733) | Páginas de privacidad y términos, eliminar cuenta, contacto ARCO y revisión del abogado. |
+| Publicar la app en Google Play o App Store más adelante | Las tiendas piden filtro, reportes, bloqueo, reglas aceptadas, contacto y acción en 24 horas. Este plan ya lo cumple. |
+
+## 7. Anexo técnico
+
+### Modelo de datos (migración `drizzle/0035+`)
+
+| Tabla | Columnas clave |
+|---|---|
+| `community_posts` | `id`, `author_id` (CASCADE), `kind` (`workout`, `text`, `photo`), `body` (CHECK ≤500), `audience` (`friends`, `sede`, `tnt`; solo `friends` hasta la Fase 5), `district_key` (copiado al publicar), `workout_id` (CASCADE, nullable), `comments_enabled`, `expires_at`, `hidden_at`, `hidden_reason`, `reaction_count`, `comment_count`, `created_at`, `deleted_at` |
+| `community_media` (Fase 3) | `id`, `owner_id` (CASCADE), `post_id` (CASCADE, null mientras es borrador), `ordinal`, `file_base`, `width`, `height`, `bytes`, `review_status`, `created_at` |
+| `post_reactions` | PK `(post_id, user_id)`, ambos CASCADE. Un solo tipo de reacción. |
+| `post_comments` (Fase 4) | `id`, `post_id` (CASCADE), `author_id` (CASCADE), `body` (≤300), `hidden_at`, `created_at` |
+| `user_mutes` | PK `(muter_id, muted_id)`, ambos CASCADE |
+| `content_reports` (Fase 2) | `reporter_id` (SET NULL), `target_type`, `target_id`, `reason`, `note`, `status`, `resolved_by`, `resolved_at`. UNIQUE `(reporter_id, target_type, target_id)` |
+| `moderation_evidence` (Fase 2) | `id`, `report_id`, `author_id` (SET NULL), `body`, `media_file_base`, `purge_at` (+90 días). Copia hecha al retirar, porque el post original cae con la cascada. |
+| `community_restrictions` (Fase 2) | `user_id` (CASCADE), `until`, `reason` |
+| `community_moderators` (Fase 5) | `user_id`, `gym_ids[]`, `granted_by`, `revoked_at` |
+| `user_privacy` (+) | `community_rules_version`, `community_rules_accepted_at`. Al aceptar, `birth_year` del perfil queda fijo para el socio (solo admin lo cambia). |
+
+- Las reglas puras van en `src/domain/community.ts`: `canViewPost`, `canComment`, límites, `reportAutoHide`, `minorRestrictions` y el filtro de palabras.
+- Los servicios van en `src/server/community/**`.
+- Los contadores se actualizan con `+1`/`-1` atómico en la misma transacción.
+- Eliminar cuenta (Fase 0): un solo servicio que borra al usuario y confía en las cascadas; un test recorre todas las tablas con `user_id` y falla si alguna queda sin CASCADE o SET NULL.
+- La tarjeta "Entreno hecho" usa nombres del catálogo de ejercicios; el texto libre del socio (notas, nombres propios) no sale.
+
+### Feed
+
+- **Se arma al leer**, en una sola sentencia SQL, sin tabla de feed precalculada.
+- **Visibilidad:** el autor soy yo, o es amigo (`listFriendIds` como subconsulta), o la audiencia es `sede` y coincide el distrito, o la audiencia es `tnt`. Más el post oficial fijado.
+- **Filtros:** `noBlockBetween`, mutes, autor vencido (anti-join estilo `pushBlockedUsers`), `hidden_at`, `deleted_at` y `expires_at`.
+- **Paginación keyset** `(created_at, id) <` cursor. Orden DESC, 20 por página, cursor base64url opaco. Se corta a los 7 días o al llegar a "Estás al día".
+- **Índices parciales** con `hidden_at IS NULL`: `(author_id, created_at DESC, id DESC)` ahora; los de `sede` y `tnt` recién en la Fase 5.
+- **Sin SSE**, porque el pool es `max:5`. La burbuja de "nuevas" hace un `COUNT` liviano al volver a la pestaña y cada 60 s.
+- **Notificaciones nuevas:** `post_reaction` (Fase 1) y `post_comment` (Fase 4), con índice único parcial `(user_id, type, entity_id) WHERE read_at IS NULL` y upsert para agruparlas. Solo `post_comment` envía push. `moderation_pending` va a admins y moderadores y sí suena en horario silencioso.
+- **Al borrar un post** se llama a `deleteEntityNotifications`. Al deshacer un entreno (`deleteLastWorkout`), el post se borra por la cascada sobre `workout_id`.
+
+### Media (Fase 3)
+
+- **En el teléfono:** canvas a ≤2048 px JPEG antes de subir.
+- **Subida:** `POST /api/community/media`, una foto por pedido, ≤12 MB. Va excluida del matcher del middleware y hace su propio `requireApiUser`, revisión de mismo origen y de `content-length`.
+- **Procesamiento:** se reutilizan `sniffMediaType` y sharp (EXIF aplicado y removido, tope de 60 MP) con `sharp.concurrency(1)`. Salen dos variantes WebP: `l` de 1080 px a calidad 80 (~180 KB) y `s` de 400 px a calidad 70 (~30 KB). No se aceptan GIF de socios.
+- **Servido:** `GET /api/community/media/[id]/[variant]`, con sesión y verificación SQL del permiso sobre el post padre. Si no hay permiso responde 404, no 403. Usa `Cache-Control: private, max-age=86400` y nunca la ruta pública `/api/media/`.
+- **Borradores:** se reclaman al crear el post. Un job del scheduler borra borradores de más de 24 h, archivos huérfanos (incluye `exercise_media`) y evidencia vencida.
+- **Almacenamiento:** disco del VPS (`MEDIA_DIR`) detrás de un puerto `MediaStore`, para cambiar a R2 sin tocar los servicios. Unos 23 GB al año con 300 fotos al día.
+- **Pasar a R2** cuando el volumen supere el 60%, se active el video o se agregue una segunda instancia. Ahí se agregan URLs firmadas de 5 minutos y el respaldo de media pasa a ser replicación.
+
+### Límites (`hitDbRateLimits`, sobreviven reinicios)
+
+| Acción | Límite |
+|---|---|
+| Publicaciones | 10 al día |
+| Subida de fotos | 40 al día |
+| Comentarios | 60 por hora |
+| Reportes | 20 al día |
+| Reacciones | 120 por minuto, en memoria |
+| Texto duplicado | Rechazado si se repite en 10 minutos |
+
+Las acciones de moderación se registran en `admin_audit_log`, solo con ids: `post_remove`, `post_restore`, `user_community_suspend`, `moderator_grant`, etc.
+
+### Pruebas
+
+- **Unitarias:** la matriz de visibilidad, los límites, las restricciones de menores y el filtro de palabras (con casos reales de falsos positivos, como "te paso por Yape").
+- **Integración** (`tests/integration/community*.test.ts`): combinaciones de amigo, sede y tnt con bloqueo, mute, vencido, oculto y expirado; keyset con timestamps iguales, sin duplicados ni huecos; reacciones concurrentes; upsert de notificaciones; cascadas al deshacer un entreno y al eliminar la cuenta; evidencia que sobrevive a la cascada; 404 de una foto para quien no puede verla.
+- **Escala:** `seedManyMembers.mjs` con unos 200k posts y un test estilo `rankingsScaleSimulation` que verifica `EXPLAIN`. Presupuestos: SQL p95 por debajo de 50 ms, TTFB por debajo de 300 ms, JSON por página de 15 KB o menos, miniatura de 40 KB o menos y menos de 1.5 s de procesamiento por foto.
+- **E2E (Playwright):** por fase, el caso de "Listo cuando".
+
+### Respaldos (Fase 0)
+
+- `pg_dump` cada noche.
+- Copia del volumen `MEDIA_DIR` fuera del servidor con restic (cifrado) a R2, con retención de 30 días.
+- Alerta al admin si un respaldo falla o no corre en 26 horas.
+- Una prueba de restauración documentada, repetida cada 3 meses.
