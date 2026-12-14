@@ -32,7 +32,7 @@ export const MAX_DEFAULT_WEEKLY_GOAL = 6;
  */
 export const EARLIEST_GOAL_WEEK = "1970-01-05";
 
-export const ATTENDANCE_STREAK_EXPLANATION = "Semanas seguidas cumpliendo tu meta de visitas al gym";
+export const ATTENDANCE_STREAK_EXPLANATION = "Semanas seguidas cumpliendo tu meta";
 
 export interface AttendanceGoal {
   /** Visits per week, 1..7. */
