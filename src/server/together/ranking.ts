@@ -201,7 +201,15 @@ async function claimMonthCheck(db: DbExecutor, viewerId: string, monthKey: strin
  * the next load retries. The sede ranking uses the viewer's CURRENT home branch (no branch
  * history is kept).
  */
+/**
+ * Day of the month from which last month's wins are judged (owner decision): members' visits
+ * only sync when they open the app, so the first two days leave time for late syncs to land.
+ */
+export const MONTHLY_WIN_CHECK_DAY = 3;
+
 export async function claimLastMonthRankingWins(viewerId: string, date: string = today(), db: DbExecutor = getDb()): Promise<UnlockedAchievement[]> {
+  // Too early in the month: nothing is judged or recorded yet, so a later visit still checks.
+  if (Number(date.slice(8, 10)) < MONTHLY_WIN_CHECK_DAY) return [];
   const month = lastFinishedMonth(date);
   if (!(await claimMonthCheck(db, viewerId, month.key))) return [];
   try {

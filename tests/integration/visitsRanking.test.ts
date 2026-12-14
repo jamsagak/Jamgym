@@ -312,10 +312,13 @@ describe.skipIf(!TEST_URL)("friends ranking by gym visits (real database)", () =
       await visited(u.b, "2026-12-10");
       // Still inside December: it is not finished yet (November is empty).
       expect(friendsWins(await ranking.claimLastMonthRankingWins(u.a, "2026-12-31"))).toEqual([]);
-      // New Year's Day: December is the last finished month.
-      const unlocked = friendsWins(await ranking.claimLastMonthRankingWins(u.a, "2027-01-01"));
+      // January 1 and 2 leave time for late syncs: nothing is judged or recorded yet.
+      expect(friendsWins(await ranking.claimLastMonthRankingWins(u.a, "2027-01-01"))).toEqual([]);
+      expect(friendsWins(await ranking.claimLastMonthRankingWins(u.a, "2027-01-02"))).toEqual([]);
+      // From January 3, December is judged.
+      const unlocked = friendsWins(await ranking.claimLastMonthRankingWins(u.a, "2027-01-03"));
       expect(unlocked.map((a) => [a.code, a.title])).toEqual([["ranking_month_friends_1:2026-12", "Puesto 1 entre amigos · Diciembre 2026"]]);
-      expect(friendsWins(await ranking.claimLastMonthRankingWins(u.b, "2027-01-01"))).toEqual([]);
+      expect(friendsWins(await ranking.claimLastMonthRankingWins(u.b, "2027-01-03"))).toEqual([]);
 
       // On New Year's Day the app clock's current month is January: everyone starts at zero.
       const january = await onDate("2027-01-01", () => ranking.getFriendsRanking(u.a));
@@ -341,7 +344,7 @@ describe.skipIf(!TEST_URL)("friends ranking by gym visits (real database)", () =
       expect(friendsWins(await ranking.claimLastMonthRankingWins(u.b)).map((a) => a.code)).toEqual(["ranking_month_friends_1:2026-11"]);
       // December is a new month: checked again in January.
       await visited(u.a, "2026-12-02");
-      const january = friendsWins(await ranking.claimLastMonthRankingWins(u.a, "2027-01-02"));
+      const january = friendsWins(await ranking.claimLastMonthRankingWins(u.a, "2027-01-03"));
       expect(january.map((a) => a.code)).toEqual(["ranking_month_friends_1:2026-12"]);
       expect(await checked()).toBe("2026-12");
     });

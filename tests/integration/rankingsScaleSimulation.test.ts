@@ -36,7 +36,7 @@ const TEST_URL = process.env.TEST_DATABASE_URL;
 const DEC = "2026-12-31";
 /** The last finished month seen from these dates: November (from December) and December (from January). */
 const IN_DECEMBER = "2026-12-05";
-const IN_JANUARY = "2027-01-02";
+const IN_JANUARY = "2027-01-03";
 /** Median budget of each read on a local database. */
 const BUDGET_MS = 300;
 
