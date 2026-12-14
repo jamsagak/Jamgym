@@ -119,7 +119,7 @@ export function InviteToTrainSheet({
                 maxLength={INVITE_NOTE_MAX}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder="Ej.: pierna en el gym de siempre"
+                placeholder="Ej.: Hagamos pierna hoy"
                 className="input text-sm"
               />
             </label>

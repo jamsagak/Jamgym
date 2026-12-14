@@ -1,8 +1,9 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { cache } from "react";
-import { getDb } from "@/db/client";
-import { exercises, routines, trainerProfiles, users, type RoutineDay } from "@/db/schema";
+import { z } from "zod";
+import { getDb, type DbExecutor } from "@/db/client";
+import { exercises, routines, trainerProfiles, users, type RoutineDay, type RoutineRow } from "@/db/schema";
 import { addDays, DAY_NAMES_ES, isoDayOfWeek, isoWeekRange } from "@/domain/dates";
 import { GUIDE_IMAGE_PATH_RE } from "@/domain/exerciseGuide";
 import {
@@ -25,6 +26,7 @@ import {
   type ExerciseDefaults,
 } from "@/domain/routineEdit";
 import { planStartDate, weekDayStatus, type WeekDayStatus } from "@/domain/routineWeek";
+import { deleteRefusal, isManageable, isSavedRoutine, ROUTINE_ID_RE, ROUTINE_NOT_FOUND, withEditedDay } from "@/domain/savedRoutines";
 import type { ExerciseType } from "@/domain/types";
 import { today } from "../clock";
 import { UserFacingError } from "../errors";
@@ -499,7 +501,10 @@ export interface SavedRoutine {
 const copiedFromUser = alias(users, "copied_from_user");
 const assignedByUser = alias(users, "assigned_by_user");
 
-/** Inactive routines the person owns (accepted ones: trainer proposals waiting for an answer or rejected are left out). */
+/**
+ * Inactive routines the person owns (accepted ones: trainer proposals waiting for an answer or
+ * rejected are left out). Deleted ones (archived_at) are left out too.
+ */
 export async function listSavedRoutines(userId: string, limit = 10): Promise<SavedRoutine[]> {
   const rows = await getDb()
     .select({
@@ -515,7 +520,7 @@ export async function listSavedRoutines(userId: string, limit = 10): Promise<Sav
     .leftJoin(copiedFromUser, eq(copiedFromUser.id, routines.copiedFromUserId))
     .leftJoin(assignedByUser, eq(assignedByUser.id, routines.assignedByUserId))
     .leftJoin(trainerProfiles, eq(trainerProfiles.userId, routines.assignedByUserId))
-    .where(and(eq(routines.userId, userId), eq(routines.active, false), eq(routines.status, "accepted")))
+    .where(and(eq(routines.userId, userId), eq(routines.active, false), eq(routines.status, "accepted"), isNull(routines.archivedAt)))
     .orderBy(desc(routines.createdAt))
     .limit(limit);
   return rows.map((r) => ({
@@ -551,14 +556,16 @@ export async function getActiveRoutineTrainer(userId: string): Promise<{ name: s
  * routine's own earlier active period is kept in routine_periods, so the streak still follows it.
  */
 export async function activateSavedRoutine(userId: string, routineId: string, date: string = today()): Promise<RoutineView> {
-  if (!/^[0-9a-f-]{36}$/i.test(String(routineId))) throw new UserFacingError("Rutina no encontrada.");
+  if (!ROUTINE_ID_RE.test(String(routineId))) throw new UserFacingError(ROUTINE_NOT_FOUND);
   const row = await getDb().transaction(async (tx) => {
+    // Locked: a delete of the same routine waits, so a deleted routine is never made active.
     const [target] = await tx
       .select({ id: routines.id })
       .from(routines)
-      .where(and(eq(routines.id, routineId), eq(routines.userId, userId), eq(routines.status, "accepted")))
-      .limit(1);
-    if (!target) throw new UserFacingError("Rutina no encontrada.");
+      .where(and(eq(routines.id, routineId), eq(routines.userId, userId), eq(routines.status, "accepted"), isNull(routines.archivedAt)))
+      .limit(1)
+      .for("update");
+    if (!target) throw new UserFacingError(ROUTINE_NOT_FOUND);
     await tx
       .update(routines)
       .set(deactivation())
@@ -575,4 +582,98 @@ export async function activateSavedRoutine(userId: string, routineId: string, da
     return updated;
   });
   return toView(row);
+}
+
+// ---------------------------------------------------------------------------
+// Managing the person's own routines: open, rename, edit a day, delete (soft)
+// ---------------------------------------------------------------------------
+
+/** One of the person's own routines, for its page and the saved-routine day editor. */
+export interface OwnRoutineView extends RoutineView {
+  /** It is the active routine (its page then sends to /rutina). */
+  active: boolean;
+  /** Inactive, accepted and not deleted: listed in "Rutinas guardadas". */
+  saved: boolean;
+}
+
+/** The person's routine `routineId` (any status), locked until the transaction ends, or null. */
+async function lockOwnRoutine(tx: DbExecutor, userId: string, routineId: string): Promise<RoutineRow | null> {
+  const [row] = await tx
+    .select()
+    .from(routines)
+    .where(and(eq(routines.id, routineId), eq(routines.userId, userId)))
+    .limit(1)
+    .for("update");
+  return row ?? null;
+}
+
+/**
+ * The person's own routine `routineId` (accepted and not deleted), or null: someone else's
+ * routine, a trainer proposal and a deleted routine all read as missing.
+ */
+export async function getOwnRoutine(userId: string, routineId: string): Promise<OwnRoutineView | null> {
+  if (!ROUTINE_ID_RE.test(String(routineId))) return null;
+  const [row] = await getDb()
+    .select()
+    .from(routines)
+    .where(and(eq(routines.id, routineId), eq(routines.userId, userId)))
+    .limit(1);
+  if (!isManageable(row)) return null;
+  return { ...(await toView(row)), active: row.active, saved: isSavedRoutine(row) };
+}
+
+const renameRoutineSchema = z.object({ name: createRoutineSchema.shape.name });
+
+/** Renames one of the person's own routines (saved or active). Same name rules as a new routine. */
+export async function renameRoutine(userId: string, routineId: string, rawName: string): Promise<{ id: string; name: string }> {
+  const { name } = renameRoutineSchema.parse({ name: rawName });
+  if (!ROUTINE_ID_RE.test(String(routineId))) throw new UserFacingError(ROUTINE_NOT_FOUND);
+  const [updated] = await getDb()
+    .update(routines)
+    .set({ name })
+    .where(and(eq(routines.id, routineId), eq(routines.userId, userId), eq(routines.status, "accepted"), isNull(routines.archivedAt)))
+    .returning({ id: routines.id, name: routines.name });
+  if (!updated) throw new UserFacingError(ROUTINE_NOT_FOUND);
+  return updated;
+}
+
+/**
+ * Saves one edited day of one of the person's own routines, by id (a saved routine, or the
+ * active one). Like saveRoutineDay, only that day changes: dates and mesocycle stay.
+ */
+export async function saveOwnRoutineDay(userId: string, routineId: string, raw: SaveRoutineDayInput): Promise<RoutineView> {
+  if (!ROUTINE_ID_RE.test(String(routineId))) throw new UserFacingError(ROUTINE_NOT_FOUND);
+  const input = saveRoutineDaySchema.parse({ ...raw, routineId });
+  await assertExercisesExist(userId, input.exercises.map((e) => e.exerciseId));
+  const row = await getDb().transaction(async (tx) => {
+    const routine = await lockOwnRoutine(tx, userId, routineId);
+    if (!isManageable(routine)) throw new UserFacingError(ROUTINE_NOT_FOUND);
+    const days = withEditedDay(routine.days, { dayOfWeek: input.dayOfWeek, title: input.title, exercises: input.exercises });
+    if (!days) throw new UserFacingError(`El ${DAY_NAMES_ES[input.dayOfWeek]?.toLowerCase() ?? "día"} no tiene entrenamiento en esta rutina.`);
+    const [updated] = await tx
+      .update(routines)
+      .set({ days })
+      .where(and(eq(routines.id, routine.id), eq(routines.userId, userId)))
+      .returning();
+    if (!updated) throw new Error("Routine update returned no row");
+    return updated;
+  });
+  return toView(row);
+}
+
+/**
+ * Deletes a saved routine (soft delete): it leaves "Rutinas guardadas" and can never be active
+ * again, but the row stays, so its past active periods (its own columns and routine_periods)
+ * keep counting for the streak. The active routine and trainer proposals cannot be deleted here.
+ */
+export async function deleteSavedRoutine(userId: string, routineId: string): Promise<void> {
+  if (!ROUTINE_ID_RE.test(String(routineId))) throw new UserFacingError(ROUTINE_NOT_FOUND);
+  await getDb().transaction(async (tx) => {
+    const refusal = deleteRefusal(await lockOwnRoutine(tx, userId, routineId));
+    if (refusal) throw new UserFacingError(refusal);
+    await tx
+      .update(routines)
+      .set({ archivedAt: new Date() })
+      .where(and(eq(routines.id, routineId), eq(routines.userId, userId), eq(routines.active, false)));
+  });
 }

@@ -103,15 +103,17 @@ export default async function FriendProfilePage({ params }: { params: Promise<{ 
         <section>
           <SectionHeader title="Entrenar juntos" />
           <div className="card flex flex-col gap-3">
-            <div className="flex gap-2">
+            {/* Stacked so "Invitar a entrenar" never wraps to two lines at 375px. */}
+            <div className="flex flex-col gap-2">
               <InviteToTrainSheet
                 username={person.username}
                 displayName={displayName}
                 common={common}
                 today={date}
                 maxDate={addDays(date, INVITE_HORIZON_DAYS)}
+                className="btn-primary w-full"
               />
-              <CreateChallengeButton username={person.username} displayName={displayName} className="btn-secondary h-12 flex-1" />
+              <CreateChallengeButton username={person.username} displayName={displayName} className="btn-secondary h-12 w-full" />
             </div>
             {common.reason === "no_shared_routine" && <p className="t-meta">Sin días en común visibles.</p>}
           </div>

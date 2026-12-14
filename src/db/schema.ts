@@ -461,6 +461,11 @@ export const routines = pgTable(
     activatedAt: timestamp("activated_at", { withTimezone: true }),
     /** Last time another routine replaced it (null = never active, or replaced before this was recorded). */
     deactivatedAt: timestamp("deactivated_at", { withTimezone: true }),
+    /**
+     * When the person deleted it from "Rutinas guardadas" (soft delete): hidden from every list
+     * and never active again, but its past active periods still count for the streak.
+     */
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   // At most one active routine per user.

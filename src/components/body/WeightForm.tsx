@@ -209,9 +209,16 @@ export function WeighInRow({
   );
 }
 
+const SHEET_BUTTON = {
+  header: { className: "btn-secondary btn-sm", icon: "size-4", label: "Registrar" },
+  primary: { className: "btn-primary w-full", icon: "size-5", label: "Registrar mi peso" },
+  inline: { className: "btn-primary w-full", icon: "size-5", label: "Registrar peso" },
+} as const;
+
 /**
  * Opens the weigh-in form in a bottom sheet. `header` is the compact header action; `primary`
- * is the large call to action used when there are no weigh-ins yet.
+ * is the large call to action used when there are no weigh-ins yet; `inline` is the full-width
+ * button above the weigh-in history (the header one is easy to miss).
  */
 export function WeightSheetButton({
   today,
@@ -220,19 +227,15 @@ export function WeightSheetButton({
 }: {
   today: string;
   lastKg: number | null;
-  variant?: "header" | "primary";
+  variant?: keyof typeof SHEET_BUTTON;
 }) {
   const [open, setOpen] = useState(false);
+  const look = SHEET_BUTTON[variant];
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className={variant === "primary" ? "btn-primary w-full" : "btn-secondary btn-sm"}
-        aria-haspopup="dialog"
-      >
-        <Plus className={variant === "primary" ? "size-5" : "size-4"} aria-hidden="true" />
-        {variant === "primary" ? "Registrar mi peso" : "Registrar"}
+      <button type="button" onClick={() => setOpen(true)} className={look.className} aria-haspopup="dialog">
+        <Plus className={look.icon} aria-hidden="true" />
+        {look.label}
       </button>
       {open && (
         <BottomSheet title="Registrar peso" onClose={() => setOpen(false)}>

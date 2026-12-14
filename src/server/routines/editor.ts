@@ -12,7 +12,7 @@ import type { DayExercise } from "@/domain/routineEdit";
 import type { EquipmentItem, ExerciseType, MuscleGroup } from "@/domain/types";
 import { ensureProfileRow } from "../athlete/repository";
 import { exerciseVisibleTo } from "../exercises/visibility";
-import { getActiveRoutine } from "./service";
+import { getActiveRoutine, getOwnRoutine, type RoutineView } from "./service";
 
 export interface PickerExercise {
   id: string;
@@ -107,8 +107,21 @@ export interface DayEditorData {
 /** The active routine's day `dayOfWeek` ready for the editor, or null (no routine / rest day). */
 export async function getDayEditorData(userId: string, dayOfWeek: number): Promise<DayEditorData | null> {
   const [routine, picker] = await Promise.all([getActiveRoutine(userId), getExercisePickerData(userId)]);
-  const day = routine?.days.find((d) => d.dayOfWeek === dayOfWeek);
-  if (!routine || !day) return null;
+  return routine ? editorDataOf(routine, dayOfWeek, picker) : null;
+}
+
+/**
+ * Day `dayOfWeek` of one of the person's own routines (by id: a saved routine) ready for the
+ * editor, or null (not theirs, a trainer proposal, deleted, or a rest day).
+ */
+export async function getOwnRoutineDayEditorData(userId: string, routineId: string, dayOfWeek: number): Promise<DayEditorData | null> {
+  const [routine, picker] = await Promise.all([getOwnRoutine(userId, routineId), getExercisePickerData(userId)]);
+  return routine ? editorDataOf(routine, dayOfWeek, picker) : null;
+}
+
+function editorDataOf(routine: RoutineView, dayOfWeek: number, picker: ExercisePickerData): DayEditorData | null {
+  const day = routine.days.find((d) => d.dayOfWeek === dayOfWeek);
+  if (!day) return null;
   return {
     routineId: routine.id,
     routineName: routine.name,

@@ -135,6 +135,9 @@ export default async function BodyPage() {
               )}
             </div>
 
+            <div className="mt-3">
+              <WeightSheetButton today={body.today} lastKg={trend?.latestKg ?? null} variant="inline" />
+            </div>
             <ul className="list-group mt-3">{history.slice(0, HISTORY_PREVIEW).map(historyRow)}</ul>
             {history.length > HISTORY_PREVIEW && (
               <details className="group mt-3">

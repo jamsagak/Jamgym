@@ -3,6 +3,8 @@ import Link from "next/link";
 import { Avatar } from "@/components/social/Avatar";
 import { ChallengeCard } from "@/components/together/ChallengeCard";
 import { InviteList, type InviteListKind } from "@/components/together/InviteList";
+import { JuntosFriendsTab } from "@/components/together/JuntosFriendsTab";
+import { friendStatusText, JUNTOS_TABS, parseJuntosTab, type JuntosTab } from "@/components/together/juntosTabs";
 import { MyWeekProgress } from "@/components/together/MyWeekProgress";
 import { WeeklyRanking, hasRanking } from "@/components/together/WeeklyRanking";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -12,7 +14,7 @@ import { SectionHeader } from "@/components/ui/SectionHeader";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { today } from "@/server/clock";
 import { getFriendsTrainingToday, type FriendTrainingToday } from "@/server/social/activity";
-import { getFriendCounts } from "@/server/social/friends";
+import { getFriendCounts, listFriendRequests, listFriends } from "@/server/social/friends";
 import { listChallenges } from "@/server/together/challenges";
 import { listTrainingInvites, type InviteLists } from "@/server/together/invites";
 import { getMyWeekProgress, getWeeklyRanking } from "@/server/together/ranking";
@@ -37,10 +39,31 @@ const INVITE_GROUPS: { kind: InviteListKind; title: string }[] = [
 
 const STEPS = ["Invita", "Entrenen", "Suban en el ranking"];
 
-export default async function TrainTogetherPage() {
+/** Generous cap for the friends tab: every friend with something today gets a status line. */
+const FRIENDS_TODAY_LIMIT = 500;
+
+export default async function TrainTogetherPage({ searchParams }: { searchParams: Promise<{ tab?: string | string[] }> }) {
   const user = await requireUser();
   preloadTabTopBar(user.id);
+  const tab = parseJuntosTab((await searchParams).tab);
   const date = today();
+
+  if (tab === "amigos") {
+    const [counts, friends, requests, friendsToday] = await Promise.all([
+      getFriendCounts(user.id),
+      listFriends(user.id),
+      listFriendRequests(user.id),
+      getFriendsTrainingToday(user.id, date, FRIENDS_TODAY_LIMIT),
+    ]);
+    return (
+      <main className="flex flex-col gap-8">
+        <TabTopBar />
+        <Header tab={tab} pendingRequests={counts.pendingReceived} />
+        <JuntosFriendsTab friends={friends} received={requests.received} today={friendsToday} />
+      </main>
+    );
+  }
+
   const [counts, invites, friendsToday, myWeek, ranking, challenges] = await Promise.all([
     getFriendCounts(user.id),
     listTrainingInvites(user.id),
@@ -61,7 +84,7 @@ export default async function TrainTogetherPage() {
   return (
     <main className="flex flex-col gap-8">
       <TabTopBar />
-      <PageHeader title="Entrenar juntos" />
+      <Header tab={tab} pendingRequests={counts.pendingReceived} />
 
       {counts.friends > 0 && <MyWeekProgress progress={myWeek} today={date} />}
 
@@ -74,7 +97,7 @@ export default async function TrainTogetherPage() {
               title="Entrena con tus amigos"
               body="Invita a alguien, compitan en el ranking semanal y creen retos."
               action={
-                <Link href={counts.friends === 0 ? "/amigos?tab=buscar" : "/amigos"} className="btn-primary">
+                <Link href="/juntos?tab=amigos" className="btn-primary">
                   <UserPlus className="size-5" strokeWidth={1.75} /> {counts.friends === 0 ? "Agregar amigos" : "Invitar a un amigo"}
                 </Link>
               }
@@ -127,6 +150,25 @@ export default async function TrainTogetherPage() {
   );
 }
 
+/** Title plus the "Entrenar" / "Amigos" tabs (links, so each tab is linkable and server-rendered). */
+function Header({ tab, pendingRequests }: { tab: JuntosTab; pendingRequests: number }) {
+  return (
+    <div>
+      <PageHeader title="Entrenar juntos" />
+      <SegmentedControl
+        label="Pestañas de entrenar juntos"
+        active={tab}
+        items={JUNTOS_TABS.map((t) => ({
+          key: t.id,
+          label: t.label,
+          href: t.href,
+          count: t.id === "amigos" ? pendingRequests : undefined,
+        }))}
+      />
+    </div>
+  );
+}
+
 function SessionsSection({ invites, today }: { invites: InviteLists; today: string }) {
   const empty = INVITE_GROUPS.every((g) => invites[g.kind].length === 0);
   return (
@@ -139,7 +181,7 @@ function SessionsSection({ invites, today }: { invites: InviteLists; today: stri
             title="Sin sesiones"
             body="No tienes sesiones acordadas. Entra al perfil de un amigo y toca «Invitar a entrenar»."
             action={
-              <Link href="/amigos" className="btn-secondary btn-sm">
+              <Link href="/juntos?tab=amigos" className="btn-secondary btn-sm">
                 Ver amigos
               </Link>
             }
@@ -165,12 +207,6 @@ function shortName(f: FriendTrainingToday): string {
   return f.name?.trim().split(/\s+/)[0] || `@${f.username}`;
 }
 
-function statusText(f: FriendTrainingToday): string {
-  if (f.trained) return "ya entrenó hoy";
-  if (f.sessionTime) return `entrenan juntos a las ${f.sessionTime}`;
-  return f.dayTitle ? `toca ${f.dayTitle}` : "";
-}
-
 /** "Quién entrena hoy" (server-rendered: FriendTrainingToday keeps user ids and never reaches the client). */
 function TodaySection({ friends }: { friends: FriendTrainingToday[] }) {
   const anyTrained = friends.some((f) => f.trained);
@@ -186,7 +222,7 @@ function TodaySection({ friends }: { friends: FriendTrainingToday[] }) {
               <li key={f.username} className="shrink-0">
                 <Link
                   href={`/amigos/${f.username}`}
-                  title={statusText(f) || undefined}
+                  title={friendStatusText(f) || undefined}
                   className="flex w-16 flex-col items-center gap-1.5 rounded-control py-1 text-center transition duration-(--dur-fast) active:scale-95 motion-reduce:active:scale-100"
                 >
                   <Avatar name={f.name} username={f.username} image={f.image} size="story" ring={f.trained ? "success" : undefined} />
@@ -198,7 +234,7 @@ function TodaySection({ friends }: { friends: FriendTrainingToday[] }) {
                       {f.dayTitle}
                     </span>
                   ) : null}
-                  {statusText(f) && <span className="sr-only">, {statusText(f)}</span>}
+                  {friendStatusText(f) && <span className="sr-only">, {friendStatusText(f)}</span>}
                 </Link>
               </li>
             ))}

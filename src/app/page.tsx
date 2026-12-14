@@ -15,6 +15,7 @@ import { TabTopBar } from "@/components/nav/TabTopBar";
 import { FriendsTrainingTodayCard } from "@/components/social/FriendsTrainingToday";
 import { MembershipCard } from "@/components/tnt/MembershipCard";
 import { StaleSessionBanner, StartTrainingButton } from "@/components/training/TrainingEntry";
+import { WrappedBanner } from "@/components/wrapped/WrappedBanner";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ListRow } from "@/components/ui/ListRow";
 import { SectionHeader } from "@/components/ui/SectionHeader";
@@ -34,6 +35,7 @@ import { getUpcomingTogether } from "@/server/together/invites";
 import { getTrainerContext } from "@/server/trainer/profiles";
 import { requireUser } from "@/server/users/currentUser";
 import { coachEntitled } from "@/server/users/service";
+import { getWrappedBanner } from "@/server/wrapped/service";
 import { isCoachEnabled } from "@/ai/coach";
 
 export const dynamic = "force-dynamic";
@@ -71,6 +73,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     trainer,
     upcomingTogether,
     attendance,
+    wrapped,
   ] = await Promise.all([
     searchParams,
     getPlayerLevel(user.id),
@@ -88,6 +91,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     getTrainerContext(user),
     getUpcomingTogether(user.id),
     getAttendance(user.id, date),
+    getWrappedBanner(user.id, date),
   ]);
   // Gym visits from TNT, after the response: the page shows what is stored and never waits.
   if (attendance) after(() => syncVisitsInBackground(user.id));
@@ -119,6 +123,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <PlayerCard name={profile.name || user.name || ""} progress={player} variant="strip" streak={routine ? streak : undefined} />
 
         {attendance && <AttendanceStrip attendance={attendance} />}
+
+        {/* December–January: the year's Wrapped, once there is something to recap. */}
+        {wrapped && <WrappedBanner year={wrapped.year} />}
 
         <StaleSessionBanner date={date} />
 
