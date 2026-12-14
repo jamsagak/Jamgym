@@ -1,4 +1,4 @@
-import { ChevronRight, ClipboardList, MessageCircle, Trophy, Users, Weight } from "lucide-react";
+import { ChevronRight, ClipboardList, MessageCircle, QrCode, Trophy, Users, Weight } from "lucide-react";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -102,9 +102,17 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   return (
     <main>
       <TabTopBar profileName={profile.name} unread={unread} />
-      <header className="mb-8">
-        <p className="t-eyebrow mb-1">{capitalize(formatDayLabel(date, "header"))}</p>
-        <h1 className="t-display">Hoy</h1>
+      <header className="mb-8 flex items-end justify-between gap-4">
+        <div className="min-w-0">
+          <p className="t-eyebrow mb-1">{capitalize(formatDayLabel(date, "header"))}</p>
+          <h1 className="t-display">Hoy</h1>
+        </div>
+        {/* Same rule as the QR button in MembershipCard: only a linked member with a membership. */}
+        {(membership.state === "ok" || membership.state === "unavailable") && (
+          <Link href="/acceso" aria-label="QR de acceso" className="btn-secondary size-12 shrink-0 p-0">
+            <QrCode className="size-6" aria-hidden="true" />
+          </Link>
+        )}
       </header>
 
       <div className="flex flex-col gap-8">
