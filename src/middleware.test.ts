@@ -98,6 +98,17 @@ describe("middleware matcher (CC-04)", () => {
     expect(await matches("/sw.js")).toBe(false);
   });
 
+  it("the admin demo upload skips it (Next would cut its body at 10 MB); the route checks auth itself", async () => {
+    expect(await matches("/api/admin/exercise-media")).toBe(false);
+    expect(await matches("/api/admin/exercise-media/")).toBe(false);
+    // Only that exact path: anything under it or sharing its prefix keeps the middleware.
+    expect(await matches("/api/admin/exercise-media/x")).toBe(true);
+    expect(await matches("/api/admin/exercise-media-bulk")).toBe(true);
+    expect(await matches("/api/admin/exercise-media.json")).toBe(true);
+    expect(await matches("/api/media/00000000-0000-4000-8000-000000000000")).toBe(true);
+    expect(await matches("/admin/ejercicios")).toBe(true);
+  });
+
   it("every app page and API route still goes through it", async () => {
     for (const path of ["/", "/perfil", "/api/chat", "/login", "/robots", "/well-known", "/amigos/agregar"]) {
       expect(await matches(path)).toBe(true);

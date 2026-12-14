@@ -149,7 +149,7 @@ export function PreviewScreen({
           {plan.items.map((item, i) => (
             <li key={item.exerciseId} className="flex min-h-16 items-center gap-3 py-3 pr-2 pl-4">
               <span className="relative block shrink-0">
-                <ExerciseThumb image={item.guide.images[0]} cardio={item.type === "cardio"} size="md" />
+                <ExerciseThumb image={item.guide.thumbnail ?? item.guide.images[0]} cardio={item.type === "cardio"} size="md" />
                 <span className="num absolute -top-1.5 -left-1.5 flex size-5 items-center justify-center rounded-full bg-overlay text-[11px] font-semibold text-ink ring-2 ring-surface">
                   {i + 1}
                 </span>
@@ -302,7 +302,7 @@ function ExerciseHeader({ item, position, total }: ExerciseHeaderProps) {
         </p>
         <h1 className="t-title mt-1.5">{item.name}</h1>
       </div>
-      <CompactGuide name={item.name} images={item.guide.images} instructions={item.guide.instructions} />
+      <CompactGuide name={item.name} images={item.guide.images} instructions={item.guide.instructions} media={item.guide.media} />
     </div>
   );
 }

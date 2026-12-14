@@ -1,13 +1,19 @@
+"use client";
+
 import { Dumbbell, HeartPulse } from "lucide-react";
 import Image from "next/image";
-import { GUIDE_IMAGE_PATH_RE, guideImageUrl } from "@/domain/exerciseGuide";
+import { useState } from "react";
+import { thumbnailSrc } from "@/domain/exerciseMedia";
 
 const SIZES = { sm: "size-12", md: "size-14", lg: "size-16" } as const;
 const PIXELS = { sm: 48, md: 56, lg: 64 } as const;
 
 /**
- * Square list thumbnail: the exercise's first guide illustration (free-exercise-db) with the
- * brand duotone treatment, or a neutral icon when it has none. Decorative (the name is always next to it).
+ * Square list thumbnail: the exercise's uploaded demo image (or the cover of its video), or its
+ * first guide illustration (free-exercise-db) with the brand duotone treatment, or a neutral
+ * icon when it has none. `image` is what exerciseThumbnail (domain/exerciseMedia.ts) resolved;
+ * a video is never loaded here. Decorative (the name is always next to it). An image that fails
+ * to load (a demo an admin replaced while a session kept its old URL) falls back to the icon.
  */
 export function ExerciseThumb({
   image,
@@ -21,11 +27,23 @@ export function ExerciseThumb({
   placeholderClassName?: string;
 }) {
   const box = `${SIZES[size]} shrink-0 overflow-hidden rounded-control`;
-  // Only well-formed dataset paths ever reach next/image (never arbitrary URLs).
-  if (image && GUIDE_IMAGE_PATH_RE.test(image)) {
+  // Only uploaded demos and well-formed dataset images ever reach next/image (never arbitrary URLs).
+  const source = thumbnailSrc(image);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  if (source && failedSrc !== source.src) {
     return (
-      <span className={`${box} media-plate media-duotone block`}>
-        <Image src={guideImageUrl(image)} alt="" width={PIXELS[size]} height={PIXELS[size]} loading="lazy" className="size-full object-cover" />
+      <span className={`${box} media-plate block ${source.custom ? "" : "media-duotone"}`}>
+        <Image
+          src={source.src}
+          alt=""
+          width={PIXELS[size]}
+          height={PIXELS[size]}
+          loading="lazy"
+          // Uploaded demos are already sized WebP / GIF files served with a long cache.
+          unoptimized={source.custom}
+          onError={() => setFailedSrc(source.src)}
+          className="size-full object-cover"
+        />
       </span>
     );
   }

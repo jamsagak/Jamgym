@@ -14,6 +14,7 @@ import { normalizeEquipment } from "@/domain/equipment";
 import { goalsOf, secondaryGoals } from "@/domain/goals";
 import { mesocyclePhase, phaseTarget, type PhaseTarget } from "@/domain/periodization";
 import { GUIDE_IMAGE_PATH_RE } from "@/domain/exerciseGuide";
+import { exerciseThumbnail, resolveExerciseMedia, type ExerciseDisplayMedia } from "@/domain/exerciseMedia";
 import {
   buildWarmUp,
   cardioMinutesThatFit,
@@ -32,6 +33,7 @@ import { getTrainingStreak } from "../gamification/service";
 import { cycleContextOf, getRecommendations } from "../progression/service";
 import { getActiveRoutine } from "../routines/service";
 import { finishSessionSchema, trainingDayOverrideSchema, type FinishSessionInput } from "../schemas";
+import { exerciseWithMediaColumns } from "../exercises/media";
 import { exerciseVisibleTo } from "../exercises/visibility";
 import { getExerciseIdsLoggedOn, getPreviousBests } from "../workouts/repository";
 
@@ -45,7 +47,12 @@ export interface TrainingItem {
   compound: boolean;
   /** Rest after each set, in seconds. */
   restSec: number;
-  guide: { images: string[]; instructions: string[] };
+  /**
+   * `images`: guide illustration paths (dataset-relative, at most 2). `media`: what the player
+   * shows (resolveExerciseMedia: an uploaded demo wins). `thumbnail`: the list thumbnail URL.
+   * `media` / `thumbnail` are optional for plans cached before they existed.
+   */
+  guide: { images: string[]; instructions: string[]; media?: ExerciseDisplayMedia; thumbnail?: string | null };
   doneToday: boolean;
   strength: {
     sets: number;
@@ -118,7 +125,7 @@ export async function getTrainingPlan(
     // Today-only exercises come from the client: only ones the user can see are used.
     ids.length
       ? db
-          .select()
+          .select(exerciseWithMediaColumns)
           .from(exercises)
           .where(and(inArray(exercises.id, ids), exerciseVisibleTo(userId)))
       : Promise.resolve([]),
@@ -152,6 +159,8 @@ export async function getTrainingPlan(
       guide: {
         images: (row.guideImages ?? []).filter((p) => GUIDE_IMAGE_PATH_RE.test(p)).slice(0, 2),
         instructions: row.instructions ?? [],
+        media: resolveExerciseMedia(row),
+        thumbnail: exerciseThumbnail(row),
       },
       doneToday: loggedToday.has(row.id),
       strength:

@@ -133,12 +133,16 @@ export function safeNextPath(next: string | null | undefined): string {
   return next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/";
 }
 
-/** Paths reachable without a session (PWA assets are excluded by the middleware matcher). */
+/**
+ * Paths reachable without a session (PWA assets are excluded by the middleware matcher).
+ * /api/media/* serves exercise demos, which are not private.
+ */
 export function isPublicPath(pathname: string): boolean {
   return (
     pathname === "/login" ||
     pathname === "/sin-invitacion" ||
     pathname === "/api/auth" ||
-    pathname.startsWith("/api/auth/")
+    pathname.startsWith("/api/auth/") ||
+    pathname.startsWith("/api/media/")
   );
 }

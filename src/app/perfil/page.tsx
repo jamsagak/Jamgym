@@ -1,4 +1,4 @@
-import { Award, Bell, ChevronDown, ClipboardList, Dumbbell, Megaphone, Ruler, Shield, ShieldCheck, UserRound, UserRoundCog, Users, Weight } from "lucide-react";
+import { Award, Bell, ChevronDown, ClipboardList, Dumbbell, Library, Megaphone, Ruler, Shield, ShieldCheck, UserRound, UserRoundCog, Users, Weight } from "lucide-react";
 import { coachModelConfig } from "@/ai/models";
 import { CoachCostPanel } from "@/components/admin/CoachCostPanel";
 import { InvitesPanel } from "@/components/admin/InvitesPanel";
@@ -369,7 +369,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
               <IconTile icon={ShieldCheck} />
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="t-headline text-[15px]">Panel de administración</span>
-                <span className="t-meta truncate">Notificaciones, invitaciones, entrenadores, socios vinculados y costo del coach</span>
+                <span className="t-meta truncate">Notificaciones, ejercicios, invitaciones, entrenadores, socios vinculados y costo del coach</span>
               </span>
               <ChevronDown
                 className="size-5 shrink-0 text-dim group-open:rotate-180 motion-safe:transition-transform motion-safe:duration-(--dur-base)"
@@ -383,6 +383,13 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
                   icon={Megaphone}
                   title="Notificaciones a socios"
                   subtitle="Promociones, eventos y avisos"
+                  chevron
+                />
+                <ListRow
+                  href="/admin/ejercicios"
+                  icon={Library}
+                  title="Ejercicios y categorías"
+                  subtitle="Agregar, editar y eliminar ejercicios, sus GIF, fotos y videos"
                   chevron
                 />
                 {trainer && <ListRow href="/entrenador" icon={Dumbbell} title="Entrenador" subtitle="Socios, fichas y plantillas de rutinas" chevron />}

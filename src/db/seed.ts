@@ -9,7 +9,7 @@
  */
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { closeDb, getDb } from "./client";
-import { exercises } from "./schema";
+import { exerciseCategories, exercises } from "./schema";
 import { SEED_GUIDES } from "./seedGuides";
 import { guideBackfillPatch, type ExerciseGuide } from "../domain/exerciseGuide";
 import { inferCardioType, type CardioType } from "../domain/cardio";
@@ -206,6 +206,7 @@ export async function seed(): Promise<SeedResult> {
     )
     .onConflictDoNothing({ target: exercises.slug, where: isNull(exercises.ownerUserId) });
 
+  await assignDefaultCategories();
   const guidesBackfilled = await backfillGuides();
   const { matched: imagesMatched, unmatched: imagesUnmatched } = await backfillGuideImages();
 
@@ -214,8 +215,22 @@ export async function seed(): Promise<SeedResult> {
 }
 
 /**
+ * Library exercises without a category (seed rows added after migration 0034) go to the
+ * default category of their muscle group. Never moves an exercise an admin placed.
+ */
+async function assignDefaultCategories(): Promise<void> {
+  await getDb()
+    .update(exercises)
+    .set({
+      categoryId: sql`(select ${exerciseCategories.id} from ${exerciseCategories} where ${exerciseCategories.isDefault} and ${exerciseCategories.muscleGroup} = ${exercises.muscleGroup})`,
+    })
+    .where(and(isNull(exercises.ownerUserId), isNull(exercises.categoryId)));
+}
+
+/**
  * Fills the guide columns of seeded exercises (matched by slug) only where they
- * are NULL, so guides the coach or the athlete saved are never overwritten.
+ * are NULL, so guides the coach or the athlete saved are never overwritten. Rows edited in
+ * the admin panel (admin_edited_at) are never touched: what an admin cleared stays cleared.
  */
 const guideColumns = {
   guideRef: exercises.guideRef,
@@ -231,7 +246,7 @@ async function backfillGuides(): Promise<number> {
   const rows = await db
     .select({ id: exercises.id, slug: exercises.slug, ...guideColumns })
     .from(exercises)
-    .where(and(isNull(exercises.ownerUserId), inArray(exercises.slug, [...guideBySlug.keys()])));
+    .where(and(isNull(exercises.ownerUserId), isNull(exercises.adminEditedAt), inArray(exercises.slug, [...guideBySlug.keys()])));
 
   let updated = 0;
   for (const row of rows) {
@@ -244,7 +259,7 @@ async function backfillGuides(): Promise<number> {
     await db
       .update(exercises)
       .set(patch)
-      .where(and(eq(exercises.id, row.id), ...stillNull));
+      .where(and(eq(exercises.id, row.id), isNull(exercises.adminEditedAt), ...stillNull));
     updated++;
   }
   return updated;
@@ -256,7 +271,8 @@ const noImages = or(isNull(exercises.guideImages), sql`cardinality(${exercises.g
  * Gives illustrations to every exercise that has none (created by the athlete or the
  * coach before guides existed, or without a catalog match), using the offline matcher.
  * Never overwrites: only NULL/empty images are filled, and a stored guideRef is kept
- * (its own images are used, or the exercise is left alone).
+ * (its own images are used, or the exercise is left alone). Rows edited in the admin panel
+ * are left alone (an admin's choice, e.g. an uploaded demo instead of illustrations).
  */
 async function backfillGuideImages(): Promise<{ matched: number; unmatched: string[] }> {
   const db = getDb();
@@ -270,7 +286,7 @@ async function backfillGuideImages(): Promise<{ matched: number; unmatched: stri
       guideRef: exercises.guideRef,
     })
     .from(exercises)
-    .where(noImages);
+    .where(and(noImages, isNull(exercises.adminEditedAt)));
 
   let matched = 0;
   const unmatched: string[] = [];
@@ -288,6 +304,7 @@ async function backfillGuideImages(): Promise<{ matched: number; unmatched: stri
         and(
           eq(exercises.id, row.id),
           noImages,
+          isNull(exercises.adminEditedAt),
           or(isNull(exercises.guideRef), eq(exercises.guideRef, auto.guideRef)),
         ),
       )

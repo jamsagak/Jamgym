@@ -1,4 +1,5 @@
-import { History } from "lucide-react";
+import { History, Pencil } from "lucide-react";
+import Link from "next/link";
 import type { Metadata } from "next";
 import { isCoachEnabled } from "@/ai/coach";
 import { chartColors } from "@/brand";
@@ -14,8 +15,10 @@ import { SectionHeader } from "@/components/ui/SectionHeader";
 import { cardioTypeOf, formatCardioSession, tracksSpeedAndIncline } from "@/domain/cardio";
 import { formatDayLabel } from "@/domain/dates";
 import { exerciseNoteForDisplay, isLoadlessExercise, isTimedExercise, repUnit } from "@/domain/exerciseMetrics";
-import { MUSCLE_GROUP_LABELS } from "@/domain/types";
+import { effectiveCategory } from "@/domain/exerciseCategories";
 import { today } from "@/server/clock";
+import { listCategories } from "@/server/exercises/categories";
+import { displayMediaOf } from "@/server/exercises/media";
 import { getExercise, guideOf } from "@/server/exercises/service";
 import { getRecommendation } from "@/server/progression/service";
 import { findRoutineExercise } from "@/server/routines/service";
@@ -51,12 +54,16 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
   const tracksSpeed = exercise.type === "cardio" && tracksSpeedAndIncline(cardioTypeOf(exercise));
   // Prescribe like the player and the routine: the routine's sets and range, on the day it is trained.
   const place = await findRoutineExercise(user.id, exercise.id);
-  const [rec, history] = await Promise.all([
+  const [rec, history, media, categories] = await Promise.all([
     getRecommendation(user.id, exercise.id, place ? { sets: place.sets, repMin: place.repMin, repMax: place.repMax } : {}, {
       date: place?.date,
     }),
     getExerciseHistory(user.id, exercise.id, 30),
+    displayMediaOf(exercise),
+    listCategories({ includeArchived: true }),
   ]);
+  const category = effectiveCategory(exercise, categories);
+  const canEdit = user.isAdmin && exercise.ownerUserId === null;
   const range = place ?? { sets: exercise.targetSets, repMin: exercise.repMin, repMax: exercise.repMax };
 
   const chart: { points: ChartPoint[]; series: { key: string; label: string; color: string }[] } =
@@ -79,9 +86,16 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
         title={exercise.name}
         back={{ fallback: "/ejercicios", label: "Volver a Ejercicios" }}
         subtitle={exerciseNoteForDisplay(exercise.notes) ?? undefined}
+        action={
+          canEdit ? (
+            <Link href={`/admin/ejercicios/${exercise.id}`} className="btn-icon hover:text-ink" aria-label="Editar ejercicio" title="Editar ejercicio">
+              <Pencil className="size-5" aria-hidden="true" />
+            </Link>
+          ) : undefined
+        }
       />
       <div className="-mt-3 mb-8 flex flex-wrap gap-2">
-        <span className="chip">{MUSCLE_GROUP_LABELS[exercise.muscleGroup]}</span>
+        {category && <span className="chip">{category.name}</span>}
         {exercise.equipment && <span className="chip">{exercise.equipment}</span>}
         {exercise.type === "strength" && (
           <span className="chip">
@@ -101,7 +115,7 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
       </div>
 
       <div className="flex flex-col gap-8">
-      <ExerciseGuide name={exercise.name} guide={guideOf(exercise)} coachOn={isCoachEnabled() && coachEntitled(user)} />
+      <ExerciseGuide name={exercise.name} guide={guideOf(exercise)} media={media} coachOn={isCoachEnabled() && coachEntitled(user)} />
 
       <RecommendationCard
         rec={rec}

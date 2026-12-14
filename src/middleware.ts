@@ -40,5 +40,9 @@ export default function middleware(request: NextRequest, event: NextFetchEvent) 
 export const config = {
   // PWA and brand assets stay public: manifest, service worker, icons, logos. So do
   // robots.txt and /.well-known/* (app-link / TWA verification needs them without a session).
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest|sw.js|robots.txt|\\.well-known/|icons/|brand/).*)"],
+  // api/admin/exercise-media (admin demo uploads, videos up to 100 MB) is left out because Next 15
+  // clones every body the middleware sees and cuts that copy at 10 MB (middlewareClientMaxBodySize),
+  // which would truncate the upload; that route checks the session, the gate and the admin role itself.
+  // Only that exact path is excluded (`/?$`): any other route under or next to it keeps the middleware.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest|sw.js|robots.txt|\\.well-known/|icons/|brand/|api/admin/exercise-media/?$).*)"],
 };

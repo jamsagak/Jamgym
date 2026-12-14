@@ -2,18 +2,22 @@ import { AlertTriangle, BookOpen, Lightbulb } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { GUIDE_IMAGE_PATH_RE, GUIDE_SOURCE_URL, guideImageUrl, hasGuideContent, type ExerciseGuide as Guide } from "@/domain/exerciseGuide";
+import { GUIDE_SOURCE_URL, hasGuideContent, type ExerciseGuide as Guide } from "@/domain/exerciseGuide";
+import type { ExerciseDisplayMedia } from "@/domain/exerciseMedia";
+import { ExerciseDemo } from "./ExerciseDemo";
 
 const FRAME_LABELS = ["Inicio", "Final"];
 const FRAME_ALTS = ["posición inicial", "posición final"];
 const IMAGE_SIZES = "(max-width: 640px) 100vw, 576px";
 
 /**
- * "Cómo se hace" card: start/end illustrations, numbered steps, tips and common mistakes.
- * `coachOn`: the viewer may use the coach, so missing content links to it (never otherwise).
+ * "Cómo se hace" card: the demo (an uploaded photo, GIF or video, else the start/end
+ * illustrations of free-exercise-db with their credit), numbered steps, tips and common mistakes.
+ * `media` comes from resolveExerciseMedia. `coachOn`: the viewer may use the coach, so missing
+ * content links to it (never otherwise).
  */
-export function ExerciseGuide({ name, guide, coachOn }: { name: string; guide: Guide; coachOn: boolean }) {
-  if (!hasGuideContent(guide)) {
+export function ExerciseGuide({ name, guide, media, coachOn }: { name: string; guide: Guide; media: ExerciseDisplayMedia; coachOn: boolean }) {
+  if (!hasGuideContent(guide) && media.source !== "custom") {
     return (
       <p className="card t-meta flex items-start gap-2">
         <BookOpen className="mt-0.5 size-4 shrink-0 text-faint" aria-hidden="true" />
@@ -32,8 +36,8 @@ export function ExerciseGuide({ name, guide, coachOn }: { name: string; guide: G
     );
   }
 
-  // Only well-formed dataset paths ever reach next/image (never arbitrary URLs).
-  const images = (guide.guideImages ?? []).filter((path) => GUIDE_IMAGE_PATH_RE.test(path)).slice(0, 2);
+  // Only well-formed dataset images (resolveExerciseMedia) ever reach next/image, never arbitrary URLs.
+  const images = media.source === "guide" ? media.images : [];
 
   return (
     <section className="card flex flex-col gap-4" aria-labelledby="guide-title">
@@ -41,13 +45,15 @@ export function ExerciseGuide({ name, guide, coachOn }: { name: string; guide: G
         Cómo se hace
       </h2>
 
+      {media.source === "custom" && <ExerciseDemo media={media} name={name} sizes={IMAGE_SIZES} />}
+
       {images.length > 0 && (
         <div className="flex flex-col gap-1.5">
           <div className={images.length === 2 ? "guide-frames" : "relative aspect-[3/2]"}>
-            {images.map((path, i) => (
-              <figure key={path} className="guide-frame media-plate overflow-hidden rounded-card">
+            {images.map((url, i) => (
+              <figure key={url} className="guide-frame media-plate overflow-hidden rounded-card">
                 <Image
-                  src={guideImageUrl(path)}
+                  src={url}
                   alt={images.length === 2 ? `${name}: ${FRAME_ALTS[i]}` : name}
                   fill
                   sizes={IMAGE_SIZES}

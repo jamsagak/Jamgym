@@ -107,6 +107,43 @@ export const updateExerciseGuideSchema = z
   .refine((v) => v.guideRef === undefined || v.guideImages === undefined || imagesMatchRef(v), imagesMatchRefError);
 export type UpdateExerciseGuideInput = z.input<typeof updateExerciseGuideSchema>;
 
+// Admin panel: the shared exercise library and its categories.
+const adminLines = (max: number) => z.array(z.string().trim().min(2).max(300)).max(max);
+const mediaId = z.uuid().nullable();
+
+/**
+ * A library exercise as the admin form saves it (create and edit). Bounds match create_exercise.
+ * Lists are complete (an empty list clears them); `mediaId` / `posterMediaId` null = the generic
+ * illustration / no cover.
+ */
+export const adminExerciseSchema = z
+  .object({
+    name: z.string().trim().min(2).max(80),
+    categoryId: z.uuid({ message: "Elige una categoría." }),
+    type: z.enum(EXERCISE_TYPES),
+    cardioType: z.enum(CARDIO_TYPES).nullable().optional(),
+    equipment: z.string().trim().max(60).default(""),
+    repMin: z.number().int().min(1).max(100),
+    repMax: z.number().int().min(1).max(100),
+    targetSets: z.number().int().min(1).max(10),
+    incrementKg: z.number().min(0).max(20),
+    notes: z.string().trim().max(500).default(""),
+    instructions: adminLines(12).default([]),
+    tips: adminLines(8).default([]),
+    commonMistakes: adminLines(8).default([]),
+    mediaId: mediaId.default(null),
+    posterMediaId: mediaId.default(null),
+  })
+  .refine((v) => v.repMin <= v.repMax, {
+    message: "El mínimo de repeticiones no puede superar el máximo",
+    path: ["repMin"],
+  });
+export type AdminExerciseInput = z.input<typeof adminExerciseSchema>;
+
+const categoryName = z.string().trim().min(2).max(40);
+export const categoryInputSchema = z.object({ name: categoryName, muscleGroup: z.enum(MUSCLE_GROUPS) });
+export const categoryRenameSchema = z.object({ id: z.uuid(), name: categoryName });
+
 export const strengthEntrySchema = z.object({
   exerciseId,
   sets: z

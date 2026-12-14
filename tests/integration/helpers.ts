@@ -2,7 +2,7 @@
 
 /** Every table, for `truncate … restart identity cascade`. */
 export const ALL_TABLES =
-  "push_campaigns, push_log, push_subscriptions, notification_preferences, gym_visits, attendance_goals, login_challenges, rate_limit_events, user_avatars, training_invites, consistency_challenges, trainer_audit_log, admin_audit_log, trainer_members, trainer_templates, pending_trainer_routines, trainer_profiles, tnt_membership_cache, tnt_link_challenges, tnt_member_links, tnt_identity_checks, notifications, friendships, user_blocks, user_privacy, achievements, strength_sets, cardio_logs, workouts, body_weight_logs, daily_metrics, health_connections, routines, chat_messages, coach_usage_events, athlete_profile, exercises, oauth_tokens, invites, accounts, sessions, verification_tokens, users";
+  "push_campaigns, push_log, push_subscriptions, notification_preferences, gym_visits, attendance_goals, login_challenges, rate_limit_events, user_avatars, training_invites, consistency_challenges, trainer_audit_log, admin_audit_log, trainer_members, trainer_templates, pending_trainer_routines, trainer_profiles, tnt_membership_cache, tnt_link_challenges, tnt_member_links, tnt_identity_checks, notifications, friendships, user_blocks, user_privacy, achievements, strength_sets, cardio_logs, workouts, body_weight_logs, daily_metrics, health_connections, routines, chat_messages, coach_usage_events, athlete_profile, exercises, exercise_media, oauth_tokens, invites, accounts, sessions, verification_tokens, users";
 
 /**
  * Truncates `tables` (default: every table). trainer_audit_log and admin_audit_log reject

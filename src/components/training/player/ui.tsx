@@ -3,7 +3,9 @@
 import { BookOpen, ChevronDown, Minus, Plus } from "lucide-react";
 import Image from "next/image";
 import { useId, useState } from "react";
+import { ExerciseDemo } from "@/components/exercises/ExerciseDemo";
 import { guideImageUrl } from "@/domain/exerciseGuide";
+import type { ExerciseDisplayMedia } from "@/domain/exerciseMedia";
 import { EFFORT_CHIPS } from "@/domain/training";
 import { formatDecimal } from "@/lib/formatNumber";
 
@@ -165,13 +167,26 @@ export function BottomBar({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Start/end illustrations (crossfade) and the steps on demand. */
-export function CompactGuide({ name, images, instructions }: { name: string; images: string[]; instructions: string[] }) {
+/** The uploaded demo (video loops like a GIF) or the start/end illustrations (crossfade), and the steps on demand. */
+export function CompactGuide({
+  name,
+  images,
+  instructions,
+  media,
+}: {
+  name: string;
+  images: string[];
+  instructions: string[];
+  /** resolveExerciseMedia's result; an uploaded demo replaces the illustrations. */
+  media?: ExerciseDisplayMedia;
+}) {
   const [open, setOpen] = useState(false);
-  if (!images.length && !instructions.length) return null;
+  const custom = media?.source === "custom" ? media : null;
+  if (!custom && !images.length && !instructions.length) return null;
   return (
     <div className="flex flex-col gap-2">
-      {images.length > 0 && (
+      {custom && <ExerciseDemo media={custom} name={name} sizes="240px" className="mx-auto max-w-60" />}
+      {!custom && images.length > 0 && (
         <div className={`mx-auto w-full max-w-48 ${images.length === 2 ? "guide-frames" : "relative aspect-[3/2]"}`}>
           {images.map((path, i) => (
             <figure key={path} className="guide-frame media-plate overflow-hidden rounded-control">

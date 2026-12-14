@@ -72,12 +72,15 @@ describe("helpers", () => {
     expect(safeNextPath(undefined)).toBe("/");
   });
 
-  it("public paths: login, the no-invitation page and Auth.js routes only", () => {
+  it("public paths: login, the no-invitation page, Auth.js routes and exercise demos only", () => {
     expect(isPublicPath("/login")).toBe(true);
     expect(isPublicPath("/sin-invitacion")).toBe(true);
     expect(isPublicPath("/api/auth/callback/google")).toBe(true);
     expect(isPublicPath("/api/chat")).toBe(false);
     expect(isPublicPath("/api/authx")).toBe(false);
+    expect(isPublicPath("/api/media/00000000-0000-4000-8000-000000000000")).toBe(true);
+    expect(isPublicPath("/api/mediax")).toBe(false);
+    expect(isPublicPath("/api/admin/exercise-media")).toBe(false);
     expect(isPublicPath("/")).toBe(false);
   });
 

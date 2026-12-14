@@ -8,6 +8,17 @@ import { formatDecimal } from "@/lib/formatNumber";
 export const CARDIO_TYPES = ["treadmill", "bike", "elliptical", "rower", "rope", "stairs", "other"] as const;
 export type CardioType = (typeof CARDIO_TYPES)[number];
 
+/** Spanish labels (admin exercise form). */
+export const CARDIO_TYPE_LABELS: Record<CardioType, string> = {
+  treadmill: "Caminadora (cinta)",
+  bike: "Bicicleta",
+  elliptical: "Elíptica",
+  rower: "Remo",
+  rope: "Saltar la cuerda",
+  stairs: "Escaladora",
+  other: "Otro",
+};
+
 function normalize(text: string): string {
   return text
     .normalize("NFD")

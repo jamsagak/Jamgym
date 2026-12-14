@@ -7,10 +7,11 @@ import { and, eq, isNull } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { exercises } from "@/db/schema";
 import { equipmentItemsFromAccess, normalizeEquipment } from "@/domain/equipment";
-import { GUIDE_IMAGE_PATH_RE } from "@/domain/exerciseGuide";
+import { exerciseThumbnail } from "@/domain/exerciseMedia";
 import type { DayExercise } from "@/domain/routineEdit";
 import type { EquipmentItem, ExerciseType, MuscleGroup } from "@/domain/types";
 import { ensureProfileRow } from "../athlete/repository";
+import { exerciseMediaColumns } from "../exercises/media";
 import { exerciseVisibleTo } from "../exercises/visibility";
 import { getActiveRoutine, getOwnRoutine, type RoutineView } from "./service";
 
@@ -20,7 +21,7 @@ export interface PickerExercise {
   type: ExerciseType;
   muscleGroup: MuscleGroup;
   equipment: string;
-  /** First guide image path (dataset-relative), or null. */
+  /** Thumbnail URL (exerciseThumbnail: uploaded demo or guide illustration), or null. */
   thumbnail: string | null;
   repMin: number;
   repMax: number;
@@ -44,7 +45,7 @@ export async function getExercisePickerData(userId: string): Promise<ExercisePic
         type: exercises.type,
         muscleGroup: exercises.muscleGroup,
         equipment: exercises.equipment,
-        guideImages: exercises.guideImages,
+        ...exerciseMediaColumns,
         repMin: exercises.repMin,
         repMax: exercises.repMax,
         targetSets: exercises.targetSets,
@@ -58,9 +59,9 @@ export async function getExercisePickerData(userId: string): Promise<ExercisePic
     ? normalizeEquipment(profile.equipment as EquipmentItem[])
     : equipmentItemsFromAccess(profile.equipmentAccess);
   return {
-    catalog: rows.map(({ guideImages, ...row }) => ({
+    catalog: rows.map(({ guideImages, mediaId, mediaKind, posterMediaId, ...row }) => ({
       ...row,
-      thumbnail: guideImages?.find((path) => GUIDE_IMAGE_PATH_RE.test(path)) ?? null,
+      thumbnail: exerciseThumbnail({ guideImages, mediaId, mediaKind, posterMediaId }),
     })),
     equipment: items.length ? items : null,
   };
@@ -78,7 +79,7 @@ export async function getLibraryPickerCatalog(): Promise<PickerExercise[]> {
       type: exercises.type,
       muscleGroup: exercises.muscleGroup,
       equipment: exercises.equipment,
-      guideImages: exercises.guideImages,
+      ...exerciseMediaColumns,
       repMin: exercises.repMin,
       repMax: exercises.repMax,
       targetSets: exercises.targetSets,
@@ -86,9 +87,9 @@ export async function getLibraryPickerCatalog(): Promise<PickerExercise[]> {
     .from(exercises)
     .where(and(eq(exercises.archived, false), isNull(exercises.ownerUserId)))
     .orderBy(exercises.name);
-  return rows.map(({ guideImages, ...row }) => ({
+  return rows.map(({ guideImages, mediaId, mediaKind, posterMediaId, ...row }) => ({
     ...row,
-    thumbnail: guideImages?.find((path) => GUIDE_IMAGE_PATH_RE.test(path)) ?? null,
+    thumbnail: exerciseThumbnail({ guideImages, mediaId, mediaKind, posterMediaId }),
   }));
 }
 

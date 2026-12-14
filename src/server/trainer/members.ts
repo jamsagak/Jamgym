@@ -11,7 +11,8 @@
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { athleteProfile, exercises, pendingTrainerRoutines, routines, tntMemberLinks, trainerMembers, users, type RoutineStatus } from "@/db/schema";
-import { GUIDE_IMAGE_PATH_RE } from "@/domain/exerciseGuide";
+import { exerciseThumbnail } from "@/domain/exerciseMedia";
+import { exerciseMediaColumns } from "../exercises/media";
 import { goalsOf } from "@/domain/goals";
 import { currentBodyweightKg } from "@/domain/health";
 import type { MesocyclePhase } from "@/domain/periodization";
@@ -124,11 +125,9 @@ export async function getTrainerMemberView(trainer: TrainerContext, tntMemberId:
 
   const routineIds = [...new Set(routine?.days.flatMap((d) => d.exercises.map((e) => e.exerciseId)) ?? [])];
   const mediaRows = routineIds.length
-    ? await db.select({ id: exercises.id, type: exercises.type, guideImages: exercises.guideImages }).from(exercises).where(inArray(exercises.id, routineIds))
+    ? await db.select({ id: exercises.id, type: exercises.type, ...exerciseMediaColumns }).from(exercises).where(inArray(exercises.id, routineIds))
     : [];
-  const routineMedia = Object.fromEntries(
-    mediaRows.map((r) => [r.id, { thumbnail: r.guideImages?.find((path) => GUIDE_IMAGE_PATH_RE.test(path)) ?? null, cardio: r.type === "cardio" }]),
-  );
+  const routineMedia = Object.fromEntries(mediaRows.map((r) => [r.id, { thumbnail: exerciseThumbnail(r), cardio: r.type === "cardio" }]));
 
   const currentYear = Number(date.slice(0, 4));
   const profile: TrainerMemberProfile = {

@@ -5,7 +5,7 @@ import { z } from "zod";
 import { getDb, type DbExecutor } from "@/db/client";
 import { exercises, routines, trainerProfiles, users, type RoutineDay, type RoutineRow } from "@/db/schema";
 import { addDays, DAY_NAMES_ES, isoDayOfWeek, isoWeekRange } from "@/domain/dates";
-import { GUIDE_IMAGE_PATH_RE } from "@/domain/exerciseGuide";
+import { exerciseThumbnail } from "@/domain/exerciseMedia";
 import {
   mesocycleAnchor,
   mesocyclePhase,
@@ -40,6 +40,7 @@ import {
   type EditRoutineInput,
   type SaveRoutineDayInput,
 } from "../schemas";
+import { exerciseMediaColumns } from "../exercises/media";
 import { exerciseVisibleTo } from "../exercises/visibility";
 import { getExerciseIdsLoggedBetween, getExerciseIdsLoggedOn } from "../workouts/repository";
 import { activation, deactivation, getActiveRoutineRow, keepFinishedPeriod, routineStartedOn } from "./repository";
@@ -318,7 +319,7 @@ async function cycleContextFor(userId: string, routine: RoutineView): Promise<Cy
 export interface TodayPlanItem {
   exerciseId: string;
   exerciseName: string;
-  /** First guide image path (dataset-relative) for the list thumbnail, or null. */
+  /** List thumbnail URL (exerciseThumbnail: uploaded demo or guide illustration), or null. */
   thumbnail: string | null;
   sets: number;
   repMin: number;
@@ -337,17 +338,17 @@ export interface TodayPlan {
   items: TodayPlanItem[];
 }
 
-/** First valid guide image per exercise, for list thumbnails (UI only; not sent to the coach). */
+/** List thumbnail URL per exercise (uploaded demo or guide illustration; UI only, not sent to the coach). */
 async function thumbnailsFor(ids: string[]): Promise<Map<string, string>> {
   if (!ids.length) return new Map();
   const rows = await getDb()
-    .select({ id: exercises.id, guideImages: exercises.guideImages })
+    .select({ id: exercises.id, ...exerciseMediaColumns })
     .from(exercises)
     .where(inArray(exercises.id, [...new Set(ids)]));
   const map = new Map<string, string>();
   for (const row of rows) {
-    const first = row.guideImages?.find((path) => GUIDE_IMAGE_PATH_RE.test(path));
-    if (first) map.set(row.id, first);
+    const thumbnail = exerciseThumbnail(row);
+    if (thumbnail) map.set(row.id, thumbnail);
   }
   return map;
 }

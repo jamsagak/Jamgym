@@ -43,6 +43,8 @@ const FIELD_LABELS: Record<string, string> = {
   tips: "los consejos",
   commonMistakes: "los errores comunes",
   weeks: "las semanas",
+  equipment: "el equipo",
+  categoryId: "la categoría",
 };
 
 const GENERIC_INVALID = "Revisa los valores ingresados.";

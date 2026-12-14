@@ -5,7 +5,8 @@ import { useMemo, useState } from "react";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { FilterChips } from "@/components/ui/FilterChips";
 import { ListRow } from "@/components/ui/ListRow";
-import { MUSCLE_GROUP_LABELS, MUSCLE_GROUPS, type MuscleGroup } from "@/domain/types";
+import { groupByCategory } from "@/domain/exerciseCategories";
+import type { MuscleGroup } from "@/domain/types";
 import { ExerciseThumb } from "./ExerciseThumb";
 
 interface ExerciseItem {
@@ -14,8 +15,20 @@ interface ExerciseItem {
   type: "strength" | "cardio";
   muscleGroup: MuscleGroup;
   equipment: string;
-  /** First guide image path, or null. */
+  /** NULL: the default category of its muscle group. */
+  categoryId: string | null;
+  /** Thumbnail URL (exerciseThumbnail), or null. */
   thumbnail: string | null;
+}
+
+interface CategoryItem {
+  id: string;
+  name: string;
+  muscleGroup: MuscleGroup;
+  sortOrder: number;
+  isDefault: boolean;
+  /** Section id ("grupo-chest" for defaults, so older links keep working). */
+  anchor: string;
 }
 
 const normalize = (s: string) =>
@@ -27,15 +40,14 @@ const normalize = (s: string) =>
 /** Search bar height (pt-2 + 48px input + pb-3): group headers stick right under it. */
 const STICKY_HEADER = "top-[calc(env(safe-area-inset-top)+4.25rem)] scroll-mt-[calc(env(safe-area-inset-top)+4.25rem)]";
 
-export function ExerciseBrowser({ exercises }: { exercises: ExerciseItem[] }) {
+/** /ejercicios: search plus the library grouped by category (in the admins' order), with jump chips. */
+export function ExerciseBrowser({ exercises, categories }: { exercises: ExerciseItem[]; categories: CategoryItem[] }) {
   const [query, setQuery] = useState("");
   const groups = useMemo(() => {
     const q = normalize(query.trim());
     const filtered = q ? exercises.filter((e) => normalize(e.name).includes(q)) : exercises;
-    return MUSCLE_GROUPS.map((m) => ({ muscle: m, items: filtered.filter((e) => e.muscleGroup === m) })).filter(
-      (g) => g.items.length > 0,
-    );
-  }, [exercises, query]);
+    return groupByCategory(filtered, categories);
+  }, [exercises, categories, query]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -65,9 +77,9 @@ export function ExerciseBrowser({ exercises }: { exercises: ExerciseItem[] }) {
       {groups.length > 1 && (
         <div className="-mt-5">
           <FilterChips
-            label="Ir a un grupo muscular"
+            label="Ir a una categoría"
             active=""
-            items={groups.map((g) => ({ key: g.muscle, label: MUSCLE_GROUP_LABELS[g.muscle], href: `#grupo-${g.muscle}` }))}
+            items={groups.map((g) => ({ key: g.category.id, label: g.category.name, href: `#${g.category.anchor}` }))}
           />
         </div>
       )}
@@ -79,12 +91,12 @@ export function ExerciseBrowser({ exercises }: { exercises: ExerciseItem[] }) {
       )}
 
       {groups.map((g) => (
-        <section key={g.muscle} aria-labelledby={`grupo-${g.muscle}`}>
+        <section key={g.category.id} aria-labelledby={g.category.anchor}>
           <h2
-            id={`grupo-${g.muscle}`}
+            id={g.category.anchor}
             className={`t-label sticky z-[5] -mx-4 mb-1 bg-canvas/85 px-4 py-2 font-sans backdrop-blur-xl ${STICKY_HEADER}`}
           >
-            {MUSCLE_GROUP_LABELS[g.muscle]} <span className="num font-normal text-faint">{g.items.length}</span>
+            {g.category.name} <span className="num font-normal text-faint">{g.items.length}</span>
           </h2>
           <ul className="list-group">
             {g.items.map((e) => (

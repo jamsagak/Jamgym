@@ -538,6 +538,7 @@ change without a rebuild.
    - `APP_URL` — optional canonical public URL (falls back to `AUTH_URL`): used for the Google Health redirect URI and the canonical-domain redirect
    - `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` — optional, turn on Web Push (phone reminders and notifications, see "Phone notifications (Web Push)"); keep the same key pair across deploys or every device must subscribe again
    - `TNT_API_URL`, `JAMGYM_INTEGRATION_SECRET` — optional, enable the TNT integration (see "TNT integration"); `TNT_API_URL` is the internal Easypanel hostname of the TNT API (host only; the app adds `/api/integrations/jamgym/v1`)
+   - `MEDIA_DIR=/app/data/media` — turns on exercise demo uploads (see "Exercise demos: the media disk" below); without it uploads stay off in production
 4. **Domain**: add your domain and point it to container **port 3000** (HTTPS is handled by Easypanel).
    Requests for any other public host (e.g. the old `*.easypanel.host` URL) get a 308 redirect to the
    same path and query on `APP_URL`/`AUTH_URL` (`src/lib/canonicalHost.ts`); localhost, IPs and dotless
@@ -554,3 +555,29 @@ change without a rebuild.
    ensures the owner user exists), then `node server.js`. Upgrading from the single-user version:
    deploy, then sign in with the Google account in `ADMIN_EMAILS` — it takes over the owner user and
    all existing data. Until Google is configured, `APP_PASSWORD` still signs you in as the owner.
+
+### Exercise demos: the media disk
+
+Admins edit the shared exercise library in Perfil → Administración → **Ejercicios y categorías**
+(`/admin/ejercicios`): add, edit and delete (archive) exercises and their categories, and replace an
+exercise's generic illustration with a GIF, a photo or a video (e.g. recorded by TNT trainers).
+Uploaded files are stored on a persistent disk, not in Postgres:
+
+1. Easypanel → project **jamgym** → service **app** → **Mounts** → add a **Volume** (a named volume,
+   e.g. `jamgym-media`) mounted at **`/app/data`**.
+2. Environment: add `MEDIA_DIR=/app/data/media` and redeploy.
+
+The image creates `/app/data/media` owned by the app's non-root user, so a fresh volume inherits that
+owner. In production uploads are enabled **only** when `MEDIA_DIR` is set (the container's own disk is
+wiped on every deploy); the admin form says so when it is missing. Locally it defaults to
+`./data/media` (git-ignored). Limits: photos and GIFs up to 15 MB (photos are re-encoded to WebP, at
+most 1600 px, without metadata; GIFs are kept as uploaded, at most 2048 px a side and 300 MP across all
+frames), videos (MP4, WebM, MOV) up to 100 MB, kept as uploaded. MP4 and MOV files are scrubbed first:
+their metadata boxes (`udta`, `meta`, XMP — the recording GPS location, phone model, tags) become empty
+`free` boxes of the same size, so the video itself is untouched. WebM files (editors, screen
+recorders; phone cameras record MP4 / MOV) are not scrubbed. Files are served publicly by
+`/api/media/<id>` (with byte ranges, so iOS plays videos) and cached for a year (ids never change).
+A demo an admin replaces is deleted right away when no exercise uses it; uploads nobody saved and
+temp files of interrupted uploads are removed a day later, whenever an admin saves an exercise.
+Back the volume up together with the database: if a file is lost, its demo is hidden (lists show the
+icon) until an admin uploads it again or removes it ("Quitar").

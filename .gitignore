@@ -36,3 +36,6 @@ e2e/.auth/
 
 # local dev seed state (scripts/dev/seedManyMembers.mjs)
 scripts/dev/.seed-state.json
+
+# local exercise demo uploads (MEDIA_DIR default outside production)
+/data/

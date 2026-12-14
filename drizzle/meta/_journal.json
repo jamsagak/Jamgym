@@ -239,6 +239,13 @@
       "when": 1797237732643,
       "tag": "0033_push_campaigns",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797263229374,
+      "tag": "0034_exercise_admin",
+      "breakpoints": true
     }
   ]
 }

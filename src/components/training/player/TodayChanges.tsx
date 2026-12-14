@@ -154,7 +154,7 @@ export function ExerciseMenu({ today, item, onClose }: { today: TodayChangesApi;
     type: item.type,
     muscleGroup: item.muscleGroup,
     equipment: item.equipment,
-    thumbnail: item.guide.images[0] ?? null,
+    thumbnail: item.guide.thumbnail ?? item.guide.images[0] ?? null,
     repMin: item.strength?.repMin ?? 1,
     repMax: item.strength?.repMax ?? 1,
     targetSets: item.strength?.sets ?? 1,

@@ -1,8 +1,9 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNotNull, or } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { exercises, type ExerciseRow } from "@/db/schema";
 import { inferCardioType } from "@/domain/cardio";
 import { imagesBelongToRef, type ExerciseGuide } from "@/domain/exerciseGuide";
+import { exerciseThumbnail } from "@/domain/exerciseMedia";
 import { defaultIncrementKg } from "@/domain/types";
 import { UserFacingError } from "../errors";
 import {
@@ -12,6 +13,7 @@ import {
   type UpdateExerciseGuideInput,
 } from "../schemas";
 import { autoGuideImages } from "./autoGuide";
+import { exerciseMediaColumns } from "./media";
 import { normalizeText, slugify } from "./slug";
 import { exerciseVisibleTo } from "./visibility";
 
@@ -25,6 +27,29 @@ export async function listExercises(userId: string, opts: { includeArchived?: bo
     .from(exercises)
     .where(and(exerciseVisibleTo(userId), opts.includeArchived ? undefined : eq(exercises.archived, false)))
     .orderBy(asc(exercises.muscleGroup), asc(exercises.name));
+}
+
+/** /ejercicios: the visible, non-archived exercises with their category and list thumbnail. */
+export async function listExerciseCatalog(userId: string): Promise<
+  { id: string; name: string; type: ExerciseRow["type"]; muscleGroup: ExerciseRow["muscleGroup"]; equipment: string; categoryId: string | null; thumbnail: string | null }[]
+> {
+  const rows = await getDb()
+    .select({
+      id: exercises.id,
+      name: exercises.name,
+      type: exercises.type,
+      muscleGroup: exercises.muscleGroup,
+      equipment: exercises.equipment,
+      categoryId: exercises.categoryId,
+      ...exerciseMediaColumns,
+    })
+    .from(exercises)
+    .where(and(exerciseVisibleTo(userId), eq(exercises.archived, false)))
+    .orderBy(asc(exercises.name));
+  return rows.map(({ guideImages, mediaId, mediaKind, posterMediaId, ...row }) => ({
+    ...row,
+    thumbnail: exerciseThumbnail({ guideImages, mediaId, mediaKind, posterMediaId }),
+  }));
 }
 
 /** A global exercise or one of the user's own; null for anyone else's. */
@@ -93,7 +118,8 @@ export async function createExercise(
   const [existing] = await db
     .select()
     .from(exercises)
-    .where(and(eq(exercises.slug, slug), exerciseVisibleTo(userId)))
+    // A library exercise an admin archived is not offered again: the person gets their own.
+    .where(and(eq(exercises.slug, slug), exerciseVisibleTo(userId), or(eq(exercises.archived, false), isNotNull(exercises.ownerUserId))))
     .orderBy(asc(exercises.ownerUserId))
     .limit(1);
   if (existing) {
@@ -210,7 +236,13 @@ export async function updateExerciseGuide(
   }
 
   const db = getDb();
-  const [updated] = await db.update(exercises).set(patch).where(eq(exercises.id, existing.id)).returning();
+  // An admin's change to a shared exercise's guide is final: the seed never backfills it again.
+  const stamp = existing.ownerUserId === null ? { adminEditedAt: new Date() } : {};
+  const [updated] = await db
+    .update(exercises)
+    .set({ ...patch, ...stamp })
+    .where(eq(exercises.id, existing.id))
+    .returning();
   if (!updated) throw new Error("Exercise guide update returned no row");
   return { exerciseId: updated.id, name: updated.name, ...guideOf(updated) };
 }

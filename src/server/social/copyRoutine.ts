@@ -6,7 +6,7 @@
  * and the progression engine works from the viewer's own history. The new routine
  * starts a new mesocycle (its anchor derives from its creation date, as createRoutine).
  */
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, or } from "drizzle-orm";
 import { getDb, type DbExecutor } from "@/db/client";
 import { exercises, routines, users, type ExerciseRow, type RoutineDay } from "@/db/schema";
 import { hiddenFromViewer, sharesActivity } from "@/domain/privacy";
@@ -34,7 +34,8 @@ async function mapCustomExercise(tx: DbExecutor, viewerId: string, source: Exerc
   const [existing] = await tx
     .select()
     .from(exercises)
-    .where(and(eq(exercises.slug, source.slug), exerciseVisibleTo(viewerId)))
+    // A library exercise an admin archived is not offered again: the viewer gets their own copy.
+    .where(and(eq(exercises.slug, source.slug), exerciseVisibleTo(viewerId), or(eq(exercises.archived, false), isNotNull(exercises.ownerUserId))))
     .orderBy(asc(exercises.ownerUserId))
     .limit(1);
   if (existing) {

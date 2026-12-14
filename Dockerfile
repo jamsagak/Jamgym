@@ -40,6 +40,11 @@ COPY --from=builder --chown=nextjs:nodejs /app/dist/seed.mjs ./migrator/seed.mjs
 COPY --from=deps --chown=nextjs:nodejs /app/node_modules/drizzle-orm ./migrator/node_modules/drizzle-orm
 COPY --from=deps --chown=nextjs:nodejs /app/node_modules/postgres ./migrator/node_modules/postgres
 
+# Exercise demo uploads (photos, GIFs, videos). Mount a persistent volume at /app/data and set
+# MEDIA_DIR=/app/data/media; without MEDIA_DIR uploads stay off (this folder alone is wiped on
+# every deploy). Created here owned by the runtime user so a fresh named volume inherits it.
+RUN mkdir -p /app/data/media && chown -R nextjs:nodejs /app/data
+
 USER nextjs
 EXPOSE 3000
 
