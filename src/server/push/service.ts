@@ -1,7 +1,7 @@
 /**
  * Web Push delivery and the person's own settings. Every push goes through deliverPushes, which
  * applies, in order: push configured, quiet hours (21:00–07:00 app time, nothing at night: the
- * in-app notification is still there; only the door-scan welcome, kind "access", is exempt), app access (members the membership gate blocks get no
+ * in-app notification is still there), app access (members the membership gate blocks get no
  * pushes, see access.ts), the person's preference for the kind, at least one subscribed device, the daily cap of automatic reminders (domain/push.ts) and the dedupe key
  * (push_log). Devices the push service reports gone (404/410) are deleted; other failures count
  * up until the device is dropped.
@@ -13,7 +13,6 @@ import { getDb, type DbExecutor } from "@/db/client";
 import {
   allowsKind,
   isQuietHours,
-  respectsQuietHours,
   isScheduledPushKind,
   isValidMorningTime,
   MAX_SCHEDULED_PUSHES_PER_DAY,
@@ -85,8 +84,7 @@ export async function deliverPushes(
   const sender = deps.sender !== undefined ? deps.sender : getPushSender();
   if (!sender) return skipAll("disabled");
   const now = deps.now ?? new Date();
-  const quiet = isQuietHours(nowTime(now));
-  if (quiet && items.every((i) => respectsQuietHours(i.message.kind))) return skipAll("quiet_hours");
+  if (isQuietHours(nowTime(now))) return skipAll("quiet_hours");
   const db = deps.db ?? getDb();
   try {
     const userIds = [...new Set(items.map((i) => i.userId))];
@@ -106,7 +104,6 @@ export async function deliverPushes(
       // The same push twice in one call: only the first one counts.
       if (seen.has(claimKey(userId, message))) return (outcomes[index] = { userId, status: "skipped", reason: "duplicate" });
       seen.add(claimKey(userId, message));
-      if (quiet && respectsQuietHours(message.kind)) return (outcomes[index] = { userId, status: "skipped", reason: "quiet_hours" });
       if (blocked.has(userId)) return (outcomes[index] = { userId, status: "skipped", reason: "membership" });
       if (!allowsKind(prefs.get(userId)!, message.kind)) return (outcomes[index] = { userId, status: "skipped", reason: "preference" });
       const list = devices.get(userId);

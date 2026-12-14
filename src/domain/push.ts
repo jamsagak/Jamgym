@@ -15,10 +15,9 @@ export type ScheduledPushKind = (typeof SCHEDULED_PUSH_KINDS)[number];
  * Every push kind. `social` = something a person did (friend request, invitation to train, a
  * trainer's routine, a challenge): sent at once. `promotions` = a message the gym sends from the
  * admin panel (campaigns): always on, there is no switch to turn it off (owner decision
- * 2026-12). `access` = the welcome right after the member's own door scan (always on, and the
- * only kind sent in the quiet hours: gyms open before 07:00). None counts toward the daily cap.
+ * 2026-12). Neither counts toward the daily cap of reminders.
  */
-export const PUSH_KINDS = [...SCHEDULED_PUSH_KINDS, "social", "promotions", "access"] as const;
+export const PUSH_KINDS = [...SCHEDULED_PUSH_KINDS, "social", "promotions"] as const;
 export type PushKind = (typeof PUSH_KINDS)[number];
 
 export function isScheduledPushKind(kind: PushKind): kind is ScheduledPushKind {
@@ -26,7 +25,7 @@ export function isScheduledPushKind(kind: PushKind): kind is ScheduledPushKind {
 }
 
 /** Kinds every person with notifications on receives: no preference switch can turn them off. */
-export const ALWAYS_ON_PUSH_KINDS = ["promotions", "access"] as const;
+export const ALWAYS_ON_PUSH_KINDS = ["promotions"] as const;
 export type AlwaysOnPushKind = (typeof ALWAYS_ON_PUSH_KINDS)[number];
 /** Kinds a person can turn off one by one. */
 export type OptionalPushKind = Exclude<PushKind, AlwaysOnPushKind>;
@@ -40,14 +39,6 @@ export const QUIET_HOURS = { start: "21:00", end: "07:00" } as const;
 /** Whether `time` (`HH:MM`, app time zone) falls in the quiet hours. */
 export function isQuietHours(time: string): boolean {
   return time >= QUIET_HOURS.start || time < QUIET_HOURS.end;
-}
-
-/** Kinds sent in the quiet hours too: the answer to something the person just did themselves. */
-export const QUIET_HOURS_EXEMPT_PUSH_KINDS = ["access"] as const;
-
-/** Whether pushes of `kind` wait out the quiet hours. */
-export function respectsQuietHours(kind: PushKind): boolean {
-  return !(QUIET_HOURS_EXEMPT_PUSH_KINDS as readonly string[]).includes(kind);
 }
 
 /**
@@ -130,11 +121,6 @@ export interface PushMessage {
   body: string;
   /** Path inside the app opened on tap (always same-origin, starts with "/"). */
   url: string;
-  /**
-   * Lock-screen tag (pushes with the same tag replace each other). Defaults to `kind:dedupeKey`;
-   * set it when the dedupe key must stay on the server (e.g. it holds a TNT event id).
-   */
-  tag?: string;
 }
 
 /** Longest title and body sent (lock screens truncate long text anyway). */
@@ -160,7 +146,7 @@ export function pushPayload(message: PushMessage): string {
     title: clip(message.title, PUSH_TITLE_MAX),
     body: clip(message.body, PUSH_BODY_MAX),
     url: safePushUrl(message.url),
-    tag: message.tag ?? `${message.kind}:${message.dedupeKey}`,
+    tag: `${message.kind}:${message.dedupeKey}`,
   });
 }
 
