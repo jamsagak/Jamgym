@@ -47,7 +47,7 @@ import { claimOwnerUser, getUserByEmail } from "../users/service";
 
 export const EMAIL_LOGIN_MESSAGES = {
   invalidEmail: "Escribe un correo válido.",
-  sent: "Si ese correo es de un socio de TNT, te enviamos un código. Revisa tu bandeja (y la carpeta de spam).",
+  sent: "Si ese correo es de un socio de TNT con membresía activa, te enviamos un código. Revisa tu bandeja (y la carpeta de spam).",
   unavailable: "No pudimos enviar el código ahora. Inténtalo más tarde o entra con Google.",
   /** When the wait is unknown (TNT answered 429): its per-email limit is 5 per rolling hour. */
   wait: "Pediste varios códigos seguidos. Espera un rato (hasta una hora) y vuelve a intentarlo.",

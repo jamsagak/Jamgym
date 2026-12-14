@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Entrar" };
 
 const ERRORS: Record<string, string> = {
-  AccessDenied: `Esta cuenta no tiene acceso a ${brand.name}.`,
+  AccessDenied: `Necesitas una membresía activa en ${brand.name} para entrar a la app.`,
   Configuration: "El inicio de sesión no está bien configurado en el servidor.",
   OAuthAccountNotLinked: "Ese correo ya tiene una cuenta en la app. Elige «Entrar con mi correo» y te enviaremos un código, o entra con la cuenta de Google que usaste antes.",
   CredentialsSignin: "No pudimos completar el ingreso. Pide un código nuevo e inténtalo otra vez.",

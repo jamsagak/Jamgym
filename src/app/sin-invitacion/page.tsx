@@ -20,19 +20,19 @@ export default async function NotInvitedPage({ searchParams }: { searchParams: P
         <GateMessage
           icon={tntDown ? CloudOff : MailQuestion}
           tone="warning"
-          title={tntDown ? "No pudimos comprobar tu membresía" : "Esta cuenta no tiene acceso"}
+          title={tntDown ? "No pudimos comprobar tu membresía" : "Necesitas una membresía activa"}
         >
           {tntDown ? (
             <p>Ahora mismo no podemos consultar el sistema del gimnasio para confirmar que eres socio. Vuelve a intentarlo en unos minutos.</p>
           ) : (
             <>
               <p>
-                La app de {brand.name} es privada: pueden entrar los socios y el equipo del gimnasio con el correo que registraron en
-                recepción, y las personas invitadas.
+                La app de {brand.name} es solo para socios con una membresía activa. Las clases de prueba (demo) y los pases de invitado no
+                incluyen la app.
               </p>
               <p>
-                Si eres socio, entra con Google usando ese correo, o elige «Entrar con mi correo» y te enviaremos un código. Si aun así no
-                puedes, pide en recepción que revisen tu correo o pídele a quien te habló de la app que te invite.
+                Si ya eres socio, entra con Google usando el correo que registraste en recepción, o elige «Entrar con mi correo» y te
+                enviaremos un código. Si aun así no puedes, o quieres activar tu membresía, acércate a recepción.
               </p>
             </>
           )}
