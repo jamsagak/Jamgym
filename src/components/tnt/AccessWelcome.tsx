@@ -4,6 +4,7 @@ import { Check, MoonStar, ShieldX } from "lucide-react";
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { StartTrainingButton } from "@/components/training/TrainingEntry";
+import { haptic } from "@/lib/haptics";
 import {
   ACCESS_WATCH_LIMIT_MS,
   endsWatch,
@@ -121,14 +122,9 @@ export function useAccessEventWatch(enabled: boolean, demo?: string): [WatchedAc
   return [event, close];
 }
 
-/** A short buzz where the phone supports it (never on iOS Safari, which has no vibration API). */
-function buzz(pattern: number[]) {
-  try {
-    navigator.vibrate?.(pattern);
-  } catch {
-    // Not supported.
-  }
-}
+/** Scan result haptics: a clear double pulse when the door opens, three long ones on a denial. */
+const GRANTED_VIBRATION = [150, 90, 220];
+const DENIED_VIBRATION = [300, 120, 300, 120, 300];
 
 /**
  * Full-screen result of the door scan: the welcome (granted) or the denial. Transform-only
@@ -161,7 +157,7 @@ export function AccessResultOverlay({
   }, [returnFocus]);
 
   useEffect(() => {
-    buzz(granted ? [40, 60, 90] : [180, 90, 180]);
+    haptic(granted ? GRANTED_VIBRATION : DENIED_VIBRATION);
   }, [granted]);
 
   useEffect(() => {

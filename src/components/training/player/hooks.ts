@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { haptic } from "@/lib/haptics";
 
 /**
  * Keeps the screen on while `active` (Screen Wake Lock API). The lock is released by
@@ -54,12 +55,9 @@ export function useNow(active: boolean, intervalMs = 250): number {
   return now;
 }
 
+/** Vibration on Android, haptic taps on the iPhones that allow it (see src/lib/haptics.ts). */
 export function vibrate(pattern: number | number[]): void {
-  try {
-    navigator.vibrate?.(pattern);
-  } catch {
-    // Not supported (e.g. iOS Safari).
-  }
+  haptic(pattern);
 }
 
 let audio: AudioContext | null = null;
