@@ -2,23 +2,25 @@ import { CalendarDays, Flag, UserPlus, Users } from "lucide-react";
 import Link from "next/link";
 import { Avatar } from "@/components/social/Avatar";
 import { ChallengeCard } from "@/components/together/ChallengeCard";
-import { FriendsRanking, hasRanking } from "@/components/together/FriendsRanking";
+import { hasRanking } from "@/components/together/FriendsRanking";
 import { InviteList, type InviteListKind } from "@/components/together/InviteList";
 import { JuntosFriendsTab } from "@/components/together/JuntosFriendsTab";
 import { friendStatusText, JUNTOS_TABS, parseJuntosTab, type JuntosTab } from "@/components/together/juntosTabs";
 import { MyWeekProgress } from "@/components/together/MyWeekProgress";
+import { RankingSection } from "@/components/together/RankingSection";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { preloadTabTopBar, TabTopBar } from "@/components/nav/TabTopBar";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import { parseRankingPeriod } from "@/domain/friendsRanking";
+import { parseRankingScope } from "@/domain/gymRankings";
 import { today } from "@/server/clock";
 import { getFriendsTrainingToday, type FriendTrainingToday } from "@/server/social/activity";
 import { getFriendCounts, listFriendRequests, listFriends } from "@/server/social/friends";
 import { listChallenges } from "@/server/together/challenges";
 import { listTrainingInvites, type InviteLists } from "@/server/together/invites";
-import { claimLastWeekRankingWin, getFriendsRanking, getMyWeekProgress } from "@/server/together/ranking";
+import { getGymRanking, getGymRankingAccess } from "@/server/together/gymRankings";
+import { claimLastMonthRankingWins, getFriendsRanking, getMyWeekProgress } from "@/server/together/ranking";
 import { requireUser } from "@/server/users/currentUser";
 
 export const dynamic = "force-dynamic";
@@ -52,7 +54,7 @@ export default async function TrainTogetherPage({
   preloadTabTopBar(user.id);
   const params = await searchParams;
   const tab = parseJuntosTab(params.tab);
-  const rankingPeriod = parseRankingPeriod(params.ranking);
+  const requestedScope = parseRankingScope(params.ranking);
   const date = today();
 
   if (tab === "amigos") {
@@ -71,17 +73,21 @@ export default async function TrainTogetherPage({
     );
   }
 
-  const [counts, invites, friendsToday, myWeek, ranking, challenges] = await Promise.all([
+  const rankingAccess = await getGymRankingAccess(user.id);
+  // With the TNT integration off only the friends ranking exists.
+  const rankingScope = rankingAccess.tnt === "disabled" ? "amigos" : requestedScope;
+  const [counts, invites, friendsToday, myWeek, ranking, gymRanking, challenges] = await Promise.all([
     getFriendCounts(user.id),
     listTrainingInvites(user.id),
     getFriendsTrainingToday(user.id, date, 50),
     getMyWeekProgress(user.id, date),
-    getFriendsRanking(user.id, rankingPeriod, date),
+    getFriendsRanking(user.id, date),
+    rankingScope === "amigos" ? null : getGymRanking(user.id, rankingScope, date, undefined, rankingAccess),
     listChallenges(user.id),
-    // "Puesto 1 de la semana" for last week, awarded lazily when the viewer opens Juntos.
-    // Best effort: a failed award never takes the page down (the next visit retries).
-    claimLastWeekRankingWin(user.id, date).catch((error: unknown) => {
-      console.error("[juntos] weekly ranking award failed", error);
+    // Monthly "Puesto 1" (amigos, sede, global) of last month, awarded lazily when the viewer
+    // opens Juntos. Best effort: a failed award never takes the page down (the next visit retries).
+    claimLastMonthRankingWins(user.id, date).catch((error: unknown) => {
+      console.error("[juntos] monthly ranking award failed", error);
       return [];
     }),
   ]);
@@ -92,6 +98,11 @@ export default async function TrainTogetherPage({
   const hasChallenges = challenges.length > 0;
   // Nothing going on yet: one invitation instead of three empty cards.
   const consolidated = counts.friends === 0 || (!hasSessions && !hasRankingEntries && !hasChallenges);
+  // TNT-linked members always have the sede and global tables, even before adding friends.
+  const showGymTables = rankingAccess.tnt === "linked";
+  const rankingSection = (
+    <RankingSection scope={rankingScope} tab={params.tab} access={rankingAccess} friends={ranking} gym={gymRanking} />
+  );
   const sectionsWithContent = [hasSessions, hasToday, hasRankingEntries, hasChallenges].filter(Boolean).length;
 
   return (
@@ -124,6 +135,7 @@ export default async function TrainTogetherPage({
               ))}
             </ol>
           </section>
+          {showGymTables && rankingSection}
         </>
       ) : (
         <>
@@ -132,13 +144,7 @@ export default async function TrainTogetherPage({
           <SessionsSection invites={invites} today={date} />
           <TodaySection friends={friendsToday} />
 
-          <section id="ranking" className="scroll-mt-4">
-            <SectionHeader title="Tabla de posiciones" />
-            <p className="t-meta -mt-1 mb-3">
-              Cuenta los días que fuiste al gym. Sin membresía TNT vinculada, cuentan tus días de entrenamiento.
-            </p>
-            <FriendsRanking ranking={ranking} tab={params.tab} />
-          </section>
+          {rankingSection}
 
           <section id="retos" className="scroll-mt-4">
             <SectionHeader title="Retos" />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { friendRowSubtitle, friendStatusText, parseJuntosTab, rankingPeriodHref } from "./juntosTabs";
+import { friendRowSubtitle, friendStatusText, parseJuntosTab, rankingScopeHref } from "./juntosTabs";
 
 describe("parseJuntosTab", () => {
   it("opens the friends tab only for ?tab=amigos", () => {
@@ -40,15 +40,15 @@ describe("friendRowSubtitle", () => {
   });
 });
 
-describe("rankingPeriodHref", () => {
-  it("the week needs no param; the month adds ?ranking=mes; both jump to the ranking", () => {
-    expect(rankingPeriodHref("semana")).toBe("/juntos#ranking");
-    expect(rankingPeriodHref("mes")).toBe("/juntos?ranking=mes#ranking");
+describe("rankingScopeHref", () => {
+  it("amigos needs no param; sede and global add ?ranking=; all jump to the ranking", () => {
+    expect(rankingScopeHref("amigos")).toBe("/juntos#ranking");
+    expect(rankingScopeHref("sede")).toBe("/juntos?ranking=sede#ranking");
   });
 
   it("keeps the tab param", () => {
-    expect(rankingPeriodHref("mes", "entrenar")).toBe("/juntos?tab=entrenar&ranking=mes#ranking");
-    expect(rankingPeriodHref("semana", ["entrenar", "amigos"])).toBe("/juntos?tab=entrenar#ranking");
-    expect(rankingPeriodHref("mes", [])).toBe("/juntos?ranking=mes#ranking");
+    expect(rankingScopeHref("global", "entrenar")).toBe("/juntos?tab=entrenar&ranking=global#ranking");
+    expect(rankingScopeHref("amigos", ["entrenar", "amigos"])).toBe("/juntos?tab=entrenar#ranking");
+    expect(rankingScopeHref("global", [])).toBe("/juntos?ranking=global#ranking");
   });
 });

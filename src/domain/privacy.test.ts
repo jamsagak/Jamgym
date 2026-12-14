@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { achievementVisible, decideProfileAccess, DEFAULT_PRIVACY, sharesActivity, type PrivacySettings, type Relation } from "./privacy";
+import { achievementVisible, appearsInGymRankings, decideProfileAccess, DEFAULT_PRIVACY, sharesActivity, type PrivacySettings, type Relation } from "./privacy";
 
 const ALL_ON: PrivacySettings = { ...DEFAULT_PRIVACY, shareBodyWeight: true };
 
@@ -85,7 +85,7 @@ describe("achievementVisible", () => {
     expect(achievementVisible("mission:2026-W50:steps", friend)).toBe(false);
     expect(achievementVisible("mission:2026-W50:steps", { ...friend, bodyWeightTrend: true })).toBe(true);
   });
-  it.each(["duo:2026-12-09", "duos:5", "challenge:abc", "ranking_week_1:2026-W50", "mission:2026-W50:train_together"])(
+  it.each(["duo:2026-12-09", "duos:5", "challenge:abc", "ranking_week_1:2026-W50", "ranking_month_branch_1:2026-11", "mission:2026-W50:train_together"])(
     "train-together achievement %s follows the workouts toggle",
     (code) => {
       expect(achievementVisible(code, friend)).toBe(true);
@@ -102,5 +102,14 @@ describe("sharesActivity", () => {
   it("is false when activity is private", () => {
     expect(sharesActivity(DEFAULT_PRIVACY)).toBe(true);
     expect(sharesActivity({ ...DEFAULT_PRIVACY, activityVisibility: "nobody" })).toBe(false);
+  });
+});
+
+describe("appearsInGymRankings", () => {
+  it("is on by default, off with activity 'nobody' or the opt-out", () => {
+    expect(DEFAULT_PRIVACY.showInGymRankings).toBe(true);
+    expect(appearsInGymRankings(DEFAULT_PRIVACY)).toBe(true);
+    expect(appearsInGymRankings({ ...DEFAULT_PRIVACY, showInGymRankings: false })).toBe(false);
+    expect(appearsInGymRankings({ ...DEFAULT_PRIVACY, activityVisibility: "nobody" })).toBe(false);
   });
 });

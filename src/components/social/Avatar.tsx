@@ -48,7 +48,8 @@ export function Avatar({
 }) {
   const box = BOXES[size];
   const outline = ring ? RINGS[ring] : "ring-1 ring-hairline";
-  const label = (name || username || "?").trim();
+  // Never "@": a missing name falls back to the username without its handle sign.
+  const label = (name || username || "?").trim().replace(/^@+/, "") || "?";
   if (image) {
     // Small external (Google) or private (/api/avatars) pictures: a plain <img>, no image optimizer.
     // eslint-disable-next-line @next/next/no-img-element

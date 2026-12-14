@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayLabel, personLabel, rankingPeriodLabel, sessionLabel, shortPersonLabel } from "./format";
+import { dayLabel, personLabel, sessionLabel, shortPersonLabel } from "./format";
 
 describe("together format helpers", () => {
   const today = "2026-12-12"; // Saturday
@@ -30,15 +30,5 @@ describe("ranking labels", () => {
     expect(shortPersonLabel({ name: "Ana María López", username: "ana" })).toBe("Ana");
     expect(shortPersonLabel({ name: "  ", username: "ana" })).toBe("@ana");
     expect(shortPersonLabel({ name: null, username: "beto" })).toBe("@beto");
-  });
-
-  it("a week names its days; across months both months", () => {
-    expect(rankingPeriodLabel("semana", "2026-12-07", "2026-12-13")).toBe("7 – 13 dic");
-    expect(rankingPeriodLabel("semana", "2026-12-28", "2027-01-03")).toBe("28 dic – 3 ene");
-  });
-
-  it("a month is its capitalized name and year", () => {
-    expect(rankingPeriodLabel("mes", "2026-12-01", "2026-12-31")).toBe("Diciembre 2026");
-    expect(rankingPeriodLabel("mes", "2027-02-01", "2027-02-28")).toBe("Febrero 2027");
   });
 });

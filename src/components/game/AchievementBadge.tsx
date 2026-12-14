@@ -9,8 +9,8 @@ function iconFor(code: string) {
   if (code.startsWith("duo:")) return Users;
   if (code.startsWith("duos:")) return Handshake;
   if (code.startsWith("challenge:")) return Flag;
-  // "Puesto 1 de la semana" in the friends ranking.
-  if (code.startsWith("ranking_week_1:")) return Crown;
+  // "Puesto 1" of a ranking: monthly (amigos, sede, global) and the earlier weekly friends win.
+  if (code.startsWith("ranking_month_") || code.startsWith("ranking_week_1:")) return Crown;
   if (code.startsWith("skill_level")) return TrendingUp;
   if (code.startsWith("mission")) return Target;
   if (code.startsWith("week_") || code.startsWith("streak")) return Flame;

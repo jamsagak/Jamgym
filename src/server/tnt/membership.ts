@@ -50,13 +50,26 @@ export function toSnapshot(summary: TntMemberSummary): TntMembershipSnapshot {
 }
 
 /**
+ * The home branch columns of the cache row (the gym rankings group members by them in SQL),
+ * kept in step with the snapshot's `homeGym`. A blank district is stored as NULL.
+ */
+export function homeGymColumns(homeGym: TntMembershipSnapshot["homeGym"]): {
+  homeGymId: string | null;
+  homeGymName: string | null;
+  homeGymDistrict: string | null;
+} {
+  if (!homeGym?.id) return { homeGymId: null, homeGymName: null, homeGymDistrict: null };
+  return { homeGymId: homeGym.id, homeGymName: homeGym.name, homeGymDistrict: homeGym.district?.trim() || null };
+}
+
+/**
  * Stores TNT's answer as the member's cached snapshot. `now` is when the TNT call started.
  * The write is monotonic: it never replaces a snapshot fetched after `now`, so a slow call
  * (e.g. a background refresh still waiting on TNT) that lands late cannot overwrite a newer
  * answer, such as a forced re-check that found the membership no longer current.
  */
 async function saveSnapshot(userId: string, tntMemberId: string, summary: TntMemberSummary, now: Date): Promise<void> {
-  const values = { tntMemberId, summary: toSnapshot(summary), fetchedAt: now, lastErrorAt: null };
+  const values = { tntMemberId, summary: toSnapshot(summary), fetchedAt: now, lastErrorAt: null, ...homeGymColumns(summary.homeGym) };
   const db = getDb();
   await db
     .insert(tntMembershipCache)

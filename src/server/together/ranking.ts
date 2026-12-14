@@ -1,10 +1,11 @@
 /**
  * "Entrenar juntos" numbers:
- * - The friends ranking ("Tabla de posición"): the viewer and their friends by gym visits in
- *   the current week or month (rules in domain/friendsRanking.ts), plus the lazy
- *   "Puesto 1 de la semana" achievement for the last finished week. It counts showing up,
- *   never how much anyone lifts. Every query is batched (one per kind of data, whatever the
- *   number of friends) and every count is bounded to the period in SQL.
+ * - The friends ranking ("Amigos" in the "Tabla de posiciones"): the viewer and their friends
+ *   by gym visits in the current calendar month (rules in domain/friendsRanking.ts), plus the
+ *   lazy monthly "Puesto 1" achievements of the last finished month for the three rankings
+ *   (amigos here, sede and global in ./gymRankings.ts). It counts showing up, never how much
+ *   anyone lifts. Every query is batched (one per kind of data, whatever the number of
+ *   friends) and every count is bounded to the month in SQL.
  * - "Tu semana": the viewer's own plan adherence (sessions done versus planned in the active
  *   routine; self only, no rank).
  *
@@ -17,16 +18,16 @@
 import { getDb, type DbExecutor } from "@/db/client";
 import type { RoutineRow } from "@/db/schema";
 import { isoWeekRange } from "@/domain/dates";
+import { rankFriends, type RankingMetric } from "@/domain/friendsRanking";
 import {
-  earnsWeeklyWin,
-  lastFinishedWeek,
-  rankFriends,
-  rankingPeriodRange,
-  weeklyWinAchievement,
-  type RankingMetric,
-  type RankingPeriod,
-  type RankingRange,
-} from "@/domain/friendsRanking";
+  earnsMonthlyWin,
+  lastFinishedMonth,
+  monthlyWinAchievement,
+  rankingMonth,
+  type GymRankingScope,
+  type RankingMonth,
+  type RankingScope,
+} from "@/domain/gymRankings";
 import { decideProfileAccess } from "@/domain/privacy";
 import { planStartDate } from "@/domain/routineWeek";
 import { planAdherence } from "@/domain/together";
@@ -37,6 +38,7 @@ import { getActiveRoutineRow, routineStartedOn } from "../routines/repository";
 import { listFriendIds } from "../social/access";
 import { getPrivacySettingsMap } from "../social/privacy";
 import { countTrainedDaysForUsers, getTrainedDatesForUsers } from "../workouts/repository";
+import { gymRankingPlace } from "./gymRankings";
 import { getPublicPeople, type PublicPerson } from "./people";
 
 export interface WeekProgress {
@@ -87,16 +89,14 @@ export interface RankingEntry {
   self: boolean;
   /** Competition ranking (1, 2, 2, 4). */
   rank: number;
-  /** Visit days in the period, or trained days when `metric` is "workouts". */
+  /** Visit days in the month, or trained days when `metric` is "workouts". */
   count: number;
   metric: RankingMetric;
 }
 
 export interface FriendsRanking {
-  period: RankingPeriod;
-  /** First and last date of the period. */
-  start: string;
-  end: string;
+  /** The calendar month ranked. */
+  month: RankingMonth;
   /** Empty when fewer than two people take part (the UI invites friends instead). */
   entries: RankingEntry[];
 }
@@ -121,9 +121,9 @@ async function rankingParticipants(viewerId: string, db: DbExecutor): Promise<st
 /**
  * Ranks `ids` in `range`: visit days (or trained days without a visits source) and trained
  * days for the tie-break, three batched queries plus the people cards. Trained days count only
- * on-time logs, so a closed week cannot be back-filled.
+ * on-time logs, so a closed month cannot be back-filled.
  */
-async function rankParticipants(viewerId: string, ids: string[], range: RankingRange, db: DbExecutor) {
+async function rankParticipants(viewerId: string, ids: string[], range: RankingMonth, db: DbExecutor) {
   const [visits, trained, people] = await Promise.all([
     getVisitDaysForUsers(ids, range, db),
     countTrainedDaysForUsers(db, ids, range.start, range.end, { onTimeOnly: true }),
@@ -139,40 +139,59 @@ async function rankParticipants(viewerId: string, ids: string[], range: RankingR
 }
 
 /**
- * Friends ranking of the current `period` ("semana": the ISO week of `date`, "mes": its
- * calendar month). Everyone sharing takes part, zeros included; with fewer than two people
- * the entries are empty. Payloads carry no internal ids.
+ * Friends ranking of the calendar month of `date`. Everyone sharing takes part, zeros
+ * included; with fewer than two people the entries are empty. Payloads carry no internal ids.
  */
-export async function getFriendsRanking(
-  viewerId: string,
-  period: RankingPeriod = "semana",
-  date: string = today(),
-  db: DbExecutor = getDb(),
-): Promise<FriendsRanking> {
-  const range = rankingPeriodRange(period, date);
-  const base = { period, start: range.start, end: range.end };
+export async function getFriendsRanking(viewerId: string, date: string = today(), db: DbExecutor = getDb()): Promise<FriendsRanking> {
+  const month = rankingMonth(date);
   const ids = await rankingParticipants(viewerId, db);
-  if (ids.length < 2) return { ...base, entries: [] };
-  const ranked = await rankParticipants(viewerId, ids, range, db);
-  if (ranked.length < 2) return { ...base, entries: [] };
+  if (ids.length < 2) return { month, entries: [] };
+  const ranked = await rankParticipants(viewerId, ids, month, db);
+  if (ranked.length < 2) return { month, entries: [] };
   return {
-    ...base,
+    month,
     entries: ranked.map((e) => ({ person: e.person, self: e.self, rank: e.rank, count: e.score, metric: e.metric })),
   };
 }
 
-/**
- * Lazily awards the viewer "Puesto 1 de la semana" for the last finished ISO week before
- * `date` (no cron: called when the viewer opens the ranking). Only the viewer is checked; a
- * tied friend gets theirs when they open it. Idempotent: one lookup once it was awarded.
- */
-export async function claimLastWeekRankingWin(viewerId: string, date: string = today(), db: DbExecutor = getDb()): Promise<UnlockedAchievement[]> {
-  const week = lastFinishedWeek(date);
-  const achievement = weeklyWinAchievement(week.key);
-  if (await hasAchievement(db, viewerId, achievement.code)) return [];
+/** The viewer's place in the friends ranking of `month` (null when nobody shares). */
+async function friendsRankingPlace(viewerId: string, month: RankingMonth, db: DbExecutor) {
   const ids = await rankingParticipants(viewerId, db);
-  if (ids.length < 2) return [];
-  const ranked = await rankParticipants(viewerId, ids, week, db);
-  if (!earnsWeeklyWin(ranked)) return [];
-  return awardAchievements(db, viewerId, [achievement], null);
+  if (ids.length < 2) return null;
+  const ranked = await rankParticipants(viewerId, ids, month, db);
+  const me = ranked.find((e) => e.self);
+  return me ? { rank: me.rank, score: me.score, participants: ranked.length } : null;
+}
+
+const GYM_SCOPES: readonly GymRankingScope[] = ["sede", "global"];
+
+/**
+ * Lazily awards the viewer the monthly "Puesto 1" achievements of the last finished calendar
+ * month before `date`, for the friends, sede and global rankings (no cron: called when the
+ * viewer opens Juntos). Only the viewer is checked; a tied person gets theirs when they open
+ * it. Idempotent: once awarded, a ranking is never computed again for that month. The sede
+ * ranking uses the viewer's CURRENT home branch (no branch history is kept).
+ */
+export async function claimLastMonthRankingWins(viewerId: string, date: string = today(), db: DbExecutor = getDb()): Promise<UnlockedAchievement[]> {
+  const month = lastFinishedMonth(date);
+  const scopes: RankingScope[] = ["amigos", ...GYM_SCOPES];
+  const owned = await Promise.all(scopes.map((scope) => hasAchievement(db, viewerId, monthlyWinAchievement(scope, month.key).code)));
+  const pending = scopes.filter((_, i) => !owned[i]);
+  if (!pending.length) return [];
+  const earned = await Promise.all(
+    pending.map(async (scope) => {
+      if (scope === "amigos") {
+        const place = await friendsRankingPlace(viewerId, month, db);
+        return earnsMonthlyWin(scope, place) ? monthlyWinAchievement(scope, month.key) : null;
+      }
+      const place = await gymRankingPlace(viewerId, scope, month, db);
+      return earnsMonthlyWin(scope, place) ? monthlyWinAchievement(scope, month.key, place?.branch ?? null) : null;
+    }),
+  );
+  return awardAchievements(
+    db,
+    viewerId,
+    earned.filter((a) => a !== null),
+    null,
+  );
 }

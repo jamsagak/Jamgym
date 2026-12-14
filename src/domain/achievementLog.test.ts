@@ -38,6 +38,9 @@ describe("achievementCategory", () => {
     ["challenge:0b5c1f8e-0000-4000-8000-000000000000", "together"],
     ["mission:2026-W50:train_together", "together"],
     ["ranking_week_1:2026-W50", "together"],
+    ["ranking_month_friends_1:2026-11", "together"],
+    ["ranking_month_branch_1:2026-11", "together"],
+    ["ranking_month_global_1:2026-12", "together"],
     ["mission:2026-W50:train_days", "missions"],
     ["something_new", "other"],
   ])("%s → %s", (code, category) => {
@@ -45,7 +48,7 @@ describe("achievementCategory", () => {
   });
 
   it("the together rules match isTogetherAchievementCode (the SQL mirror uses the rules)", () => {
-    const codes = ["duo:2026-12-09", "duos:5", "ranking_week_1:2026-W53", "challenge:x", "mission:2026-W50:train_together", "mission:2026-W50:train_days", "streak:3", "pr_weight:x:1"];
+    const codes = ["duo:2026-12-09", "duos:5", "ranking_week_1:2026-W53", "ranking_month_friends_1:2026-11", "ranking_month_global_1:2027-01", "challenge:x", "mission:2026-W50:train_together", "mission:2026-W50:train_days", "streak:3", "pr_weight:x:1"];
     const together = ACHIEVEMENT_CATEGORY_RULES.filter((r) => r.category === "together");
     for (const code of codes) {
       const byRules = together.some((r) => code.startsWith(r.prefix) && (!r.suffix || code.endsWith(r.suffix)));

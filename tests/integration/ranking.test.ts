@@ -3,7 +3,7 @@
  * TEST_DATABASE_URL; the database is wiped). TNT is off here, so everyone scores trained days
  * (the visits scoring lives in visitsRanking.test.ts): who takes part (friends sharing
  * workouts and routine; no routine needed), zeros listed, fewer than two → empty, competition
- * ranking, the on-time rule for back-filled logs, explicit weeks and months, the self-only
+ * ranking, the on-time rule for back-filled logs, calendar months and their edges, the self-only
  * "Tu semana" progress, and that payloads carry no internal ids. No network calls.
  */
 import { eq, sql } from "drizzle-orm";
@@ -27,7 +27,7 @@ function allKeys(value: unknown, keys = new Set<string>()): Set<string> {
   return keys;
 }
 
-describe.skipIf(!TEST_URL)("train together: weekly ranking (real database)", () => {
+describe.skipIf(!TEST_URL)("train together: monthly friends ranking (real database)", () => {
   let db: import("@/db/client").Db;
   let closeDb: () => Promise<void>;
   let schema: typeof import("@/db/schema");
@@ -165,32 +165,33 @@ describe.skipIf(!TEST_URL)("train together: weekly ranking (real database)", () 
 
   // -------------------------------------------------------------------------
   describe("getFriendsRanking (TNT off: trained days)", () => {
-    /** Last week's ranking (any day of it picks that ISO week). */
-    const lastWeekRanking = () => ranking.getFriendsRanking(u.a, "semana", lastWeek(4));
+    /** Day `d` of October 2026 (a fixed, finished month). */
+    const oct = (d: number) => `2026-10-${String(d).padStart(2, "0")}`;
+    const OCTOBER = { start: "2026-10-01", end: "2026-10-31", key: "2026-10" };
+    /** The October ranking (any day of the month picks it). */
+    const octoberRanking = () => ranking.getFriendsRanking(u.a, oct(15));
 
-    it("ranks trained days with competition ranks, zeros included; payloads carry no internal ids", async () => {
+    it("ranks trained days of the month with competition ranks, zeros included; payloads carry no internal ids", async () => {
       await befriend(u.a, "ana", u.b, "beto");
       await befriend(u.a, "ana", u.c, "carla");
       await befriend(u.a, "ana", u.d, "dani");
       // ana 2 days; beto 4; carla 1; dani 1 (tied with carla); a second workout on one day is one day.
-      await trained(u.a, lastWeek(1));
-      await trained(u.a, lastWeek(3));
-      await trained(u.a, lastWeek(3));
-      for (const n of [1, 2, 3, 4]) await trained(u.b, lastWeek(n));
-      await trained(u.c, lastWeek(1));
-      await trained(u.d, lastWeek(7));
+      await trained(u.a, oct(1));
+      await trained(u.a, oct(3));
+      await trained(u.a, oct(3));
+      for (const n of [1, 2, 3, 4]) await trained(u.b, oct(n));
+      await trained(u.c, oct(1));
+      await trained(u.d, oct(31));
 
-      const result = await lastWeekRanking();
+      const result = await octoberRanking();
       expect(result).toEqual({
-        period: "semana",
-        start: lastWeek(1),
-        end: lastWeek(7),
+        month: OCTOBER,
         entries: [row("beto", false, 4, 1), row("ana", true, 2, 2), row("carla", false, 1, 3), row("dani", false, 1, 3)],
       });
 
       const keys = allKeys(result);
       expect(keys.has("userId")).toBe(false);
-      expect([...keys].sort()).toEqual(["count", "end", "entries", "image", "metric", "name", "period", "person", "rank", "self", "start", "username"]);
+      expect([...keys].sort()).toEqual(["count", "end", "entries", "image", "key", "metric", "month", "name", "person", "rank", "self", "start", "username"]);
       expect(JSON.stringify(result)).not.toContain(u.b);
     });
 
@@ -202,69 +203,63 @@ describe.skipIf(!TEST_URL)("train together: weekly ranking (real database)", () 
         [u.e, "eva"],
       ] as const) {
         await befriend(u.a, "ana", id, name);
-        await trained(id, lastWeek(1));
+        await trained(id, oct(1));
       }
       await privacy.updatePrivacySettings(u.b, { shareRoutine: false });
       await privacy.updatePrivacySettings(u.c, { shareWorkouts: false });
       await privacy.updatePrivacySettings(u.d, { activityVisibility: "nobody" });
       // eva shares everything; her only routine is inactive, which no longer matters.
-      expect((await lastWeekRanking()).entries).toEqual([row("eva", false, 1, 1), row("ana", true, 0, 2)]);
+      expect((await octoberRanking()).entries).toEqual([row("eva", false, 1, 1), row("ana", true, 0, 2)]);
 
       await privacy.updatePrivacySettings(u.d, { activityVisibility: "friends" });
-      expect((await lastWeekRanking()).entries).toEqual([row("dani", false, 1, 1), row("eva", false, 1, 1), row("ana", true, 0, 3)]);
+      expect((await octoberRanking()).entries).toEqual([row("dani", false, 1, 1), row("eva", false, 1, 1), row("ana", true, 0, 3)]);
     });
 
     it("strangers and blocked people never appear", async () => {
       await befriend(u.a, "ana", u.b, "beto");
-      await trained(u.a, lastWeek(1));
-      await trained(u.b, lastWeek(1));
-      await trained(u.c, lastWeek(1));
-      expect((await lastWeekRanking()).entries.map((e) => e.person.username)).toEqual(["ana", "beto"]);
+      await trained(u.a, oct(1));
+      await trained(u.b, oct(1));
+      await trained(u.c, oct(1));
+      expect((await octoberRanking()).entries.map((e) => e.person.username)).toEqual(["ana", "beto"]);
 
       await friends.blockUser(u.b, "ana");
-      expect((await lastWeekRanking()).entries).toEqual([]);
+      expect((await octoberRanking()).entries).toEqual([]);
     });
 
     it("fewer than two people → empty", async () => {
-      expect(await lastWeekRanking()).toEqual({ period: "semana", start: lastWeek(1), end: lastWeek(7), entries: [] });
+      expect(await octoberRanking()).toEqual({ month: OCTOBER, entries: [] });
       await befriend(u.a, "ana", u.b, "beto");
       // Two people, even with nothing done yet: both are listed, tied.
-      expect((await lastWeekRanking()).entries).toEqual([row("ana", true, 0, 1), row("beto", false, 0, 1)]);
+      expect((await octoberRanking()).entries).toEqual([row("ana", true, 0, 1), row("beto", false, 0, 1)]);
     });
 
     it("late back-dated logs do not count; next-day logs and on-time cardio do", async () => {
       await befriend(u.a, "ana", u.b, "beto");
-      // beto: Monday on time, Tuesday logged on Wednesday (grace day), Wednesday logged today (late).
-      await trained(u.b, lastWeek(1));
-      await trained(u.b, lastWeek(2), { loggedAt: new Date(`${lastWeek(3)}T12:00:00`) });
-      await trained(u.b, lastWeek(3), { loggedAt: new Date() });
-      // ana: Monday logged today (late), Friday cardio on time.
-      await trained(u.a, lastWeek(1), { loggedAt: new Date() });
-      await trained(u.a, lastWeek(5), { cardio: true });
+      // beto: the 1st on time, the 2nd logged on the 3rd (grace day), the 3rd logged today (late).
+      await trained(u.b, oct(1));
+      await trained(u.b, oct(2), { loggedAt: new Date(`${oct(3)}T12:00:00`) });
+      await trained(u.b, oct(3), { loggedAt: new Date() });
+      // ana: the 1st logged today (late), cardio on the 5th on time.
+      await trained(u.a, oct(1), { loggedAt: new Date() });
+      await trained(u.a, oct(5), { cardio: true });
 
-      expect((await lastWeekRanking()).entries).toEqual([row("beto", false, 2, 1), row("ana", true, 1, 2)]);
+      expect((await octoberRanking()).entries).toEqual([row("beto", false, 2, 1), row("ana", true, 1, 2)]);
     });
 
-    it("counts only the asked week, or the whole calendar month", async () => {
+    it("counts only the calendar month of the date (month edges included)", async () => {
       await befriend(u.a, "ana", u.b, "beto");
-      const twoWeeksAgo = addDays(lastWeek(1), -7);
-      await trained(u.a, twoWeeksAgo);
-      await trained(u.b, twoWeeksAgo);
-      await trained(u.b, addDays(twoWeeksAgo, 2));
-      await trained(u.a, lastWeek(2));
+      await trained(u.a, "2026-09-30");
+      await trained(u.a, oct(2));
+      await trained(u.a, oct(31));
+      await trained(u.b, "2026-09-30");
+      await trained(u.b, oct(1));
+      await trained(u.b, "2026-11-01");
 
-      expect((await ranking.getFriendsRanking(u.a, "semana", addDays(twoWeeksAgo, 4))).entries).toEqual([row("beto", false, 2, 1), row("ana", true, 1, 2)]);
-      expect((await lastWeekRanking()).entries).toEqual([row("ana", true, 1, 1), row("beto", false, 0, 2)]);
-
-      // The month of last Tuesday: whichever of the dates above fall in it.
-      const month = await ranking.getFriendsRanking(u.a, "mes", lastWeek(2));
-      const inMonth = (d: string) => d.slice(0, 7) === lastWeek(2).slice(0, 7);
-      const anaDays = [twoWeeksAgo, lastWeek(2)].filter(inMonth).length;
-      const betoDays = [twoWeeksAgo, addDays(twoWeeksAgo, 2)].filter(inMonth).length;
-      expect(month.period).toBe("mes");
-      expect(month.start).toBe(`${lastWeek(2).slice(0, 7)}-01`);
-      expect(month.entries.find((e) => e.self)!.count).toBe(anaDays);
-      expect(month.entries.find((e) => !e.self)!.count).toBe(betoDays);
+      expect((await octoberRanking()).entries).toEqual([row("ana", true, 2, 1), row("beto", false, 1, 2)]);
+      expect((await ranking.getFriendsRanking(u.a, "2026-09-10")).entries).toEqual([row("ana", true, 1, 1), row("beto", false, 1, 1)]);
+      const november = await ranking.getFriendsRanking(u.a, "2026-11-30");
+      expect(november.month).toEqual({ start: "2026-11-01", end: "2026-11-30", key: "2026-11" });
+      expect(november.entries).toEqual([row("beto", false, 1, 1), row("ana", true, 0, 2)]);
     });
   });
 

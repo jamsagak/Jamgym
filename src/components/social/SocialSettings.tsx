@@ -191,6 +191,19 @@ export function PrivacyForm({ settings: initial, username }: { settings: Privacy
         disabled={pending}
         onChange={(v) => update({ discoverable: v })}
       />
+      <Toggle
+        label="Aparecer en rankings de sede y global"
+        detail={
+          hidden
+            ? "Con tu actividad en «Nadie» no apareces en ningún ranking."
+            : settings.showInGymRankings
+              ? "Los socios de tu sede y de todas las sedes ven tu nombre con la inicial de tu apellido, tu foto y tus días de gym del mes."
+              : "No apareces en las tablas de tu sede ni en la global. Igual puedes verlas, y tus amigos te siguen viendo en la suya."
+        }
+        checked={settings.showInGymRankings && !hidden}
+        disabled={pending || hidden}
+        onChange={(v) => update({ showInGymRankings: v })}
+      />
       <p className="label mt-3">Qué ven tus amigos</p>
       <div className="flex flex-col divide-y divide-hairline">
         <Toggle

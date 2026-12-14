@@ -17,14 +17,14 @@ export function parseJuntosTab(raw: string | string[] | undefined): JuntosTab {
 }
 
 /**
- * Link to the friends ranking of `period` ("semana" is the default and needs no param),
- * keeping the current `tab` param and jumping back to the ranking section.
+ * Link to the ranking `scope` of the "Tabla de posiciones" ("amigos" is the default and needs
+ * no param), keeping the current `tab` param and jumping back to the ranking section.
  */
-export function rankingPeriodHref(period: "semana" | "mes", tab?: string | string[]): string {
+export function rankingScopeHref(scope: "amigos" | "sede" | "global", tab?: string | string[]): string {
   const params = new URLSearchParams();
   const current = Array.isArray(tab) ? tab[0] : tab;
   if (current) params.set("tab", current);
-  if (period !== "semana") params.set("ranking", period);
+  if (scope !== "amigos") params.set("ranking", scope);
   const query = params.toString();
   return `/juntos${query ? `?${query}` : ""}#ranking`;
 }

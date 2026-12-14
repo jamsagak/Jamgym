@@ -37,6 +37,7 @@ export const ACHIEVEMENT_CATEGORY_RULES: readonly { category: AchievementCategor
   { category: "together", prefix: "duos:" },
   { category: "together", prefix: "challenge:" },
   { category: "together", prefix: "ranking_week_1:" },
+  { category: "together", prefix: "ranking_month_" },
   { category: "together", prefix: "mission:", suffix: ":train_together" },
   { category: "cardio", prefix: "pr_cardio" },
   { category: "records", prefix: "pr_" },

@@ -2,7 +2,7 @@
  * Storage of gym visits (dates only) and the weekly visit goal history. No other module
  * writes these tables; the attendance service is the only data path to them.
  */
-import { and, asc, between, count, eq, inArray, isNull, lt, or } from "drizzle-orm";
+import { and, asc, between, count, eq, inArray, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import type { DbExecutor } from "@/db/client";
 import { attendanceGoals, gymVisits, users } from "@/db/schema";
 import type { AttendanceGoal } from "@/domain/attendance";
@@ -32,6 +32,18 @@ export async function countVisitDaysForUsers(db: DbExecutor, userIds: readonly s
     .where(and(inArray(gymVisits.userId, ids), between(gymVisits.visitDate, start, end)))
     .groupBy(gymVisits.userId);
   return new Map(rows.map((r) => [r.userId, r.days]));
+}
+
+/**
+ * SQL subquery (for aggregate rankings): one row `(user_id, days)` per user of `userIdsSql`
+ * (a `select user_id …`) with their visit dates in `[start, end]` (one row per user and date,
+ * so the count is distinct days). Users without visits have no row.
+ */
+export function visitDaysByUserSql(userIdsSql: SQL, start: string, end: string): SQL {
+  return sql`select ${gymVisits.userId} as user_id, count(*)::int as days
+    from ${gymVisits}
+    where ${gymVisits.userId} in (${userIdsSql}) and ${gymVisits.visitDate} between ${start} and ${end}
+    group by ${gymVisits.userId}`;
 }
 
 /** App date of the last visits sync TNT answered (null: never imported). */

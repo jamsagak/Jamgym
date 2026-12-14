@@ -17,6 +17,7 @@ function toSettings(row: UserPrivacyRow | undefined): PrivacySettings {
     shareWorkouts: row.shareWorkouts,
     shareBodyWeight: row.shareBodyWeight,
     discoverable: row.discoverable,
+    showInGymRankings: row.showInGymRankings,
   };
 }
 
@@ -47,6 +48,7 @@ export const updatePrivacySchema = z
     shareWorkouts: z.boolean().optional(),
     shareBodyWeight: z.boolean().optional(),
     discoverable: z.boolean().optional(),
+    showInGymRankings: z.boolean().optional(),
     /** Must be true to turn shareBodyWeight on (the UI shows a warning first). */
     confirmBodyShare: z.boolean().optional(),
   })
@@ -67,6 +69,7 @@ export async function updatePrivacySettings(userId: string, raw: UpdatePrivacyIn
     shareWorkouts: input.shareWorkouts ?? current.shareWorkouts,
     shareBodyWeight: input.shareBodyWeight ?? current.shareBodyWeight,
     discoverable: input.discoverable ?? current.discoverable,
+    showInGymRankings: input.showInGymRankings ?? current.showInGymRankings,
   };
   const bodyShareConfirmedAt = input.shareBodyWeight === true ? new Date() : undefined;
   const values = { ...next, updatedAt: new Date(), ...(bodyShareConfirmedAt ? { bodyShareConfirmedAt } : {}) };

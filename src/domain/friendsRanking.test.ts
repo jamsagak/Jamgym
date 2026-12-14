@@ -1,70 +1,9 @@
 import { describe, expect, it } from "vitest";
-import {
-  barHeightPercent,
-  earnsWeeklyWin,
-  lastFinishedWeek,
-  MIN_BAR_PERCENT,
-  parseRankingPeriod,
-  rankFriends,
-  rankingCountLabel,
-  rankingPeriodRange,
-  rankingScore,
-  RANKING_WIN_XP,
-  splitPodium,
-  weekNumber,
-  weeklyWinAchievement,
-} from "./friendsRanking";
+import { barHeightPercent, MIN_BAR_PERCENT, rankFriends, rankingCountLabel, rankingScore, splitPodium } from "./friendsRanking";
 
 const visits = (key: string, visitDays: number, trainedDays = 0) => ({ key, visitDays, trainedDays });
 const workouts = (key: string, trainedDays: number) => ({ key, visitDays: null, trainedDays });
 const ranks = (entries: { key: string; rank: number }[]) => entries.map((e) => [e.key, e.rank]);
-
-describe("parseRankingPeriod", () => {
-  it("reads the month only for ?ranking=mes; anything else is the week", () => {
-    expect(parseRankingPeriod("mes")).toBe("mes");
-    expect(parseRankingPeriod(["mes", "semana"])).toBe("mes");
-    expect(parseRankingPeriod("semana")).toBe("semana");
-    expect(parseRankingPeriod(undefined)).toBe("semana");
-    expect(parseRankingPeriod("")).toBe("semana");
-    expect(parseRankingPeriod("MES")).toBe("semana");
-    expect(parseRankingPeriod([])).toBe("semana");
-  });
-});
-
-describe("rankingPeriodRange", () => {
-  it("the week is the ISO week (Monday to Sunday) containing today", () => {
-    // Sunday 2026-12-13 still belongs to the week that started on Monday 2026-12-07.
-    expect(rankingPeriodRange("semana", "2026-12-13")).toEqual({ start: "2026-12-07", end: "2026-12-13", key: "2026-W50" });
-    expect(rankingPeriodRange("semana", "2026-12-14")).toEqual({ start: "2026-12-14", end: "2026-12-20", key: "2026-W51" });
-  });
-
-  it("ISO week 53 spans the new year and keeps its ISO year", () => {
-    // 2026 starts on a Thursday, so it has 53 ISO weeks; the last runs Dec 28 → Jan 3.
-    expect(rankingPeriodRange("semana", "2027-01-01")).toEqual({ start: "2026-12-28", end: "2027-01-03", key: "2026-W53" });
-    expect(rankingPeriodRange("semana", "2027-01-04").key).toBe("2027-W01");
-  });
-
-  it("the month is the calendar month containing today", () => {
-    expect(rankingPeriodRange("mes", "2026-12-13")).toEqual({ start: "2026-12-01", end: "2026-12-31", key: "2026-12" });
-    expect(rankingPeriodRange("mes", "2027-02-01")).toEqual({ start: "2027-02-01", end: "2027-02-28", key: "2027-02" });
-    expect(rankingPeriodRange("mes", "2028-02-29")).toEqual({ start: "2028-02-01", end: "2028-02-29", key: "2028-02" });
-    expect(rankingPeriodRange("mes", "2026-04-30")).toEqual({ start: "2026-04-01", end: "2026-04-30", key: "2026-04" });
-    expect(rankingPeriodRange("mes", "2027-01-31")).toEqual({ start: "2027-01-01", end: "2027-01-31", key: "2027-01" });
-  });
-});
-
-describe("lastFinishedWeek", () => {
-  it("is the ISO week before the current one, from any day of it", () => {
-    const expected = { start: "2026-11-30", end: "2026-12-06", key: "2026-W49" };
-    expect(lastFinishedWeek("2026-12-07")).toEqual(expected);
-    expect(lastFinishedWeek("2026-12-13")).toEqual(expected);
-  });
-
-  it("week 53 is the finished week on the first Monday of the next ISO year", () => {
-    expect(lastFinishedWeek("2027-01-04")).toEqual({ start: "2026-12-28", end: "2027-01-03", key: "2026-W53" });
-    expect(lastFinishedWeek("2027-01-11").key).toBe("2027-W01");
-  });
-});
 
 describe("rankingScore", () => {
   it("scores visit days with a visits source, trained days without one", () => {
@@ -139,47 +78,6 @@ describe("rankFriends", () => {
     const input = [visits("b", 1), visits("a", 2)];
     rankFriends(input);
     expect(input.map((e) => e.key)).toEqual(["b", "a"]);
-  });
-});
-
-describe("earnsWeeklyWin", () => {
-  const entry = (rank: number, score: number, self = false) => ({ rank, score, self });
-
-  it("rank 1 with at least two people and a score of at least 1", () => {
-    expect(earnsWeeklyWin([entry(1, 3, true), entry(2, 1)])).toBe(true);
-    expect(earnsWeeklyWin([entry(1, 1, true), entry(2, 0)])).toBe(true);
-  });
-
-  it("ties at the top all win", () => {
-    expect(earnsWeeklyWin([entry(1, 2), entry(1, 2, true), entry(3, 0)])).toBe(true);
-  });
-
-  it("no win below rank 1, alone, at zero, or without the viewer", () => {
-    expect(earnsWeeklyWin([entry(1, 3), entry(2, 2, true)])).toBe(false);
-    expect(earnsWeeklyWin([entry(1, 3, true)])).toBe(false);
-    expect(earnsWeeklyWin([entry(1, 0, true), entry(1, 0)])).toBe(false);
-    expect(earnsWeeklyWin([entry(1, 3), entry(2, 2)])).toBe(false);
-    expect(earnsWeeklyWin([])).toBe(false);
-  });
-});
-
-describe("weeklyWinAchievement", () => {
-  it("one idempotent code per ISO week, with modest XP and the week number in the title", () => {
-    expect(weeklyWinAchievement("2026-W50")).toEqual({
-      code: "ranking_week_1:2026-W50",
-      title: "Puesto 1 · semana 50",
-      description: "Quedaste en el puesto 1 de la tabla con tus amigos.",
-      xp: RANKING_WIN_XP,
-      exerciseId: null,
-    });
-    expect(weeklyWinAchievement("2026-W53").title).toBe("Puesto 1 · semana 53");
-    expect(weeklyWinAchievement("2027-W01").title).toBe("Puesto 1 · semana 1");
-    expect(RANKING_WIN_XP).toBe(50);
-  });
-
-  it("weekNumber reads the ISO week key", () => {
-    expect(weekNumber("2026-W09")).toBe(9);
-    expect(weekNumber("2026-W53")).toBe(53);
   });
 });
 

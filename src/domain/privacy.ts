@@ -28,6 +28,11 @@ export interface PrivacySettings {
   shareBodyWeight: boolean;
   /** Appears in username search. Off → people can only add you through your invite link. */
   discoverable: boolean;
+  /**
+   * Appears in the branch ("Tu sede") and global gym rankings, where other members see a
+   * masked name ("Javier M."), the photo and the month's visit days. Off → only friends rank you.
+   */
+  showInGymRankings: boolean;
 }
 
 export const DEFAULT_PRIVACY: PrivacySettings = {
@@ -37,6 +42,7 @@ export const DEFAULT_PRIVACY: PrivacySettings = {
   shareWorkouts: true,
   shareBodyWeight: false,
   discoverable: true,
+  showInGymRankings: true,
 };
 
 /**
@@ -108,6 +114,15 @@ export function achievementVisible(code: string, access: Pick<ProfileAccess, "ac
   if (code.startsWith("pr_") || isTogetherAchievementCode(code)) return access.workouts;
   if (code.startsWith("mission:") && code.endsWith(":steps")) return access.bodyWeightTrend;
   return true;
+}
+
+/**
+ * Whether the person is listed in the sede and global gym rankings: never with activity
+ * "nobody", and only while "Aparecer en rankings de sede y global" is on. The ranking query
+ * (server/together/gymRankings.ts) mirrors this rule in SQL.
+ */
+export function appearsInGymRankings(settings: Pick<PrivacySettings, "activityVisibility" | "showInGymRankings">): boolean {
+  return settings.activityVisibility !== "nobody" && settings.showInGymRankings;
 }
 
 /** Whether the person's activity may be revealed to friends at all (e.g. "X copied your routine"). */

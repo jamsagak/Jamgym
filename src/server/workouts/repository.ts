@@ -442,17 +442,32 @@ export async function getTrainedDatesForUsers(
   return result;
 }
 
+/** A workout with at least one log made before the end of the day after it (see getTrainedDatesForUsers). */
+function loggedOnTime(): SQL {
+  const cutoff = sql`((${workouts.performedOn} + 2)::timestamp at time zone ${appTimeZoneName()}::text)`;
+  return sql`(
+      exists (select 1 from ${strengthSets} where ${strengthSets.workoutId} = ${workouts.id} and ${strengthSets.loggedAt} < ${cutoff})
+      or exists (select 1 from ${cardioLogs} where ${cardioLogs.workoutId} = ${workouts.id} and ${cardioLogs.loggedAt} < ${cutoff})
+    )`;
+}
+
 /** Workouts of `ids` in `[start, end]`, optionally only those logged on time (see getTrainedDatesForUsers). */
 function trainedDaysWhere(ids: string[], start: string, end: string, onTimeOnly: boolean): SQL {
   const conditions = [inArray(workouts.userId, ids), between(workouts.performedOn, start, end)];
-  if (onTimeOnly) {
-    const cutoff = sql`((${workouts.performedOn} + 2)::timestamp at time zone ${appTimeZoneName()}::text)`;
-    conditions.push(sql`(
-      exists (select 1 from ${strengthSets} where ${strengthSets.workoutId} = ${workouts.id} and ${strengthSets.loggedAt} < ${cutoff})
-      or exists (select 1 from ${cardioLogs} where ${cardioLogs.workoutId} = ${workouts.id} and ${cardioLogs.loggedAt} < ${cutoff})
-    )`);
-  }
+  if (onTimeOnly) conditions.push(loggedOnTime());
   return and(...conditions)!;
+}
+
+/**
+ * SQL subquery (for aggregate rankings): one row `(user_id, days)` per user of `userIdsSql`
+ * (a `select user_id …`) with the number of distinct dates in `[start, end]` trained on time.
+ * Users without such workouts have no row.
+ */
+export function onTimeTrainedDaysByUserSql(userIdsSql: SQL, start: string, end: string): SQL {
+  return sql`select ${workouts.userId} as user_id, count(distinct ${workouts.performedOn})::int as days
+    from ${workouts}
+    where ${workouts.userId} in (${userIdsSql}) and ${workouts.performedOn} between ${start} and ${end} and ${loggedOnTime()}
+    group by ${workouts.userId}`;
 }
 
 /**

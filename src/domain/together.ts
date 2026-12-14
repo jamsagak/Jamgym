@@ -8,7 +8,7 @@
  */
 import type { AchievementCandidate } from "./achievements";
 import { addDays, isoDayOfWeek, isoWeekKey, isoWeekRange } from "./dates";
-import { RANKING_WIN_PREFIX } from "./friendsRanking";
+import { isRankingWinCode } from "./gymRankings";
 
 /** How far ahead (in days) a session can be scheduled. */
 export const INVITE_HORIZON_DAYS = 14;
@@ -30,11 +30,12 @@ export const TRAIN_TOGETHER_MISSION_XP = 30;
 
 /**
  * Codes earned by training with friends: `duo:<date>`, `duos:<n>`, `challenge:<id>`, the
- * `ranking_week_1:<week>` win and the `mission:<week>:train_together` mission.
+ * ranking wins (`ranking_month_<scope>_1:<month>`, and the earlier `ranking_week_1:<week>`) and
+ * the `mission:<week>:train_together` mission.
  */
 export function isTogetherAchievementCode(code: string): boolean {
   if (code.startsWith("duo:") || code.startsWith("duos:") || code.startsWith("challenge:")) return true;
-  if (code.startsWith(RANKING_WIN_PREFIX)) return true;
+  if (isRankingWinCode(code)) return true;
   return code.startsWith("mission:") && code.endsWith(":train_together");
 }
 

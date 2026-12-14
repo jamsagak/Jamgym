@@ -669,6 +669,8 @@ export const userPrivacy = pgTable("user_privacy", {
   bodyShareConfirmedAt: timestamp("body_share_confirmed_at", { withTimezone: true }),
   /** Appears in username search. Off → only reachable through the personal invite link. */
   discoverable: boolean("discoverable").notNull().default(true),
+  /** Appears in the branch ("Tu sede") and global gym rankings of Juntos. Off → only friends see their visits. */
+  showInGymRankings: boolean("show_in_gym_rankings").notNull().default(true),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -955,16 +957,27 @@ export const rateLimitEvents = pgTable(
  * The access QR payload is NOT stored here: /acceso asks TNT on every online open
  * and the device keeps its own offline copy.
  */
-export const tntMembershipCache = pgTable("tnt_membership_cache", {
-  userId: uuid("user_id")
-    .primaryKey()
-    .references(() => users.id, { onDelete: "cascade" }),
-  tntMemberId: text("tnt_member_id").notNull(),
-  summary: jsonb("summary").$type<TntMembershipSnapshot>().notNull(),
-  fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull(),
-  /** Last failed refresh (TNT down); newer than fetched_at → the page says the data may be old. */
-  lastErrorAt: timestamp("last_error_at", { withTimezone: true }),
-});
+export const tntMembershipCache = pgTable(
+  "tnt_membership_cache",
+  {
+    userId: uuid("user_id")
+      .primaryKey()
+      .references(() => users.id, { onDelete: "cascade" }),
+    tntMemberId: text("tnt_member_id").notNull(),
+    summary: jsonb("summary").$type<TntMembershipSnapshot>().notNull(),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull(),
+    /** Last failed refresh (TNT down); newer than fetched_at → the page says the data may be old. */
+    lastErrorAt: timestamp("last_error_at", { withTimezone: true }),
+    /**
+     * The member's home branch ("sede principal": summary.homeGym), copied out of the snapshot
+     * on every save so the branch ranking groups members in SQL. NULL when TNT gives none.
+     */
+    homeGymId: text("home_gym_id"),
+    homeGymName: text("home_gym_name"),
+    homeGymDistrict: text("home_gym_district"),
+  },
+  (t) => [index("tnt_membership_cache_home_gym_idx").on(t.homeGymId)],
+);
 
 export const TRAINER_SOURCES = ["tnt", "admin"] as const;
 export type TrainerSource = (typeof TRAINER_SOURCES)[number];
