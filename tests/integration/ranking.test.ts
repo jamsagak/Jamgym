@@ -191,11 +191,12 @@ describe.skipIf(!TEST_URL)("train together: monthly friends ranking (real databa
         total: 4,
         entries: [row("beto", false, 4, 1), row("ana", true, 2, 2), row("carla", false, 1, 3), row("dani", false, 1, 3)],
         viewer: row("ana", true, 2, 2),
+        viewerIsTrainer: false,
       });
 
       const keys = allKeys(result);
       expect(keys.has("userId")).toBe(false);
-      expect([...keys].sort()).toEqual(["count", "end", "entries", "image", "key", "metric", "month", "name", "person", "rank", "self", "start", "total", "username", "viewer"]);
+      expect([...keys].sort()).toEqual(["count", "end", "entries", "image", "key", "metric", "month", "name", "person", "rank", "self", "start", "total", "username", "viewer", "viewerIsTrainer"]);
       expect(JSON.stringify(result)).not.toContain(u.b);
     });
 
@@ -231,7 +232,7 @@ describe.skipIf(!TEST_URL)("train together: monthly friends ranking (real databa
     });
 
     it("fewer than two people → empty", async () => {
-      expect(await octoberRanking()).toEqual({ month: OCTOBER, total: 0, entries: [], viewer: null });
+      expect(await octoberRanking()).toEqual({ month: OCTOBER, total: 0, entries: [], viewer: null, viewerIsTrainer: false });
       await befriend(u.a, "ana", u.b, "beto");
       // Two people, even with nothing done yet: both are listed, tied.
       expect((await octoberRanking()).entries).toEqual([row("ana", true, 0, 1), row("beto", false, 0, 1)]);

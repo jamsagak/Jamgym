@@ -10,7 +10,8 @@
  */
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { athleteProfile, pendingTrainerRoutines, routines, tntMemberLinks, trainerMembers, users, type RoutineStatus } from "@/db/schema";
+import { athleteProfile, exercises, pendingTrainerRoutines, routines, tntMemberLinks, trainerMembers, users, type RoutineStatus } from "@/db/schema";
+import { GUIDE_IMAGE_PATH_RE } from "@/domain/exerciseGuide";
 import { goalsOf } from "@/domain/goals";
 import { currentBodyweightKg } from "@/domain/health";
 import type { MesocyclePhase } from "@/domain/periodization";
@@ -60,6 +61,8 @@ export interface TrainerMemberView {
   training: {
     profile: TrainerMemberProfile;
     routine: RoutineView | null;
+    /** Thumbnail (first guide image, or null) and cardio flag of every exercise in `routine`, by id. */
+    routineMedia: Record<string, { thumbnail: string | null; cardio: boolean }>;
     workouts: FriendWorkoutSummary[];
     prs: { exerciseName: string; weightKg: number }[];
     streak: number;
@@ -119,6 +122,14 @@ export async function getTrainerMemberView(trainer: TrainerContext, tntMemberId:
       .limit(20),
   ]);
 
+  const routineIds = [...new Set(routine?.days.flatMap((d) => d.exercises.map((e) => e.exerciseId)) ?? [])];
+  const mediaRows = routineIds.length
+    ? await db.select({ id: exercises.id, type: exercises.type, guideImages: exercises.guideImages }).from(exercises).where(inArray(exercises.id, routineIds))
+    : [];
+  const routineMedia = Object.fromEntries(
+    mediaRows.map((r) => [r.id, { thumbnail: r.guideImages?.find((path) => GUIDE_IMAGE_PATH_RE.test(path)) ?? null, cardio: r.type === "cardio" }]),
+  );
+
   const currentYear = Number(date.slice(0, 4));
   const profile: TrainerMemberProfile = {
     name: profileRow?.name || member.displayName,
@@ -142,7 +153,7 @@ export async function getTrainerMemberView(trainer: TrainerContext, tntMemberId:
   return {
     member,
     image: person ? personImage(person) : null,
-    training: { profile, routine, workouts, prs, streak, phase: cycle?.current ?? null },
+    training: { profile, routine, routineMedia, workouts, prs, streak, phase: cycle?.current ?? null },
     sent: [...pendingItems, ...sentRoutines].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()),
   };
 }

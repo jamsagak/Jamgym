@@ -16,11 +16,11 @@
  * - A routine switched mid-week starts counting on the day it became active, so that week's
  *   earlier sessions drop out of `done`.
  */
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { getDb, type DbExecutor } from "@/db/client";
-import { users, type RoutineRow } from "@/db/schema";
+import { trainerProfiles, userPrivacy, users, type RoutineRow } from "@/db/schema";
 import { isoWeekRange } from "@/domain/dates";
-import { FRIENDS_RANKING_TOP, rankFriends, type RankingMetric } from "@/domain/friendsRanking";
+import { FRIENDS_RANKING_TOP, rankFriends, rankingParticipantIds, type RankingMetric } from "@/domain/friendsRanking";
 import {
   earnsMonthlyWin,
   lastFinishedMonth,
@@ -37,8 +37,9 @@ import { getVisitDaysForUsers } from "../attendance/service";
 import { today } from "../clock";
 import { awardAchievements, hasAchievement, type UnlockedAchievement } from "../gamification/service";
 import { getActiveRoutineRow, routineStartedOn } from "../routines/repository";
+import { hasTrainerRole } from "../trainer/profiles";
 import { listFriendIds } from "../social/access";
-import { getPrivacySettingsMap } from "../social/privacy";
+import { privacySettingsFromRow } from "../social/privacy";
 import { countTrainedDaysForUsers, getTrainedDatesForUsers } from "../workouts/repository";
 import { gymRankingPlace } from "./gymRankings";
 import { getPublicPeople, type PublicPerson } from "./people";
@@ -103,25 +104,36 @@ export interface FriendsRanking {
   total: number;
   /** The first FRIENDS_RANKING_TOP rows (ties may hold more than three ranks of 1); empty below two people. */
   entries: RankingEntry[];
-  /** The viewer's own row, even far below the top (null when the ranking is empty). */
+  /** The viewer's own row, even far below the top (null when the ranking is empty or the viewer is a trainer). */
   viewer: RankingEntry | null;
+  /** The viewer holds an active trainer role: they see their friends ranked but never take part. */
+  viewerIsTrainer: boolean;
 }
 
 /**
- * The viewer plus the friends whose access includes both workouts and routine (activity
- * "nobody" turns both off): the same rule as the earlier plan-adherence ranking. Blocked
- * people are never friends (listFriendIds). Empty when nobody shares, so callers skip the
- * counts.
+ * Who takes part (domain rankingParticipantIds): the viewer plus the friends whose access
+ * includes both workouts and routine (activity "nobody" turns both off), the same rule as the
+ * earlier plan-adherence ranking, minus trainers (an active trainer_profiles row: trainers never
+ * take part in rankings, owner rule). A trainer viewer sees their friends ranked without a row
+ * of their own. Blocked people are never friends (listFriendIds). Privacy and the trainer role
+ * of every friend come from ONE query; the viewer's own role is the per-request memoised
+ * hasTrainerRole (TabTopBar already read it on page renders). `ids` is empty when fewer than two
+ * take part, so callers skip the counts.
  */
-async function rankingParticipants(viewerId: string, db: DbExecutor): Promise<string[]> {
-  const friendIds = await listFriendIds(viewerId, db);
-  if (!friendIds.length) return [];
-  const settings = await getPrivacySettingsMap(friendIds, db);
-  const sharing = friendIds.filter((id) => {
-    const access = decideProfileAccess("friends", settings.get(id)!);
-    return access.workouts && access.routine;
+async function rankingParticipants(viewerId: string, db: DbExecutor): Promise<{ ids: string[]; viewerIsTrainer: boolean }> {
+  const [friendIds, viewerIsTrainer] = await Promise.all([listFriendIds(viewerId, db), hasTrainerRole(db, viewerId)]);
+  if (!friendIds.length) return { ids: [], viewerIsTrainer };
+  const rows = await db
+    .select({ id: users.id, privacy: userPrivacy, trainer: sql<boolean>`${trainerProfiles.userId} is not null` })
+    .from(users)
+    .leftJoin(userPrivacy, eq(userPrivacy.userId, users.id))
+    .leftJoin(trainerProfiles, and(eq(trainerProfiles.userId, users.id), isNull(trainerProfiles.revokedAt)))
+    .where(inArray(users.id, friendIds));
+  const friends = rows.map((r) => {
+    const access = decideProfileAccess("friends", privacySettingsFromRow(r.privacy ?? undefined));
+    return { id: r.id, sharing: access.workouts && access.routine, trainer: r.trainer === true };
   });
-  return sharing.length ? [viewerId, ...sharing] : [];
+  return { ids: rankingParticipantIds(viewerId, viewerIsTrainer, friends), viewerIsTrainer };
 }
 
 /**
@@ -151,8 +163,8 @@ async function rankParticipants(viewerId: string, ids: string[], range: RankingM
  */
 export async function getFriendsRanking(viewerId: string, date: string = today(), db: DbExecutor = getDb()): Promise<FriendsRanking> {
   const month = rankingMonth(date);
-  const empty: FriendsRanking = { month, total: 0, entries: [], viewer: null };
-  const ids = await rankingParticipants(viewerId, db);
+  const { ids, viewerIsTrainer } = await rankingParticipants(viewerId, db);
+  const empty: FriendsRanking = { month, total: 0, entries: [], viewer: null, viewerIsTrainer };
   if (ids.length < 2) return empty;
   const ranked = await rankParticipants(viewerId, ids, month, db);
   if (ranked.length < 2) return empty;
@@ -163,13 +175,14 @@ export async function getFriendsRanking(viewerId: string, date: string = today()
     total: ranked.length,
     entries: ranked.slice(0, FRIENDS_RANKING_TOP).map(toEntry),
     viewer: mine ? toEntry(mine) : null,
+    viewerIsTrainer,
   };
 }
 
-/** The viewer's place in the friends ranking of `month` (null when nobody shares). */
+/** The viewer's place in the friends ranking of `month` (null when nobody shares or the viewer is a trainer). */
 async function friendsRankingPlace(viewerId: string, month: RankingMonth, db: DbExecutor) {
-  const ids = await rankingParticipants(viewerId, db);
-  if (ids.length < 2) return null;
+  const { ids, viewerIsTrainer } = await rankingParticipants(viewerId, db);
+  if (viewerIsTrainer || ids.length < 2) return null;
   const ranked = await rankParticipants(viewerId, ids, month, db);
   const me = ranked.find((e) => e.self);
   return me ? { rank: me.rank, score: me.score, participants: ranked.length } : null;
@@ -195,7 +208,8 @@ async function claimMonthCheck(db: DbExecutor, viewerId: string, monthKey: strin
  * Lazily awards the viewer the monthly "Puesto 1" achievements of the last finished calendar
  * month before `date`, for the friends, sede and global rankings (no cron: called when the
  * viewer opens Juntos). Only the viewer is checked; a tied person gets theirs when they open
- * it. Each month is checked ONCE per person (users.ranking_checked_month): later loads cost one
+ * it. Trainers never win: they take part in no ranking, so the best member who is not a
+ * trainer is the #1. Each month is checked ONCE per person (users.ranking_checked_month): later loads cost one
  * UPDATE that changes nothing. Best effort: visits TNT syncs after that check (someone who had
  * not opened the app since the month ended) do not reopen it; a check that fails is released so
  * the next load retries. The sede ranking uses the viewer's CURRENT home branch (no branch

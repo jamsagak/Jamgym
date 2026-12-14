@@ -10,6 +10,7 @@ import {
   consistencyChallenges,
   friendships,
   notifications,
+  routines,
   trainerProfiles,
   trainingInvites,
   userBlocks,
@@ -56,6 +57,8 @@ interface NotificationContext {
   session: { date: string; time: string; open: boolean } | null;
   /** Weeks of the challenge behind challenge_*. */
   challengeWeeks: number | null;
+  /** trainer_routine: the routine adjusts the person's current one ("ajustó tu rutina"). */
+  adjustedRoutine?: boolean;
 }
 
 const SESSION_TYPES: NotificationType[] = ["session_invite", "session_accepted", "session_cancelled", "session_declined", "duo_completed"];
@@ -65,7 +68,7 @@ function describe(
   type: NotificationType,
   actorName: string | null,
   actorUsername: string | null,
-  { request, session, challengeWeeks }: NotificationContext,
+  { request, session, challengeWeeks, adjustedRoutine = false }: NotificationContext,
 ): { text: string; href: string } {
   const sessions = "/juntos#sesiones";
   const challenges = "/juntos#retos";
@@ -85,7 +88,10 @@ function describe(
       return { text: `${who} ha copiado tu rutina.`, href: profile };
     case "trainer_routine":
       // Never carries membership data (code, QR): only who prepared the routine.
-      return { text: `Tu entrenador${actorName ? ` ${actorName}` : ""} te preparó una rutina.`, href: "/rutina#propuestas" };
+      return {
+        text: `Tu entrenador${actorName ? ` ${actorName}` : ""} ${adjustedRoutine ? "ajustó tu rutina" : "te preparó una rutina"}.`,
+        href: "/rutina#propuestas",
+      };
     case "session_invite":
       if (session?.open) return { text: `${who} te invita a entrenar${on}${at}.`, href: sessions };
       return { text: `${who} te invitó a entrenar${on}.`, href: sessions };
@@ -156,12 +162,15 @@ export async function listNotifications(userId: string, limit = NOTIFICATION_KEE
       sessionTime: trainingInvites.sessionTime,
       sessionStatus: trainingInvites.status,
       challengeWeeks: consistencyChallenges.weeks,
+      adjustsRoutineId: routines.adjustsRoutineId,
     })
     .from(notifications)
     .leftJoin(users, eq(users.id, notifications.actorUserId))
     // Trainers appear under their gym display name (as on the proposal cards), not their Google name.
     .leftJoin(trainerProfiles, and(eq(notifications.type, "trainer_routine"), eq(trainerProfiles.userId, notifications.actorUserId)))
     .leftJoin(friendships, and(eq(notifications.type, "friend_request"), eq(friendships.id, notifications.entityId)))
+    // The proposal behind a trainer_routine (only to tell "ajustó tu rutina" from "te preparó una rutina").
+    .leftJoin(routines, and(eq(notifications.type, "trainer_routine"), eq(routines.id, notifications.entityId), eq(routines.userId, notifications.userId)))
     .leftJoin(trainingInvites, and(inArray(notifications.type, SESSION_TYPES), eq(trainingInvites.id, notifications.entityId)))
     .leftJoin(consistencyChallenges, and(inArray(notifications.type, CHALLENGE_TYPES), eq(consistencyChallenges.id, notifications.entityId)))
     .where(and(eq(notifications.userId, userId), actorNotBlocked))
@@ -187,6 +196,7 @@ export async function listNotifications(userId: string, limit = NOTIFICATION_KEE
         request,
         session: r.sessionDate && r.sessionTime ? sessionContext(r.sessionDate, r.sessionTime, r.sessionStatus, todayStr) : null,
         challengeWeeks: r.challengeWeeks ?? null,
+        adjustedRoutine: r.adjustsRoutineId !== null,
       }),
     };
   });

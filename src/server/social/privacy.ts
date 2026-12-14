@@ -8,7 +8,7 @@ import { UserFacingError } from "../errors";
 import { memoizePoolRead } from "../requestMemo";
 
 /** A stored row as settings; no row means the defaults. */
-function toSettings(row: UserPrivacyRow | undefined): PrivacySettings {
+export function privacySettingsFromRow(row: UserPrivacyRow | undefined): PrivacySettings {
   if (!row) return { ...DEFAULT_PRIVACY };
   return {
     activityVisibility: (ACTIVITY_VISIBILITY as readonly string[]).includes(row.activityVisibility) ? row.activityVisibility : "friends",
@@ -28,7 +28,7 @@ const privacyRowOf = memoizePoolRead(async (db: DbExecutor, userId: string): Pro
 });
 
 export async function getPrivacySettings(userId: string, db: DbExecutor = getDb()): Promise<PrivacySettings> {
-  return toSettings(await privacyRowOf(db, userId));
+  return privacySettingsFromRow(await privacyRowOf(db, userId));
 }
 
 /** Settings of several users at once, in one query (missing rows → defaults). */
@@ -37,7 +37,7 @@ export async function getPrivacySettingsMap(userIds: string[], db: DbExecutor = 
   if (!ids.length) return new Map();
   const rows = await db.select().from(userPrivacy).where(inArray(userPrivacy.userId, ids));
   const byUser = new Map(rows.map((r) => [r.userId, r]));
-  return new Map(ids.map((id) => [id, toSettings(byUser.get(id))]));
+  return new Map(ids.map((id) => [id, privacySettingsFromRow(byUser.get(id))]));
 }
 
 export const updatePrivacySchema = z

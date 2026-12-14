@@ -218,6 +218,13 @@
       "when": 1797225923659,
       "tag": "0030_gym_rankings_speed",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797225983659,
+      "tag": "0031_trainer_routine_adjust",
+      "breakpoints": true
     }
   ]
 }

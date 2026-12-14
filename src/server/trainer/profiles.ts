@@ -13,6 +13,7 @@ import { trainerProfiles, users, type TrainerProfileRow } from "@/db/schema";
 import { staffGrantsTrainer, trainerRoleState, withinOfflineGrace } from "@/domain/trainerAccess";
 import { normalizeEmail } from "@/lib/auth";
 import { UserFacingError } from "../errors";
+import { memoizePoolRead } from "../requestMemo";
 import { getTntGateway } from "../tnt/gateway";
 import { isTntError, type TntStaff } from "../tnt/port";
 import type { AppUser } from "../users/service";
@@ -105,6 +106,16 @@ export async function getTrainerContext(user: Pick<AppUser, "id" | "email" | "na
   }
   return toContext(row, user.name);
 }
+
+/**
+ * Cheap "show the trainer shortcut?" check for the top bar: the local trainer_profiles row only
+ * (never TNT; memoised per request). True while the role is not revoked, also when it is due for
+ * re-verification: /entrenador re-verifies with TNT on open and hides itself if TNT revoked it.
+ */
+export const hasTrainerRole = memoizePoolRead(async (db: DbExecutor, userId: string): Promise<boolean> => {
+  const state = trainerRoleState(await getTrainerProfileRow(userId, db), new Date());
+  return state === "active" || state === "needs_reverify";
+});
 
 export async function requireTrainer(user: Pick<AppUser, "id" | "email" | "name">): Promise<TrainerContext> {
   const context = await getTrainerContext(user);

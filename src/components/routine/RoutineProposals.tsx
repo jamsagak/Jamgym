@@ -11,6 +11,8 @@ export interface ProposalItem {
   id: string;
   name: string;
   trainerName: string | null;
+  /** It adjusts the member's current routine rather than being a new one. */
+  adjusted: boolean;
   days: { dayOfWeek: number; dayName: string; title: string; exercises: number }[];
 }
 
@@ -43,8 +45,10 @@ export function RoutineProposals({ proposals }: { proposals: ProposalItem[] }) {
         <article key={p.id} className="card-hero flex flex-col gap-4">
           <div>
             <p className="t-eyebrow flex items-center gap-1.5">
-              <ClipboardList className="size-4" strokeWidth={1.75} aria-hidden="true" /> Rutina de tu entrenador
+              <ClipboardList className="size-4" strokeWidth={1.75} aria-hidden="true" />{" "}
+              {p.adjusted ? "Tu entrenador" : "Rutina de tu entrenador"}
               {p.trainerName ? ` ${p.trainerName}` : ""}
+              {p.adjusted ? " ajustó tu rutina" : ""}
             </p>
             <p className="t-title mt-2 text-[22px]">{p.name}</p>
           </div>
@@ -81,7 +85,11 @@ export function RoutineProposals({ proposals }: { proposals: ProposalItem[] }) {
       {confirming?.accept && (
         <BottomSheet
           title={`¿Usar «${confirming.proposal.name}»?`}
-          subtitle="Sustituye tu rutina activa y empieza un ciclo nuevo esta semana. La actual queda en Rutinas guardadas."
+          subtitle={
+            confirming.proposal.adjusted
+              ? "Tu rutina pasa a ser la versión ajustada y empieza un ciclo nuevo esta semana. La anterior queda en Rutinas guardadas."
+              : "Sustituye tu rutina activa y empieza un ciclo nuevo esta semana. La actual queda en Rutinas guardadas."
+          }
           onClose={() => setConfirming(null)}
           footer={
             <div className="flex gap-2">

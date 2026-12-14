@@ -2,7 +2,7 @@ import { Trophy, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { friendsBoardRows, rankingCountLabel } from "@/domain/friendsRanking";
-import { placeLabel } from "@/domain/gymRankings";
+import { placeLabel, TRAINER_RANKING_NOTE } from "@/domain/gymRankings";
 import type { FriendsRanking as FriendsRankingData, RankingEntry } from "@/server/together/ranking";
 import { personLabel, shortPersonLabel } from "./format";
 import { RankingList, RankingPodium, ViewerOutsideRow, type BoardRow } from "./RankingBoard";
@@ -31,7 +31,7 @@ function toRow(e: RankingEntry): BoardRow {
  * in the current month, like the sede and global ones: a podium of bars (every person when they
  * fit in five, otherwise the top three), the list down to the tenth, and the viewer's own row
  * below it when they are further down ("Puesto 37 de 150"). The viewer's row says "Tú" and is
- * highlighted.
+ * highlighted. A trainer sees their friends ranked with a note instead of a row of their own.
  */
 export function FriendsRanking({ ranking, monthLabel }: { ranking: FriendsRankingData; monthLabel: string }) {
   if (!hasRanking(ranking)) {
@@ -39,7 +39,11 @@ export function FriendsRanking({ ranking, monthLabel }: { ranking: FriendsRankin
       <EmptyState
         icon={Trophy}
         title="Aún sin ranking"
-        body="Aparece cuando tienes al menos un amigo que comparta su rutina y sus entrenos."
+        body={
+          ranking.viewerIsTrainer
+            ? `Aparece cuando al menos dos de tus amigos comparten su rutina y sus entrenos. ${TRAINER_RANKING_NOTE}`
+            : "Aparece cuando tienes al menos un amigo que comparta su rutina y sus entrenos."
+        }
         action={
           <Link href="/juntos?tab=amigos" className="btn-secondary btn-sm">
             <UserPlus className="size-4" strokeWidth={1.75} aria-hidden="true" /> Invitar amigos
@@ -56,10 +60,14 @@ export function FriendsRanking({ ranking, monthLabel }: { ranking: FriendsRankin
   const max = Math.max(...rows.map((r) => r.count));
   return (
     <>
-      {ranking.viewer && (
-        <p className="t-meta px-1">
-          Tú: <span className="font-semibold text-ink">{placeLabel(ranking.viewer.rank, ranking.total)}</span>
-        </p>
+      {ranking.viewerIsTrainer ? (
+        <p className="t-meta px-1">{TRAINER_RANKING_NOTE}</p>
+      ) : (
+        ranking.viewer && (
+          <p className="t-meta px-1">
+            Tú: <span className="font-semibold text-ink">{placeLabel(ranking.viewer.rank, ranking.total)}</span>
+          </p>
+        )
       )}
       <RankingPodium rows={podium} max={max} label={`Podio de amigos: ${monthLabel}`} />
       {rest.length > 0 && <RankingList rows={rest} label="Resto del ranking de amigos" />}

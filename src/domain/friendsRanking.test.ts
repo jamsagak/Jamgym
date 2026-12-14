@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { barHeightPercent, friendsBoardRows, FRIENDS_RANKING_TOP, MIN_BAR_PERCENT, rankFriends, rankingCountLabel, rankingScore } from "./friendsRanking";
+import {
+  barHeightPercent,
+  friendsBoardRows,
+  FRIENDS_RANKING_TOP,
+  MIN_BAR_PERCENT,
+  rankFriends,
+  rankingCountLabel,
+  rankingParticipantIds,
+  rankingScore,
+} from "./friendsRanking";
 
 const visits = (key: string, visitDays: number, trainedDays = 0) => ({ key, visitDays, trainedDays });
 const workouts = (key: string, trainedDays: number) => ({ key, visitDays: null, trainedDays });
@@ -133,5 +142,25 @@ describe("rankingCountLabel", () => {
     expect(rankingCountLabel(4, "visits")).toBe("4 visitas");
     expect(rankingCountLabel(1, "workouts")).toBe("1 entrenamiento");
     expect(rankingCountLabel(3, "workouts")).toBe("3 entrenamientos");
+  });
+});
+
+describe("rankingParticipantIds", () => {
+  const friend = (id: string, sharing = true, trainer = false) => ({ id, sharing, trainer });
+
+  it("the viewer plus the sharing friends; nothing below two people", () => {
+    expect(rankingParticipantIds("me", false, [friend("a"), friend("b", false), friend("c")])).toEqual(["me", "a", "c"]);
+    expect(rankingParticipantIds("me", false, [friend("a", false)])).toEqual([]);
+    expect(rankingParticipantIds("me", false, [])).toEqual([]);
+  });
+
+  it("trainer friends never take part, so a friend who is a trainer leaves the viewer alone", () => {
+    expect(rankingParticipantIds("me", false, [friend("a", true, true), friend("b")])).toEqual(["me", "b"]);
+    expect(rankingParticipantIds("me", false, [friend("a", true, true)])).toEqual([]);
+  });
+
+  it("a trainer viewer sees only their friends, and needs two of them", () => {
+    expect(rankingParticipantIds("me", true, [friend("a"), friend("b"), friend("c", true, true)])).toEqual(["a", "b"]);
+    expect(rankingParticipantIds("me", true, [friend("a"), friend("b", false)])).toEqual([]);
   });
 });

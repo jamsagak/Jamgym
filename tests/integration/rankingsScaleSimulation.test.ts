@@ -13,7 +13,9 @@
  * late-logged workouts (trained days break ties), ~5% opted out of the gym rankings, ~3% with
  * activity "nobody", revoked and re-linked links, lapsed memberships, missing snapshots, and
  * friends graphs (viewers with 0, 1, 50 and 300 friends, 40 pending requests received, sent
- * and declined requests, blocks both ways, one accepted friendship that survived a block).
+ * and declined requests, blocks both ways, one accepted friendship that survived a block), and a
+ * handful of trainers (active trainer_profiles rows, a revoked one, a trainer viewer), who never
+ * take part in any ranking.
  *
  * Every ranking is compared with an independent JS reference computed over the same seeded
  * data. Tests whose name starts with "BUG" assert the correct behavior and fail on purpose
@@ -87,6 +89,8 @@ const LAST = ["Quispe", "Flores", "Sánchez", "Rodríguez", "García", "Mamani",
 
 type LinkState = "active" | "revoked" | "relinked" | "none";
 type CacheState = "ok" | "lapsed" | "missing";
+/** Trainer role: "active" never takes part in rankings; "revoked" takes part again. */
+type TrainerState = "none" | "active" | "revoked";
 
 interface Sim {
   key: string;
@@ -104,6 +108,7 @@ interface Sim {
   shareWorkouts: boolean;
   visits: string[];
   workouts: { date: string; late: boolean }[];
+  trainer: TrainerState;
 }
 
 function mulberry32(seed: number): () => number {
@@ -209,6 +214,8 @@ class Reference {
   }
 
   listed = (m: Sim) => m.activity !== "nobody" && m.showInGym;
+  /** Trainers (active role) never take part in any ranking. */
+  trainer = (m: Sim) => m.trainer === "active";
 
   gym(viewerId: string, scope: "sede" | "global", date: string) {
     const viewer = this.byId.get(viewerId)!;
@@ -222,7 +229,13 @@ class Reference {
       return !!vb.district && !!m.branch.district && m.branch.district.toLowerCase() === vb.district.toLowerCase();
     };
     const eligible = this.members.filter(
-      (m) => this.linked(m) && m.cache !== "lapsed" && this.listed(m) && !this.blocked(m.id, viewerId) && (scope === "global" || sameSede(m)),
+      (m) =>
+        this.linked(m) &&
+        m.cache !== "lapsed" &&
+        this.listed(m) &&
+        !this.trainer(m) &&
+        !this.blocked(m.id, viewerId) &&
+        (scope === "global" || sameSede(m)),
     );
     const scored = eligible.map((m) => ({ m, score: this.visitDays(m, month), trained: this.trainedDays(m, month) }));
     const better = (a: { score: number; trained: number }, b: { score: number; trained: number }) =>
@@ -276,10 +289,11 @@ class Reference {
     const month = monthOf(date);
     const sharing = this.friendsOf(viewerId).filter((id) => {
       const m = this.byId.get(id)!;
-      return m.activity !== "nobody" && m.shareWorkouts && m.shareRoutine;
+      return m.activity !== "nobody" && m.shareWorkouts && m.shareRoutine && !this.trainer(m);
     });
     if (!sharing.length) return [];
-    const ids = [viewerId, ...sharing];
+    // A trainer viewer sees their friends ranked without a row of their own.
+    const ids = this.trainer(this.byId.get(viewerId)!) ? sharing : [viewerId, ...sharing];
     const scored = ids.map((id) => {
       const m = this.byId.get(id)!;
       const visits = this.linked(m) ? this.visitDays(m, month) : null;
@@ -296,7 +310,7 @@ class Reference {
   /** Sede / global "Puesto 1" the claimant should get for the month of `monthDate`. */
   expectedGymWins(claimantId: string, monthDate: string): string[] {
     const m = this.byId.get(claimantId)!;
-    if (!this.linked(m) || !this.listed(m)) return [];
+    if (!this.linked(m) || !this.listed(m) || this.trainer(m)) return [];
     const key = monthOf(monthDate).key;
     const wins: string[] = [];
     for (const scope of ["sede", "global"] as const) {
@@ -367,6 +381,7 @@ function buildPopulation() {
       shareWorkouts: true,
       visits: [],
       workouts: [],
+      trainer: "none",
       ...overrides,
     };
     members.push(m);
@@ -537,7 +552,37 @@ function buildPopulation() {
     if (a.id !== b.id) block(a, b);
   }
 
-  return { members, s, graph, search: { searchFriend, searchPending, searchBlocked } };
+  // ---- Trainers (after the graph, so the rest of the seeded population stays the same) --------
+  // Would be #1 of San Miguel and global (31 visits, 30 trained days) if trainers took part.
+  const trainerTop = make("trainerTop", SAN_MIGUEL, { visits: days(31), workouts: onTime(30), trainer: "active" });
+  // Would beat novChamp in November.
+  const novTrainer = make("novTrainer", SANTA_ANITA, { visits: days(28, nov), trainer: "active" });
+  // A revoked trainer takes part again (20 visits: below the max-attendance group).
+  const trainerRevoked = make("trainerRevoked", SJL, { visits: days(20), workouts: onTime(4), trainer: "revoked" });
+  // A trainer viewer with friends: sees the rankings without a row of their own.
+  const vTrainer = make("vTrainer", SAN_MIGUEL, { visits: days(27), workouts: onTime(6), trainer: "active" });
+  accept(vTrainer, s.champA);
+  accept(vTrainer, trainerTop);
+  let nTrainer = 0;
+  for (const m of general) {
+    if (nTrainer >= 12) break;
+    if (!viewers.has(m.id) && accept(vTrainer, m)) nTrainer += 1;
+  }
+  // A few general members are trainers (deterministic picks, no extra randomness), among them
+  // friends of v300 and v50 so the friends rankings leave them out too.
+  const friendOf = (viewer: Sim, skip: number) =>
+    general.filter((m) => m.activity === "friends" && m.shareRoutine && m.shareWorkouts && graph.accepted.has(pairKey(m.id, viewer.id)))[skip];
+  for (const m of [general[101], general[702], general[1303], general[1904], general[2505], friendOf(s.v300, 3), friendOf(s.v300, 40), friendOf(s.v50, 2)]) {
+    if (m && m.id !== searchFriend.id) m.trainer = "active";
+  }
+  if (general[2806]) general[2806].trainer = "revoked";
+
+  return {
+    members,
+    s: { ...s, trainerTop, novTrainer, trainerRevoked, vTrainer },
+    graph,
+    search: { searchFriend, searchPending, searchBlocked },
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -718,6 +763,12 @@ describe.skipIf(!TEST_URL)("rankings and friends at gym scale (simulation, real 
         shareWorkouts: m.shareWorkouts,
       }));
     await insertChunked(privacyRows, (c) => db.insert(schema.userPrivacy).values(c));
+    await insertChunked(
+      members
+        .filter((m) => m.trainer !== "none")
+        .map((m) => ({ userId: m.id, source: "admin" as const, revokedAt: m.trainer === "revoked" ? longAgo : null })),
+      (c) => db.insert(schema.trainerProfiles).values(c),
+    );
     const respondedAt = new Date("2026-10-01T12:00:00Z");
     const friendshipRows: (typeof schema.friendships.$inferInsert)[] = [
       ...[...graph.accepted].map((k) => {
@@ -757,6 +808,8 @@ describe.skipIf(!TEST_URL)("rankings and friends at gym scale (simulation, real 
       relinked: members.filter((m) => m.link === "relinked").length,
       lapsed: members.filter((m) => m.cache === "lapsed" && ref.linked(m)).length,
       missingSnapshot: members.filter((m) => m.cache === "missing" && ref.linked(m)).length,
+      trainersActive: members.filter((m) => m.trainer === "active").length,
+      trainersRevoked: members.filter((m) => m.trainer === "revoked").length,
       friendships: graph.accepted.size,
       pending: graph.pending.size,
       blocks: graph.blocks.size,
@@ -920,12 +973,40 @@ describe.skipIf(!TEST_URL)("rankings and friends at gym scale (simulation, real 
       expect(await gym.gymRankingPlace(s.vLapsed.id, "sede", result.month)).toBeNull();
     });
 
+    it("trainers are in no ranking (rows, totals, own row); a revoked trainer takes part again", async () => {
+      const { s, members } = pop;
+      const trainerIds = new Set(members.filter((m) => ref.trainer(m)).map((m) => m.id));
+      expect(trainerIds.size).toBeGreaterThanOrEqual(8);
+      for (const [viewer, scope] of [
+        [s.v0, "global"],
+        [s.v0, "sede"],
+        [s.v300, "global"],
+      ] as const) {
+        const expected = ref.gym(viewer.id, scope, DEC);
+        expect(expected.rows.some((r) => trainerIds.has(r.id))).toBe(false);
+        expect((await okRanking(viewer.id, scope)).total).toBe(expected.total);
+      }
+      // A trainer viewer: the same table, no own row, no place.
+      for (const scope of ["sede", "global"] as const) {
+        const result = await okRanking(s.vTrainer.id, scope);
+        const expected = ref.gym(s.vTrainer.id, scope, DEC);
+        expect({ total: result.total, top: result.top.map(actual), viewer: result.viewer }).toEqual({ total: expected.total, top: expected.top, viewer: null });
+        expect(await gym.gymRankingPlace(s.vTrainer.id, scope, result.month)).toBeNull();
+      }
+      expect(await gym.getGymRankingAccess(s.vTrainer.id)).toMatchObject({ listed: false, trainer: true });
+      expect(await gym.gymRankingPlace(s.trainerTop.id, "global", monthOf(DEC))).toBeNull();
+      // The revoked trainer is ranked like any member.
+      const revoked = ref.gym(s.trainerRevoked.id, "global", DEC).viewer!;
+      expect(await gym.gymRankingPlace(s.trainerRevoked.id, "global", monthOf(DEC))).toMatchObject({ rank: revoked.rank, score: revoked.count });
+    }, 30_000);
+
     it("friends ranking with 0, 1, 50 and 300 friends matches the reference", async () => {
       const { s } = pop;
       const tuple = (e: { person: { username: string }; rank: number; count: number; metric: string; self: boolean }) =>
         [e.person.username, e.rank, e.count, e.metric, e.self] as const;
-      for (const v of [s.v0, s.v1, s.v50, s.v300]) {
+      for (const v of [s.v0, s.v1, s.v50, s.v300, s.vTrainer]) {
         const result = await ranking.getFriendsRanking(v.id, DEC);
+        expect({ who: v.key, viewerIsTrainer: result.viewerIsTrainer }).toEqual({ who: v.key, viewerIsTrainer: ref.trainer(v) });
         const expected = ref.friendsRanking(v.id, DEC);
         const ranked = expected.length >= 2;
         // Only the top 10 and the viewer's own row leave the server, however many friends.
@@ -999,6 +1080,9 @@ describe.skipIf(!TEST_URL)("rankings and friends at gym scale (simulation, real 
           s.v0,
           s.v300,
           s.vAnnex,
+          s.trainerTop,
+          s.vTrainer,
+          s.trainerRevoked,
           ...top,
           ...randoms,
         ]),
@@ -1012,6 +1096,8 @@ describe.skipIf(!TEST_URL)("rankings and friends at gym scale (simulation, real 
       expect(ref.expectedGymWins(s.champA.id, "2026-12-15")).toEqual(["ranking_month_branch_1:2026-12", "ranking_month_global_1:2026-12"]);
       expect(ref.expectedGymWins(s.champB.id, "2026-12-15")).toEqual(["ranking_month_branch_1:2026-12", "ranking_month_global_1:2026-12"]);
       expect(ref.expectedGymWins(s.maxLO.id, "2026-12-15")).toEqual(["ranking_month_branch_1:2026-12"]);
+      // trainerTop had the best December of all but trainers never win.
+      expect(ref.expectedGymWins(s.trainerTop.id, "2026-12-15")).toEqual([]);
       // Awarded once.
       expect(gymCodes(await ranking.claimLastMonthRankingWins(s.champA.id, IN_JANUARY))).toEqual([]);
       const rows = await rawSql<{ n: number }[]>`select count(*)::int as n from achievements where user_id = ${s.champA.id} and code in ('ranking_month_branch_1:2026-12', 'ranking_month_global_1:2026-12')`;
@@ -1020,10 +1106,12 @@ describe.skipIf(!TEST_URL)("rankings and friends at gym scale (simulation, real 
 
     it("November (claimed in December): the November leaders only", async () => {
       const { s } = pop;
-      for (const c of [s.novChamp, s.novRunner, s.champA, s.boundary, s.v0]) {
+      for (const c of [s.novTrainer, s.novChamp, s.novRunner, s.champA, s.boundary, s.v0]) {
         const unlocked = await ranking.claimLastMonthRankingWins(c.id, IN_DECEMBER);
         expect({ who: c.key, codes: gymCodes(unlocked) }).toEqual({ who: c.key, codes: ref.expectedGymWins(c.id, "2026-11-15") });
       }
+      // novTrainer had more November visits, but trainers never win: novChamp is #1.
+      expect(ref.expectedGymWins(s.novTrainer.id, "2026-11-15")).toEqual([]);
       expect(ref.expectedGymWins(s.novChamp.id, "2026-11-15")).toEqual(["ranking_month_branch_1:2026-11", "ranking_month_global_1:2026-11"]);
       expect(ref.expectedGymWins(s.novRunner.id, "2026-11-15")).toEqual(["ranking_month_branch_1:2026-11"]);
     }, 30_000);

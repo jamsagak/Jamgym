@@ -10,6 +10,9 @@
  * - Order: score desc, then trained days desc. Equal on both → same rank (standard competition
  *   ranking 1, 2, 2, 4); inside a tie, the stable `key` (username) only orders the rows.
  * - Shown: the first FRIENDS_RANKING_TOP rows and the viewer's own row (never the whole list).
+ * - Trainers (an active trainer role) train too but never take part in any ranking (owner rule):
+ *   trainer friends are left out, and a trainer viewer sees their friends ranked without a row
+ *   of their own (rankingParticipantIds).
  */
 import { GYM_RANKING_TOP, gymBoardRows } from "./gymRankings";
 
@@ -19,6 +22,26 @@ export const PODIUM_MAX_BARS = 5;
 export const PODIUM_TOP = 3;
 /** Shortest bar (percent of the tallest), so a score of 0 is still visible. */
 export const MIN_BAR_PERCENT = 12;
+
+/** A friend of the viewer as the ranking sees them. */
+export interface RankingFriend {
+  id: string;
+  /** Their privacy lets friends see both their workouts and their routine. */
+  sharing: boolean;
+  /** They hold an active trainer role (trainers never take part in rankings). */
+  trainer: boolean;
+}
+
+/**
+ * Who takes part in the viewer's friends ranking: the viewer (unless they are a trainer) and
+ * the sharing friends who are not trainers. Empty when fewer than two people would take part,
+ * so callers skip the counts.
+ */
+export function rankingParticipantIds(viewerId: string, viewerIsTrainer: boolean, friends: readonly RankingFriend[]): string[] {
+  const others = friends.filter((f) => f.sharing && !f.trainer && f.id !== viewerId).map((f) => f.id);
+  const ids = viewerIsTrainer ? others : others.length ? [viewerId, ...others] : [];
+  return ids.length >= 2 ? ids : [];
+}
 
 /** What a person's score counts. */
 export type RankingMetric = "visits" | "workouts";

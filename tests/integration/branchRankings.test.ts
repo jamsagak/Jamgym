@@ -9,8 +9,11 @@
  * username) and friends shown normally; payloads without ids, emails, member codes or brand
  * names; privacy (activity "nobody", the "Aparecer en rankings de sede y global" opt-out, blocks,
  * revoked links, lapsed memberships); the viewer's own position outside the top 10; viewers
- * without a link, without a branch yet, or with TNT off; the migration backfill; and the
- * monthly wins of the last finished month (sede and global need three people; ties all win).
+ * without a link, without a branch yet, or with TNT off; the migration backfill; the monthly
+ * wins of the last finished month (sede and global need three people; ties all win); and
+ * trainers (active trainer_profiles row), who never take part: left out of rows, totals and
+ * wins (the next member is #1), a trainer viewer sees the table without a row of their own, and
+ * a revoked trainer takes part again.
  */
 import { readFileSync } from "node:fs";
 import { and, eq, sql } from "drizzle-orm";
@@ -112,6 +115,11 @@ describe.skipIf(!TEST_URL)("sede and global gym rankings (real database)", () =>
 
   const brief = (e: { rank: number; count: number; name: string; self: boolean }) => [e.name, e.rank, e.count, e.self];
 
+  /** Gives `userId` an active trainer role (granted by an admin: never re-verified with TNT). */
+  const makeTrainer = (userId: string) => db.insert(schema.trainerProfiles).values({ userId, source: "admin" });
+  const revokeTrainerRole = (userId: string) =>
+    db.update(schema.trainerProfiles).set({ revokedAt: new Date() }).where(eq(schema.trainerProfiles.userId, userId));
+
   /** `db` that counts the queries started through it (select builders and raw executes). */
   function countingDb() {
     let n = 0;
@@ -175,7 +183,7 @@ describe.skipIf(!TEST_URL)("sede and global gym rankings (real database)", () =>
     vi.setSystemTime(NOW);
     gatewayModule.setTntGatewayForTests(testGateway("test"));
     await db.execute(
-      sql`truncate table gym_visits, tnt_membership_cache, tnt_member_links, workouts, notifications, friendships, user_blocks, user_privacy, achievements cascade`,
+      sql`truncate table gym_visits, tnt_membership_cache, tnt_member_links, workouts, notifications, friendships, user_blocks, user_privacy, achievements, trainer_profiles cascade`,
     );
     // Users persist between tests: forget which month's wins were already checked.
     await db.update(schema.users).set({ rankingCheckedMonth: null });
@@ -336,7 +344,7 @@ describe.skipIf(!TEST_URL)("sede and global gym rankings (real database)", () =>
         .set({ summary: snapshot("m-lapsed", SAN_MIGUEL, false) as never })
         .where(eq(schema.tntMembershipCache.userId, u.a));
       const access = await gym.getGymRankingAccess(u.a);
-      expect(access).toEqual({ tnt: "linked", branch: { id: "gym-sm", district: "San Miguel", label: "San Miguel" }, listed: false, membershipCurrent: false });
+      expect(access).toEqual({ tnt: "linked", branch: { id: "gym-sm", district: "San Miguel", label: "San Miguel" }, listed: false, membershipCurrent: false, trainer: false });
       const result = await gym.getGymRanking(u.a, "sede", undefined, undefined, access);
       if (result.state !== "ok") throw new Error(result.state);
       expect(result.viewer).toBeNull();
@@ -346,12 +354,69 @@ describe.skipIf(!TEST_URL)("sede and global gym rankings (real database)", () =>
 
     it("an opted-out viewer still sees the table, without themselves", async () => {
       await privacy.updatePrivacySettings(u.a, { showInGymRankings: false });
-      expect(await gym.getGymRankingAccess(u.a)).toEqual({ tnt: "linked", branch: { id: "gym-sm", district: "San Miguel", label: "San Miguel" }, listed: false, membershipCurrent: true });
+      expect(await gym.getGymRankingAccess(u.a)).toEqual({ tnt: "linked", branch: { id: "gym-sm", district: "San Miguel", label: "San Miguel" }, listed: false, membershipCurrent: true, trainer: false });
       const result = await okRanking(u.a, "sede");
       expect(result.viewer).toBeNull();
       expect(result.total).toBe(3);
       expect(result.top.map((e) => e.name)).toEqual(["Carla R.", "Beto Paredes", "Socio"]);
       expect(await gym.gymRankingPlace(u.a, "sede", result.month)).toBeNull();
+    });
+
+    it("trainers never take part: left out of the rows and the totals, so the next member is #1", async () => {
+      // dani (9 visits) leads the global ranking and carla (4) the sede; both are trainers.
+      await makeTrainer(u.d);
+      await makeTrainer(u.c);
+      const global = await okRanking(u.a, "global");
+      expect(global.total).toBe(3);
+      expect(global.top.map((e) => [e.name, e.rank, e.count])).toEqual([
+        ["Beto Paredes", 1, 3],
+        ["Ana Torres", 2, 2],
+        ["Socio", 3, 1],
+      ]);
+      expect(global.viewer).toMatchObject({ rank: 2, self: true });
+      const sede = await okRanking(u.a, "sede");
+      expect(sede.total).toBe(3);
+      expect(sede.top.map(brief)).toEqual([
+        ["Beto Paredes", 1, 3, false],
+        ["Ana Torres", 2, 2, true],
+        ["Socio", 3, 1, false],
+      ]);
+      expect(await gym.gymRankingPlace(u.a, "global", sede.month)).toEqual({ rank: 2, score: 2, participants: 3, branch: null });
+
+      // A revoked trainer takes part again.
+      await revokeTrainerRole(u.d);
+      const back = await okRanking(u.a, "global");
+      expect(back.total).toBe(4);
+      expect(back.top[0]).toMatchObject({ name: "Daniel Á.", rank: 1, count: 9 });
+    });
+
+    it("a trainer viewer sees the table without a row of their own", async () => {
+      await makeTrainer(u.a);
+      const access = await gym.getGymRankingAccess(u.a);
+      expect(access).toEqual({ tnt: "linked", branch: { id: "gym-sm", district: "San Miguel", label: "San Miguel" }, listed: false, membershipCurrent: true, trainer: true });
+      const result = await gym.getGymRanking(u.a, "sede", undefined, undefined, access);
+      if (result.state !== "ok") throw new Error(result.state);
+      expect(result.viewer).toBeNull();
+      expect(result.total).toBe(3);
+      expect(result.top.map((e) => e.name)).toEqual(["Carla R.", "Beto Paredes", "Socio"]);
+      expect((await okRanking(u.a, "global")).top.some((e) => e.self)).toBe(false);
+      expect(await gym.gymRankingPlace(u.a, "global", result.month)).toBeNull();
+
+      await revokeTrainerRole(u.a);
+      expect(await gym.getGymRankingAccess(u.a)).toMatchObject({ listed: true, trainer: false });
+      expect((await okRanking(u.a, "sede")).viewer).toMatchObject({ rank: 3, self: true });
+    });
+
+    it("trainers do not change the number of queries", async () => {
+      const none = countingDb();
+      await gym.getGymRanking(u.a, "global", undefined, none.db);
+      await makeTrainer(u.d);
+      await makeTrainer(u.a);
+      const some = countingDb();
+      const result = await gym.getGymRanking(u.a, "global", undefined, some.db);
+      if (result.state !== "ok") throw new Error(result.state);
+      expect(result.total).toBe(3);
+      expect(some.queries()).toBe(none.queries());
     });
 
     it("the viewer outside the top 10: ten rows (ties shared) plus their own row and position", async () => {
@@ -389,7 +454,7 @@ describe.skipIf(!TEST_URL)("sede and global gym rankings (real database)", () =>
       // Linked, but TNT has not told the branch yet: no sede, the global ranking works.
       await member(u.z, null);
       await visited(u.z, "2026-12-01");
-      expect(await gym.getGymRankingAccess(u.z)).toEqual({ tnt: "linked", branch: null, listed: true, membershipCurrent: true });
+      expect(await gym.getGymRankingAccess(u.z)).toEqual({ tnt: "linked", branch: null, listed: true, membershipCurrent: true, trainer: false });
       expect(await gym.getGymRanking(u.z, "sede")).toEqual({ scope: "sede", state: "no_branch" });
       expect((await okRanking(u.z, "global")).viewer).toMatchObject({ self: true, count: 1, district: null });
 
@@ -492,6 +557,27 @@ describe.skipIf(!TEST_URL)("sede and global gym rankings (real database)", () =>
       const gamification = await import("@/server/gamification/service");
       const log = await gamification.getAchievementLog(u.a, { category: "together" });
       expect(log.months.flatMap((m) => m.items.map((i) => i.code)).sort()).toEqual(codes(unlocked));
+    });
+
+    it("trainers never win: the best member who is not a trainer is #1 in the sede and global", async () => {
+      // November: carla (San Miguel) 7 visits and dani (Los Olivos) 6, both trainers; ana 5, beto 2.
+      const nov = (d: number) => `2026-11-${String(d).padStart(2, "0")}`;
+      await visited(u.c, nov(1), nov(2), nov(3), nov(4), nov(5), nov(6), nov(7));
+      await visited(u.d, nov(10), nov(11), nov(12), nov(13), nov(14), nov(15));
+      await visited(u.a, nov(2), nov(4), nov(6), nov(8), nov(30));
+      await visited(u.b, nov(10), nov(11));
+      await makeTrainer(u.c);
+      await makeTrainer(u.d);
+
+      expect(await ranking.claimLastMonthRankingWins(u.c)).toEqual([]);
+      expect(await ranking.claimLastMonthRankingWins(u.d)).toEqual([]);
+      // San Miguel without carla is still three people (ana, beto, eva).
+      expect(codes(await ranking.claimLastMonthRankingWins(u.a))).toEqual([
+        "ranking_month_branch_1:2026-11",
+        "ranking_month_friends_1:2026-11",
+        "ranking_month_global_1:2026-11",
+      ]);
+      expect(await ranking.claimLastMonthRankingWins(u.b)).toEqual([]);
     });
 
     it("no sede or global win for an opted-out viewer, a branch below three people, or without a link", async () => {

@@ -24,7 +24,20 @@ export interface RoutineDraft {
 
 type Target =
   | { kind: "template"; templateId: string | null; canShare: boolean }
-  | { kind: "member"; tntMemberId: string; memberName: string; templateId: string | null; proposalId: string | null };
+  | {
+      kind: "member";
+      tntMemberId: string;
+      memberName: string;
+      templateId: string | null;
+      /** An unanswered proposal of this trainer being edited. */
+      proposalId: string | null;
+      /** "Editar rutina": the member's active routine this draft adjusts (prefilled with it). */
+      adjustsRoutineId?: string | null;
+      /** The proposal being edited adjusts the member's routine. */
+      proposalAdjusts?: boolean;
+      /** Opened from "Editar rutina", but an unanswered proposal existed: that one is edited. */
+      reusedProposal?: boolean;
+    };
 
 const SHORT_DAYS = ["", "L", "M", "X", "J", "V", "S", "D"] as const;
 
@@ -33,7 +46,8 @@ const snapshot = (d: RoutineDraft) => JSON.stringify({ ...d, days: [...d.days].s
 
 /**
  * Trainer editor for a whole routine: a template ("Plantillas") or a routine for a
- * member (from scratch or a template, tweaked before sending). Days are edited with
+ * member (from scratch or a template, tweaked before sending, or the member's current
+ * routine adjusted and sent as a proposal). Days are edited with
  * the same day editor and exercise picker as the member's routine. Sets and rep
  * ranges only: weights come from each member's own history.
  */
@@ -126,7 +140,8 @@ export function RoutineDraftEditor({
         router.refresh();
         return;
       }
-      const input = { tntMemberId: target.tntMemberId, name: draft.name, days: payloadDays, templateId: target.templateId };
+      const adjustsRoutineId = target.adjustsRoutineId ?? null;
+      const input = { tntMemberId: target.tntMemberId, name: draft.name, days: payloadDays, templateId: target.templateId, adjustsRoutineId };
       if (target.proposalId) {
         const result = await updateProposalAction(target.proposalId, input);
         if (!result.ok) return setError(result.error);
@@ -136,7 +151,11 @@ export function RoutineDraftEditor({
         if (!result.ok) return setError(result.error);
         show({
           variant: "info",
-          title: result.data.delivered ? `Rutina enviada a ${target.memberName}` : "Rutina preparada",
+          title: adjustsRoutineId
+            ? `Ajuste enviado a ${target.memberName}`
+            : result.data.delivered
+              ? `Rutina enviada a ${target.memberName}`
+              : "Rutina preparada",
           description: result.data.delivered ? "Le llegará una notificación para aceptarla." : "Se la entregaremos cuando vincule la app.",
         });
       }
@@ -150,10 +169,30 @@ export function RoutineDraftEditor({
         ? "Editar plantilla"
         : "Nueva plantilla"
       : target.proposalId
-        ? "Editar propuesta"
-        : `Rutina para ${target.memberName}`;
+        ? "Editar propuesta pendiente"
+        : target.adjustsRoutineId
+          ? `Editar rutina de ${target.memberName}`
+          : `Rutina para ${target.memberName}`;
+  const subtitle =
+    target.kind === "template"
+      ? null
+      : target.proposalId
+        ? `${target.reusedProposal ? `Ya tenías una propuesta sin responder para ${target.memberName}: estás editando esa, no se enviará otra. ` : ""}${
+            target.proposalAdjusts ? "Es un ajuste de su rutina" : "Es una rutina nueva"
+          } que aún no acepta; los cambios se guardan en la misma propuesta.`
+        : target.adjustsRoutineId
+          ? "Partes de su rutina actual. Le llegará como propuesta y su rutina cambia solo cuando la acepte."
+          : null;
   const submitLabel =
-    target.kind === "template" ? "Guardar plantilla" : target.proposalId ? "Guardar cambios" : `Enviar a ${target.memberName}`;
+    target.kind === "template"
+      ? "Guardar plantilla"
+      : target.proposalId
+        ? "Guardar cambios"
+        : target.adjustsRoutineId
+          ? "Enviar ajuste"
+          : `Enviar a ${target.memberName}`;
+  // An adjustment identical to the member's routine would change nothing.
+  const unchangedAdjustment = target.kind === "member" && !!target.adjustsRoutineId && !target.proposalId && !dirty;
 
   return (
     <main className="flex flex-col gap-8 pb-28">
@@ -162,6 +201,7 @@ export function RoutineDraftEditor({
           <ArrowLeft className="size-5" strokeWidth={1.75} aria-hidden="true" />
         </button>
         <h1 className="t-display">{title}</h1>
+        {subtitle && <p className="t-body mt-2 text-ink-2">{subtitle}</p>}
       </header>
 
       <section className="card flex flex-col gap-3">
@@ -256,9 +296,13 @@ export function RoutineDraftEditor({
               {d.exercises.map((e) => (
                 <li key={e.exerciseId} className="flex min-h-11 items-center justify-between gap-3 px-4 py-2">
                   <span className="truncate text-body text-ink">{nameOf(e.exerciseId)}</span>
-                  <span className="num shrink-0 font-semibold text-ink">
-                    {e.sets} × {e.repMin}–{e.repMax}
-                  </span>
+                  {catalog.find((c) => c.id === e.exerciseId)?.type === "cardio" ? (
+                    <span className="t-meta shrink-0">Cardio</span>
+                  ) : (
+                    <span className="num shrink-0 font-semibold text-ink">
+                      {e.sets} × {e.repMin}–{e.repMax}
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>
@@ -300,7 +344,7 @@ export function RoutineDraftEditor({
           <button
             type="button"
             className="btn-primary btn-lg w-full"
-            disabled={pending || !days.length || draft.name.trim().length < 2}
+            disabled={pending || !days.length || draft.name.trim().length < 2 || unchangedAdjustment}
             onClick={submit}
           >
             {target.kind === "member" && !target.proposalId && <Send className="size-5" aria-hidden="true" />}

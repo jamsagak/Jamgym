@@ -37,14 +37,17 @@ export interface TemplateDetail extends Omit<TemplateSummary, "days" | "exercise
 
 const isUuid = (id: string) => /^[0-9a-f-]{36}$/i.test(id);
 
-/** Every exercise must be a shared-library exercise (owner NULL). */
-export async function assertLibraryExercises(db: DbExecutor, days: RoutineDay[]): Promise<void> {
+/**
+ * Every exercise must be a shared-library exercise (owner NULL). A routine for a linked member
+ * may also keep that member's own exercises (`memberUserId`): an adjusted routine still has them.
+ */
+export async function assertLibraryExercises(db: DbExecutor, days: RoutineDay[], memberUserId: string | null = null): Promise<void> {
   const ids = [...new Set(days.flatMap((d) => d.exercises.map((e) => e.exerciseId)))];
   if (!ids.length) return;
   const found = await db
     .select({ id: exercises.id })
     .from(exercises)
-    .where(and(inArray(exercises.id, ids), isNull(exercises.ownerUserId)));
+    .where(and(inArray(exercises.id, ids), memberUserId ? or(isNull(exercises.ownerUserId), eq(exercises.ownerUserId, memberUserId)) : isNull(exercises.ownerUserId)));
   if (found.length !== ids.length) throw new UserFacingError("Usa ejercicios de la biblioteca: algunos no existen o son personales.");
 }
 

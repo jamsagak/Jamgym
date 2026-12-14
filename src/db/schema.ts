@@ -460,6 +460,8 @@ export const routines = pgTable(
     assignedByUserId: uuid("assigned_by_user_id").references(() => users.id, { onDelete: "set null" }),
     /** Template it came from (provenance only). */
     templateId: uuid("template_id"),
+    /** For a trainer proposal that adjusts the member's routine: the active routine it was prepared from (provenance only). */
+    adjustsRoutineId: uuid("adjusts_routine_id"),
     /** When the person accepted or rejected a proposed routine. */
     respondedAt: timestamp("responded_at", { withTimezone: true }),
     /** Last time the routine became the active one (null = active since it was created). */
@@ -1039,8 +1041,11 @@ export const trainerMembers = pgTable(
   (t) => [uniqueIndex("trainer_members_pair_idx").on(t.trainerUserId, t.tntMemberId)],
 );
 
-/** `scope_denied`: TNT said the member is no longer in the trainer's scope when they tried to open it. */
-export const TRAINER_AUDIT_ACTIONS = ["lookup", "view", "create_routine", "update_routine", "assign_template", "scope_denied"] as const;
+/**
+ * `adjust_routine`: the trainer sent a proposal that adjusts the member's current routine.
+ * `scope_denied`: TNT said the member is no longer in the trainer's scope when they tried to open it.
+ */
+export const TRAINER_AUDIT_ACTIONS = ["lookup", "view", "create_routine", "update_routine", "assign_template", "adjust_routine", "scope_denied"] as const;
 export type TrainerAuditAction = (typeof TRAINER_AUDIT_ACTIONS)[number];
 
 /**

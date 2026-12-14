@@ -1,7 +1,7 @@
 import { Link2, MapPin, Trophy } from "lucide-react";
 import Link from "next/link";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { gymBoardRows, placeLabel, visitDaysLabel, type GymRankingScope } from "@/domain/gymRankings";
+import { gymBoardRows, placeLabel, TRAINER_RANKING_NOTE, visitDaysLabel, type GymRankingScope } from "@/domain/gymRankings";
 import type { GymRanking as GymRankingData, GymRankingEntry } from "@/server/together/gymRankings";
 import { shortPersonLabel } from "./format";
 import { RankingList, RankingPodium, ViewerOutsideRow, type BoardRow } from "./RankingBoard";
@@ -26,18 +26,21 @@ function toRow(e: GymRankingEntry, scope: GymRankingScope, index: number): Board
 /**
  * "Tu sede" / "Global" ranking: the top three on a podium, the list down to the tenth, and the
  * viewer's own row below it when they are further down ("Puesto 37 de 210"). Without a TNT
- * link it explains how to join instead; a viewer left out is told why (a membership that is not
- * current, or their privacy). Display only (server component).
+ * link it explains how to join instead; a viewer left out is told why (the trainer role, a
+ * membership that is not current, or their privacy). Display only (server component).
  */
 export function GymRanking({
   ranking,
   listed,
   membershipCurrent,
+  trainer,
   monthLabel,
 }: {
   ranking: GymRankingData;
   listed: boolean;
   membershipCurrent: boolean;
+  /** The viewer is a trainer: they never take part in rankings. */
+  trainer: boolean;
   monthLabel: string;
 }) {
   if (ranking.state === "unlinked" || ranking.state === "disabled") {
@@ -84,6 +87,8 @@ export function GymRanking({
         <p className="t-meta px-1">
           Tú: <span className="font-semibold text-ink">{placeLabel(ranking.viewer.rank, ranking.total)}</span>
         </p>
+      ) : trainer ? (
+        <p className="t-meta px-1">{TRAINER_RANKING_NOTE}</p>
       ) : !membershipCurrent ? (
         <p className="t-meta px-1">
           Tu membresía no está vigente: cuando la renueves vuelves a aparecer en el ranking.{" "}

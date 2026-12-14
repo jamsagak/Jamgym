@@ -132,6 +132,9 @@ export function maskedName(name: string | null | undefined, fromEmail = false): 
   return initial ? `${words[0]} ${initial.toLocaleUpperCase("es")}.` : words[0]!;
 }
 
+/** Shown instead of "Tú: Puesto X de Y" to a trainer: trainers never take part in rankings. */
+export const TRAINER_RANKING_NOTE = "Como entrenador no participas en los rankings.";
+
 /** "Puesto 37 de 210". */
 export function placeLabel(rank: number, total: number): string {
   return `Puesto ${rank} de ${total}`;

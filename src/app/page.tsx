@@ -134,7 +134,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             <ListRow
               href="/rutina#propuestas"
               icon={ClipboardList}
-              title={`Tu entrenador${proposals[0]!.trainerName ? ` ${proposals[0]!.trainerName}` : ""} te preparó una rutina`}
+              title={`Tu entrenador${proposals[0]!.trainerName ? ` ${proposals[0]!.trainerName}` : ""} ${proposals[0]!.adjusted ? "ajustó tu rutina" : "te preparó una rutina"}`}
               subtitle="Revísala y acéptala o recházala"
               chevron
             />

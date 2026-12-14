@@ -59,6 +59,7 @@ export function RankingSection({
             ranking={gym}
             listed={access.tnt === "linked" && access.listed}
             membershipCurrent={access.tnt !== "linked" || access.membershipCurrent}
+            trainer={access.tnt === "linked" && access.trainer}
             monthLabel={monthLabel}
           />
         ) : (

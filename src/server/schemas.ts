@@ -469,6 +469,8 @@ export const trainerRoutineSchema = z.object({
   name: z.string().trim().min(2, "Ponle un nombre a la rutina").max(80),
   days: routineDaysSchema,
   templateId: z.uuid().nullable().optional(),
+  /** The member's active routine this proposal adjusts ("Editar rutina"). */
+  adjustsRoutineId: z.uuid().nullable().optional(),
 });
 export type TrainerRoutineInput = z.input<typeof trainerRoutineSchema>;
 

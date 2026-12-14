@@ -8,7 +8,9 @@
  * the privacy rule (activity "nobody" and strangers excluded); payloads without internal ids;
  * the batched queries (same count for 2 or 4 friends); the lazy monthly "Puesto 1 entre amigos"
  * achievement (ties, at least two people, a score of at least 1, idempotent, December →
- * January); and that stored weekly wins of the earlier ranking still render.
+ * January); that stored weekly wins of the earlier ranking still render; and that trainers
+ * (active trainer_profiles row) never take part: not as friends, not as the viewer (who still
+ * sees the ranking with a note), never as winners, while a revoked trainer takes part again.
  */
 import { and, eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
@@ -80,6 +82,11 @@ describe.skipIf(!TEST_URL)("friends ranking by gym visits (real database)", () =
     metric,
   });
 
+  /** Gives `userId` an active trainer role (granted by an admin: never re-verified with TNT). */
+  const makeTrainer = (userId: string) => db.insert(schema.trainerProfiles).values({ userId, source: "admin" });
+  const revokeTrainerRole = (userId: string) =>
+    db.update(schema.trainerProfiles).set({ revokedAt: new Date() }).where(eq(schema.trainerProfiles.userId, userId));
+
   const FRIENDS_WIN = "ranking_month_friends_1:";
   const rankingCodes = async (userId: string) =>
     (
@@ -143,7 +150,7 @@ describe.skipIf(!TEST_URL)("friends ranking by gym visits (real database)", () =
     vi.setSystemTime(NOW);
     gatewayModule.setTntGatewayForTests(testGateway("test"));
     await db.execute(
-      sql`truncate table gym_visits, tnt_member_links, workouts, notifications, friendships, user_blocks, user_privacy, achievements cascade`,
+      sql`truncate table gym_visits, tnt_member_links, workouts, notifications, friendships, user_blocks, user_privacy, achievements, trainer_profiles cascade`,
     );
     // Users persist between tests: forget which month's wins were already checked.
     await db.update(schema.users).set({ rankingCheckedMonth: null });
@@ -192,10 +199,11 @@ describe.skipIf(!TEST_URL)("friends ranking by gym visits (real database)", () =
         total: 3,
         entries: [row("ana", true, 3, 1), row("beto", false, 3, 2), row("carla", false, 2, 3, "workouts")],
         viewer: row("ana", true, 3, 1),
+        viewerIsTrainer: false,
       });
 
       const keys = allKeys(result);
-      expect([...keys].sort()).toEqual(["count", "end", "entries", "image", "key", "metric", "month", "name", "person", "rank", "self", "start", "total", "username", "viewer"]);
+      expect([...keys].sort()).toEqual(["count", "end", "entries", "image", "key", "metric", "month", "name", "person", "rank", "self", "start", "total", "username", "viewer", "viewerIsTrainer"]);
       for (const id of Object.values(u)) expect(JSON.stringify(result)).not.toContain(id);
     });
 
@@ -258,6 +266,58 @@ describe.skipIf(!TEST_URL)("friends ranking by gym visits (real database)", () =
       expect(four.queries()).toBe(two.queries());
       expect(two.queries()).toBeGreaterThan(0);
     });
+    it("trainers never take part: a trainer friend with the most visits is left out and the next member is #1", async () => {
+      // beto would lead with 5 visits, but he is a trainer.
+      await visited(u.b, "2026-12-10", "2026-12-11");
+      expect((await ranking.getFriendsRanking(u.a)).entries.map((e) => [e.person.username, e.rank])).toEqual([
+        ["beto", 1],
+        ["ana", 2],
+        ["carla", 3],
+      ]);
+      await makeTrainer(u.b);
+      expect(await ranking.getFriendsRanking(u.a)).toEqual({
+        month: DECEMBER,
+        total: 2,
+        entries: [row("ana", true, 3, 1), row("carla", false, 2, 2, "workouts")],
+        viewer: row("ana", true, 3, 1),
+        viewerIsTrainer: false,
+      });
+
+      // A revoked trainer takes part again.
+      await revokeTrainerRole(u.b);
+      expect((await ranking.getFriendsRanking(u.a)).entries.map((e) => e.person.username)).toEqual(["beto", "ana", "carla"]);
+    });
+
+    it("a trainer viewer sees their friends ranked, without a row of their own", async () => {
+      await makeTrainer(u.a);
+      expect(await ranking.getFriendsRanking(u.a)).toEqual({
+        month: DECEMBER,
+        total: 2,
+        entries: [row("beto", false, 3, 1), row("carla", false, 2, 2, "workouts")],
+        viewer: null,
+        viewerIsTrainer: true,
+      });
+      // With a single sharing friend left there is nothing to compare.
+      await privacy.updatePrivacySettings(u.c, { activityVisibility: "nobody" });
+      expect(await ranking.getFriendsRanking(u.a)).toEqual({ month: DECEMBER, total: 0, entries: [], viewer: null, viewerIsTrainer: true });
+
+      // Revoked: back in the ranking.
+      await revokeTrainerRole(u.a);
+      const back = await ranking.getFriendsRanking(u.a);
+      expect(back.viewerIsTrainer).toBe(false);
+      expect(back.viewer).toEqual(row("ana", true, 3, 1));
+    });
+
+    it("trainers among the friends do not change the number of queries", async () => {
+      await privacy.updatePrivacySettings(u.d, { activityVisibility: "friends" });
+      const none = countingDb();
+      await ranking.getFriendsRanking(u.a, TODAY, none.db);
+      await makeTrainer(u.b);
+      await makeTrainer(u.d);
+      const some = countingDb();
+      expect((await ranking.getFriendsRanking(u.a, TODAY, some.db)).total).toBe(2);
+      expect(some.queries()).toBe(none.queries());
+    });
   });
 
   // -------------------------------------------------------------------------
@@ -289,6 +349,19 @@ describe.skipIf(!TEST_URL)("friends ranking by gym visits (real database)", () =
       const gamification = await import("@/server/gamification/service");
       const log = await gamification.getAchievementLog(u.a, { category: "together" });
       expect(log.months.flatMap((m) => m.items.map((i) => i.code))).toContain("ranking_month_friends_1:2026-11");
+    });
+
+    it("trainers never win: the best member who is not a trainer is #1 and wins", async () => {
+      // November: beto (a trainer) 4 visits, ana 2, carla 1 trained day.
+      await visited(u.b, "2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05");
+      await visited(u.a, "2026-11-03", "2026-11-30");
+      await trained(u.c, "2026-11-09");
+      await makeTrainer(u.b);
+
+      expect(friendsWins(await ranking.claimLastMonthRankingWins(u.b))).toEqual([]);
+      expect(friendsWins(await ranking.claimLastMonthRankingWins(u.a)).map((a) => a.code)).toEqual(["ranking_month_friends_1:2026-11"]);
+      expect(friendsWins(await ranking.claimLastMonthRankingWins(u.c))).toEqual([]);
+      expect(await rankingCodes(u.b)).toEqual([]);
     });
 
     it("no award below #1, at zero, or with fewer than two people", async () => {
@@ -327,6 +400,7 @@ describe.skipIf(!TEST_URL)("friends ranking by gym visits (real database)", () =
         total: 4,
         entries: [row("ana", true, 0, 1), row("beto", false, 0, 1), row("carla", false, 0, 1, "workouts"), row("dani", false, 0, 1)],
         viewer: row("ana", true, 0, 1),
+        viewerIsTrainer: false,
       });
     });
 

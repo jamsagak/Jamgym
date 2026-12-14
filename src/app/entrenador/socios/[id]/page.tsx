@@ -2,6 +2,7 @@ import { ClipboardList, Link2, MapPin, Pencil, Plus, Trophy, UserRound } from "l
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PhaseChip } from "@/components/cycle/PhaseChip";
+import { ExerciseThumb } from "@/components/exercises/ExerciseThumb";
 import { Avatar } from "@/components/social/Avatar";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -9,6 +10,7 @@ import { SectionHeader } from "@/components/ui/SectionHeader";
 import { StatTile } from "@/components/ui/StatTile";
 import { formatDayLabel } from "@/domain/dates";
 import { accessGymsLabel, entryTodayChip } from "@/domain/trainerAccess";
+import { routineEditTarget, type RoutineEditTarget } from "@/domain/trainerRoutineDraft";
 import {
   ACTIVITY_LABELS,
   EQUIPMENT_ITEM_LABELS,
@@ -55,6 +57,27 @@ function Fact({ name, value }: { name: string; value: React.ReactNode }) {
   );
 }
 
+/** "Editar rutina": edits this trainer's unanswered proposal when there is one (never a second one), else the active routine. */
+function EditRoutineButton({ base, target }: { base: string; target: Exclude<RoutineEditTarget, null> }) {
+  const href = target.kind === "proposal" ? `${base}/rutina?propuesta=${target.id}` : `${base}/rutina?ajustar=1`;
+  return (
+    <div className="flex flex-col gap-2">
+      <Link href={href} className="btn-secondary w-full">
+        <Pencil className="size-4" aria-hidden="true" /> {target.kind === "proposal" ? "Editar propuesta pendiente" : "Editar rutina"}
+      </Link>
+      <p className="t-meta px-1 text-xs">
+        {target.kind === "proposal" ? (
+          <>
+            Ya le enviaste «{target.name}» y aún no la responde: editarás esa propuesta, no se enviará otra.
+          </>
+        ) : (
+          "Le llegará como propuesta: su rutina cambia solo cuando la acepte."
+        )}
+      </p>
+    </div>
+  );
+}
+
 /** A member's card for a trainer: full training profile when they linked the app. Every open is audited. */
 export default async function TrainerMemberPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
@@ -88,6 +111,7 @@ export default async function TrainerMemberPage({ params }: { params: Promise<{ 
   const p = training?.profile;
   const entry = entryTodayChip(member.membershipActive);
   const sedes = accessGymsLabel(member.accessGymNames);
+  const editTarget = training ? routineEditTarget(view.sent, training.routine !== null) : null;
 
   return (
     <main>
@@ -241,33 +265,45 @@ export default async function TrainerMemberPage({ params }: { params: Promise<{ 
 
             <section>
               <SectionHeader title="Rutina actual" />
-              {training.routine ? (
-                <div className="card p-0">
-                  <p className="t-headline px-4 pt-4 pb-2">{training.routine.name}</p>
-                  <ul className="divide-y divide-hairline">
-                    {training.routine.days.map((d) => (
-                      <li key={d.dayOfWeek} className="px-4 py-3">
-                        <p className="text-body text-ink">
-                          <span className="font-semibold">{d.dayName}</span> <span className="text-muted">· {d.title}</span>
-                        </p>
-                        <p className="t-meta mt-0.5">
-                          {d.exercises.map((e, i) => (
-                            <span key={`${e.exerciseName}-${i}`}>
-                              {i > 0 && " · "}
-                              {e.exerciseName}{" "}
-                              <span className="num">
-                                {e.sets}×{e.repMin}–{e.repMax}
-                              </span>
-                            </span>
-                          ))}
-                        </p>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : (
-                <p className="card t-meta">Sin rutina activa.</p>
-              )}
+              <div className="flex flex-col gap-3">
+                {training.routine ? (
+                  <div className="card p-0">
+                    <p className="t-headline px-4 pt-4 pb-1">{training.routine.name}</p>
+                    {[...training.routine.days]
+                      .sort((a, b) => a.dayOfWeek - b.dayOfWeek)
+                      .map((d) => (
+                        <div key={d.dayOfWeek} className="pt-2">
+                          <p className="px-4 pt-2 pb-1">
+                            <span className="t-eyebrow block">{d.dayName}</span>
+                            <span className="t-headline block truncate text-[15px]">{d.title}</span>
+                          </p>
+                          <ul className="divide-y divide-hairline">
+                            {d.exercises.map((e, i) => {
+                              const media = training.routineMedia[e.exerciseId];
+                              return (
+                                <li key={`${e.exerciseId}-${i}`} className="flex min-h-14 items-center gap-3 px-4 py-2">
+                                  <ExerciseThumb image={media?.thumbnail} cardio={media?.cardio} />
+                                  <span className="min-w-0 flex-1 truncate text-body text-ink">{e.exerciseName}</span>
+                                  {media?.cardio ? (
+                                    <span className="t-meta shrink-0">Cardio</span>
+                                  ) : (
+                                    <span className="num shrink-0 font-semibold text-ink">
+                                      {e.sets} × {e.repMin}–{e.repMax}
+                                    </span>
+                                  )}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </div>
+                      ))}
+                    <div className="h-2" aria-hidden="true" />
+                  </div>
+                ) : (
+                  <p className="card t-meta">Sin rutina activa.</p>
+                )}
+                {editTarget && <EditRoutineButton base={base} target={editTarget} />}
+              </div>
             </section>
 
             <section>

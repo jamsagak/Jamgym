@@ -6,7 +6,9 @@
  * reports as not current (like the username search), whoever set their activity to "nobody"
  * or turned off "Aparecer en rankings de sede y global" (domain/privacy.ts
  * appearsInGymRankings, mirrored in SQL below), and anyone with a block between them and the
- * viewer. "Tu sede" keeps the members whose home branch is in the viewer's DISTRICT (the owner
+ * viewer. Trainers (an active trainer_profiles row, revoked_at null) train too but never take
+ * part in any ranking (owner rule): they are left out of the rows AND the totals, and a
+ * trainer viewer sees the ranking without a row of their own. "Tu sede" keeps the members whose home branch is in the viewer's DISTRICT (the owner
  * divides sedes by district, so two branches of one district are one sede) or, when TNT gives
  * no district, is the viewer's very branch (tnt_membership_cache.home_gym_id / _district, copied
  * from the TNT snapshot on every refresh).
@@ -28,7 +30,7 @@
  */
 import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
 import { getDb, type DbExecutor } from "@/db/client";
-import { tntMemberLinks, tntMembershipCache, userBlocks, userPrivacy, users } from "@/db/schema";
+import { tntMemberLinks, tntMembershipCache, trainerProfiles, userBlocks, userPrivacy, users } from "@/db/schema";
 import {
   branchLabel,
   GYM_RANKING_TOP,
@@ -55,13 +57,15 @@ export type GymRankingAccess =
       tnt: "linked";
       /** The viewer's home branch (null until TNT gave one). `label` is its district. */
       branch: GymBranch | null;
-      /** False when the viewer's privacy or a membership that is not current keeps them out. */
+      /** False when the viewer's privacy, a membership that is not current or the trainer role keeps them out. */
       listed: boolean;
       /**
        * False when TNT reports the viewer's membership as not current (lapsed): they are out of
        * these rankings until they renew it (like the username search). True without a snapshot.
        */
       membershipCurrent: boolean;
+      /** The viewer holds an active trainer role: trainers never take part in rankings. */
+      trainer: boolean;
     };
 
 /** A home branch: TNT id, its district (null when TNT gives none) and its label (district, else name). */
@@ -105,7 +109,7 @@ export type GymRanking =
       total: number;
       /** The first GYM_RANKING_TOP rows (ties may hold more than three ranks of 1). */
       top: GymRankingEntry[];
-      /** The viewer's row (null when their privacy keeps them out). */
+      /** The viewer's row (null when their privacy or the trainer role keeps them out). */
       viewer: GymRankingEntry | null;
     };
 
@@ -120,6 +124,7 @@ export async function getGymRankingAccess(viewerId: string, db: DbExecutor = get
       isCurrent: sql<string | null>`${tntMembershipCache.summary} -> 'membership' ->> 'isCurrent'`,
       activityVisibility: userPrivacy.activityVisibility,
       showInGymRankings: userPrivacy.showInGymRankings,
+      trainer: sql<boolean>`${trainerProfiles.userId} is not null`,
     })
     .from(tntMemberLinks)
     .leftJoin(
@@ -127,6 +132,7 @@ export async function getGymRankingAccess(viewerId: string, db: DbExecutor = get
       and(eq(tntMembershipCache.userId, tntMemberLinks.userId), eq(tntMembershipCache.tntMemberId, tntMemberLinks.tntMemberId)),
     )
     .leftJoin(userPrivacy, eq(userPrivacy.userId, tntMemberLinks.userId))
+    .leftJoin(trainerProfiles, and(eq(trainerProfiles.userId, tntMemberLinks.userId), isNull(trainerProfiles.revokedAt)))
     .where(and(eq(tntMemberLinks.userId, viewerId), isNull(tntMemberLinks.revokedAt)))
     .limit(1);
   if (!row) return { tnt: "unlinked" };
@@ -136,13 +142,16 @@ export async function getGymRankingAccess(viewerId: string, db: DbExecutor = get
     : DEFAULT_PRIVACY.activityVisibility;
   // The same rule as the ranking query: only an explicit "false" counts as lapsed.
   const membershipCurrent = row.isCurrent !== "false";
+  const trainer = row.trainer === true;
   return {
     tnt: "linked",
     branch: row.homeGymId && label ? { id: row.homeGymId, district: row.homeGymDistrict, label } : null,
     listed:
       membershipCurrent &&
+      !trainer &&
       appearsInGymRankings({ activityVisibility, showInGymRankings: row.showInGymRankings ?? DEFAULT_PRIVACY.showInGymRankings }),
     membershipCurrent,
+    trainer,
   };
 }
 
@@ -153,8 +162,8 @@ export async function getGymRankingAccess(viewerId: string, db: DbExecutor = get
  * sede"): its branch id or its district (normalized key), or the branch itself without a
  * district.
  *
- * Plan shape (no per-member subqueries): `hidden` (the viewer's blocks both ways) is an anti
- * join, `visits` and `trained` are GROUP BY aggregates over the participants (semi-joins), and
+ * Plan shape (no per-member subqueries): `hidden` (the viewer's blocks both ways) and active
+ * trainers (NOT EXISTS on the trainer_profiles primary key) are anti joins, `visits` and `trained` are GROUP BY aggregates over the participants (semi-joins), and
  * `ranked` computes the competition rank (score, then trained days), the position (rank, then
  * username, then id: the order rows are listed in) and the participant count with window
  * functions over the same sort.
@@ -163,6 +172,9 @@ function rankingSql(viewerId: string, month: RankingMonth, branch: Pick<GymBranc
   const common = sql`coalesce(c.summary -> 'membership' ->> 'isCurrent', 'true') <> 'false'
         and coalesce(p.activity_visibility, 'friends') <> 'nobody'
         and coalesce(p.show_in_gym_rankings, true)`;
+  // Trainers never take part in rankings (owner rule): an anti join on the primary key.
+  const notTrainer = (userId: SQL) =>
+    sql`not exists (select 1 from ${trainerProfiles} tp where tp.user_id = ${userId} and tp.revoked_at is null)`;
   // Global: every active link, with or without a snapshot. Sede: the snapshots of the sede (by
   // branch id or district key) whose link is active. The sede starts from the snapshot and
   // checks the link with EXISTS: joining on (user_id, tnt_member_id) makes the planner multiply
@@ -174,6 +186,7 @@ function rankingSql(viewerId: string, month: RankingMonth, branch: Pick<GymBranc
       left join ${userPrivacy} p on p.user_id = l.user_id
       where l.revoked_at is null
         and ${common}
+        and ${notTrainer(sql`l.user_id`)}
         and not exists (select 1 from hidden h where h.user_id = l.user_id)`
     : sql`select c.user_id
       from ${tntMembershipCache} c
@@ -188,6 +201,7 @@ function rankingSql(viewerId: string, month: RankingMonth, branch: Pick<GymBranc
           where l.user_id = c.user_id and l.tnt_member_id = c.tnt_member_id and l.revoked_at is null
         )
         and ${common}
+        and ${notTrainer(sql`c.user_id`)}
         and not exists (select 1 from hidden h where h.user_id = c.user_id)`;
   const ids = sql`select user_id from eligible`;
   const pick = rows === "top" ? sql`r.pos <= ${GYM_RANKING_TOP} or r.user_id = ${viewerId}` : sql`r.user_id = ${viewerId}`;

@@ -12,7 +12,7 @@ import { requireUser } from "@/server/users/currentUser";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Entrenador" };
 
-/** Trainer workspace: search members by code, recent members, templates. Reached from Perfil (no bottom tab). */
+/** Trainer workspace: search members by code, recent members, templates. Reached from the top bar's "Socios" shortcut and Perfil (no bottom tab). */
 export default async function TrainerPage() {
   const user = await requireUser();
   const trainer = await getTrainerContext(user);
@@ -34,7 +34,8 @@ export default async function TrainerPage() {
 
   return (
     <main>
-      <PageHeader title="Socios" back={{ fallback: "/perfil", label: "Volver a Perfil" }} subtitle={trainer.displayName} />
+      {/* Reached from any tab's top bar too: the back button returns there ("Volver"), Perfil when opened directly. */}
+      <PageHeader title="Socios" back={{ fallback: "/perfil" }} subtitle={trainer.displayName} />
       <div className="flex flex-col gap-8">
         <MemberSearch />
 
