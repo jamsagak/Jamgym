@@ -4,6 +4,7 @@
  * rep or cardio target it recommends comes from here.
  */
 import type { CardioType } from "./cardio";
+import { MAX_SET_WEIGHT_KG } from "./logRules";
 import type { Experience } from "./types";
 import { formatDecimal } from "@/lib/formatNumber";
 
@@ -26,6 +27,19 @@ export function floorToIncrement(weightKg: number, incrementKg: number): number 
   if (incrementKg <= 0) return clean(weightKg);
   // Small epsilon so 45.0000001 / 2.5 does not floor to 17.
   return clean(Math.floor(weightKg / incrementKg + 1e-9) * incrementKg);
+}
+
+/**
+ * Heaviest prescribable load: the log ceiling (MAX_SET_WEIGHT_KG) rounded down to the
+ * increment, so a prescription is never a weight the app then refuses to log.
+ */
+export function maxPrescribableKg(incrementKg: number): number {
+  return floorToIncrement(MAX_SET_WEIGHT_KG, incrementKg);
+}
+
+/** `weightKg`, capped at the heaviest prescribable load. */
+function capLoad(weightKg: number, incrementKg: number): number {
+  return Math.min(weightKg, maxPrescribableKg(incrementKg));
 }
 
 // ---------------------------------------------------------------------------
@@ -100,7 +114,8 @@ const TIMED_STEP_S = 5;
  * 1. No history → `start`: find a weight that allows ~repMax reps with 2–3 reps in reserve.
  * 2. W = top weight of the last session; working sets = sets at W. If there are at least
  *    `targetSets` working sets, all reached `repMax`, and every RPE is null or ≤ 9 →
- *    `increase`: W + increment, target reps = repMin.
+ *    `increase`: W + increment, target reps = repMin. Never above the log ceiling
+ *    (maxPrescribableKg): already there, it holds W × repMax instead (`add_reps`).
  * 3. If the last 3 sessions all used the same W > 0 and reps at W did not increase → `deload`:
  *    W × 0.9 rounded DOWN to the increment, target repMax. Like with like: the newest and the
  *    oldest of the three are compared over the same number of sets (the first N of each), so a
@@ -143,7 +158,19 @@ export function recommendStrength(
   const allAtTop = working.every((s) => s.reps >= repMax);
   const effortOk = working.every((s) => s.rpe === null || s.rpe <= 9);
   if (working.length >= targetSets && allAtTop && effortOk) {
-    const next = roundToIncrement(w + incrementKg, incrementKg);
+    const next = capLoad(roundToIncrement(w + incrementKg, incrementKg), incrementKg);
+    if (next <= w) {
+      // Already at the heaviest load the app logs: hold it (the top of the range is the target).
+      return {
+        kind: "add_reps",
+        reasonCode: "add_reps",
+        // The logged weight itself (always loggable), not the step-rounded ceiling below it.
+        weightKg: w,
+        targetReps: repMax,
+        sets: targetSets,
+        reason: `Completaste ${working.length}×${repMax} con ${kg(w)}, el peso máximo que se puede registrar: mantén ${kg(w)} × ${repMax} ${unit}.`,
+      };
+    }
     return {
       kind: "increase",
       reasonCode: "increase",
@@ -197,13 +224,16 @@ export function recommendStrength(
   // Rule 5 — keep the weight, add a rep.
   const bestReps = working.reduce((max, s) => Math.max(max, s.reps), 0);
   const target = Math.min(repMax, bestReps + (config.timed ? TIMED_STEP_S : 1));
+  const rounded = roundToIncrement(w, incrementKg);
+  // Rounding up past the log maximum falls back to the logged weight itself.
+  const kept = rounded > MAX_SET_WEIGHT_KG ? w : rounded;
   return {
     kind: "add_reps",
     reasonCode: "add_reps",
-    weightKg: roundToIncrement(w, incrementKg),
+    weightKg: kept,
     targetReps: target,
     sets: targetSets,
-    reason: `Mantén ${load(w)} y busca ${target} ${unit} por serie antes de subir peso.`,
+    reason: `Mantén ${load(kept)} y busca ${target} ${unit} por serie antes de subir peso.`,
   };
 }
 

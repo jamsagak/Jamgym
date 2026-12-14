@@ -3,6 +3,7 @@
 import { ChevronRight, CircleAlert, Trophy, X } from "lucide-react";
 import Link from "next/link";
 import { createContext, useCallback, useContext, useRef, useState } from "react";
+import { formatInteger } from "@/lib/formatNumber";
 import { planAchievementToasts, type AchievementItem } from "./achievementToasts";
 import { IconTile } from "./IconTile";
 
@@ -94,7 +95,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                 (t.variant === "achievement" && t.xp !== undefined ? (
                   <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-ink-2">
                     {t.description}
-                    <span className="chip-reward num">+{t.xp} XP</span>
+                    <span className="chip-reward num">+{formatInteger(t.xp)} XP</span>
                   </p>
                 ) : (
                   <p className="text-sm text-ink-2">{t.description}</p>

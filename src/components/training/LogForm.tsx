@@ -6,7 +6,7 @@ import { logWorkoutAction } from "@/app/actions";
 import { OFFLINE_MESSAGE } from "@/components/training/player/sync";
 import { useToast } from "@/components/ui/Toast";
 import { earliestLogDate } from "@/domain/logRules";
-import { formatDecimal } from "@/lib/formatNumber";
+import { formatDecimal, formatInteger } from "@/lib/formatNumber";
 
 interface SetRow {
   weightKg: string;
@@ -102,7 +102,7 @@ export function LogForm({ exercise, today, strengthDefaults, cardioDefaults }: L
         show({ variant: "info", title: "Ya estaba guardado", description: "No se registró dos veces." });
         return;
       }
-      show({ variant: "info", title: "Entrenamiento guardado", description: `+${result.data.xpGained} XP` });
+      show({ variant: "info", title: "Entrenamiento guardado", description: `+${formatInteger(result.data.xpGained)} XP` });
       showAchievements(result.data.unlocked);
     });
   }

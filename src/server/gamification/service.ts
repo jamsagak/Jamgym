@@ -1,13 +1,21 @@
-import { and, between, count, desc, eq, like, or, sql, sum } from "drizzle-orm";
+import { and, between, count, desc, eq, like, not, or, sql, sum, type SQL } from "drizzle-orm";
 import { getDb, type DbExecutor } from "@/db/client";
 import { achievements, trainingInvites, workouts, type AchievementRow } from "@/db/schema";
-import { buildAchievementLog, type AchievementCategory, type AchievementLog } from "@/domain/achievementLog";
+import {
+  ACHIEVEMENT_CATEGORY_RULES,
+  ACHIEVEMENT_PAGE_SIZE,
+  assembleAchievementLog,
+  isAchievementCategory,
+  type AchievementCategory,
+  type AchievementLog,
+} from "@/domain/achievementLog";
 import type { AchievementCandidate } from "@/domain/achievements";
 import { addDays, isoWeekKey, isoWeekRange, isoDayOfWeek } from "@/domain/dates";
 import { computeWeeklyMissions, type Mission } from "@/domain/missions";
+import type { ProfileAccess } from "@/domain/privacy";
 import { trainingStreak } from "@/domain/streak";
 import { MUSCLE_GROUP_LABELS, MUSCLE_GROUPS, type MuscleGroup } from "@/domain/types";
-import { accumulateSkillXp, levelProgress, totalXp, type LevelProgress, type SkillXp } from "@/domain/xp";
+import { levelProgress, totalXp, type LevelProgress, type SkillXp } from "@/domain/xp";
 import { appTimeZone, today } from "../clock";
 import { getActiveRoutineRow, getPastRoutinePeriods, routineStartedOn } from "../routines/repository";
 import { getProfileRow } from "../athlete/repository";
@@ -16,7 +24,7 @@ import {
   countCardioBetween,
   getExerciseIdsLoggedOn,
   getTrainedDatesBetween,
-  getXpEntries,
+  getSkillXpTotals,
 } from "../workouts/repository";
 
 export interface UnlockedAchievement {
@@ -27,8 +35,7 @@ export interface UnlockedAchievement {
 }
 
 export async function getSkillXp(userId: string, db: DbExecutor = getDb()): Promise<SkillXp> {
-  const entries = await getXpEntries(db, userId);
-  return accumulateSkillXp(entries.strength, entries.cardio);
+  return getSkillXpTotals(db, userId);
 }
 
 export interface Skill extends LevelProgress {
@@ -69,38 +76,86 @@ export async function getAchievementTotals(userId: string, db: DbExecutor = getD
   return { count: row?.count ?? 0, xp: row?.xp ?? 0 };
 }
 
-/** The "Logros" page: every achievement of the athlete, grouped by month, optionally filtered. */
+/** `achievements.code` starts with `prefix` / ends with `suffix` (no LIKE: `_` is a wildcard there). */
+const codeStartsWith = (prefix: string) => sql`left(${achievements.code}, ${sql.raw(String(prefix.length))}) = ${prefix}`;
+const codeEndsWith = (suffix: string) => sql`right(${achievements.code}, ${sql.raw(String(suffix.length))}) = ${suffix}`;
+const codeMatches = (rule: (typeof ACHIEVEMENT_CATEGORY_RULES)[number]) =>
+  rule.suffix ? and(codeStartsWith(rule.prefix), codeEndsWith(rule.suffix))! : codeStartsWith(rule.prefix);
+
+/** achievementCategory(code) in SQL, from the same ordered rules. */
+const achievementCategorySql = sql<string>`case ${sql.join(
+  ACHIEVEMENT_CATEGORY_RULES.map((r) => sql`when ${codeMatches(r)} then ${r.category}`),
+  sql` `,
+)} else 'other' end`;
+
+/** isTogetherAchievementCode in SQL (the "together" category rules). */
+const isTogetherCodeSql = or(...ACHIEVEMENT_CATEGORY_RULES.filter((r) => r.category === "together").map(codeMatches))!;
+
+type AchievementAccess = Pick<ProfileAccess, "achievements" | "workouts" | "bodyWeightTrend">;
+
+/** achievementVisible (domain/privacy) in SQL: what a viewer with `access` may list. */
+function achievementVisibleSql(access: AchievementAccess): SQL | undefined {
+  if (!access.achievements) return sql`false`;
+  const hidden: SQL[] = [];
+  if (!access.workouts) hidden.push(codeStartsWith("pr_"), isTogetherCodeSql);
+  if (!access.bodyWeightTrend) hidden.push(and(codeStartsWith("mission:"), codeEndsWith(":steps"))!);
+  return hidden.length ? not(or(...hidden)!) : undefined;
+}
+
+/**
+ * The "Logros" page: the athlete's achievements grouped by month, optionally filtered. Counts
+ * per category and the requested page (newest first, `limit` long) come from SQL, so a
+ * long-term member never loads every row.
+ */
 export async function getAchievementLog(
   userId: string,
   {
-    include,
-    ...options
+    visibleTo,
+    category = null,
+    limit = ACHIEVEMENT_PAGE_SIZE,
   }: {
     category?: AchievementCategory | null;
     limit?: number;
-    /** Server-side filter by code (a friend's view hides what their privacy settings do not share). */
-    include?: (code: string) => boolean;
+    /** A friend's view: only what the athlete's privacy settings share with that viewer. */
+    visibleTo?: AchievementAccess;
   } = {},
   db: DbExecutor = getDb(),
 ): Promise<AchievementLog> {
-  const rows = await db
-    .select({
-      id: achievements.id,
-      code: achievements.code,
-      title: achievements.title,
-      description: achievements.description,
-      xp: achievements.xp,
-      unlockedAt: achievements.unlockedAt,
-      workoutSource: workouts.source,
-    })
+  const visible = and(eq(achievements.userId, userId), visibleTo ? achievementVisibleSql(visibleTo) : undefined);
+  const tagged = db
+    .select({ category: achievementCategorySql.as("category"), xp: achievements.xp })
     .from(achievements)
-    .leftJoin(workouts, eq(workouts.id, achievements.workoutId))
-    .where(eq(achievements.userId, userId));
-  return buildAchievementLog(
-    rows
-      .filter((a) => !include || include(a.code))
-      .map(({ workoutSource, ...a }) => ({ ...a, fromWatch: workoutSource === "google_health" })),
-    { ...options, timeZone: appTimeZone() },
+    .where(visible)
+    .as("tagged");
+  const pageSize = Math.max(0, limit);
+  const [totals, page] = await Promise.all([
+    db
+      .select({ category: tagged.category, count: count(), xp: sum(tagged.xp).mapWith(Number) })
+      .from(tagged)
+      .groupBy(tagged.category),
+    pageSize > 0
+      ? db
+          .select({
+            id: achievements.id,
+            code: achievements.code,
+            title: achievements.title,
+            description: achievements.description,
+            xp: achievements.xp,
+            unlockedAt: achievements.unlockedAt,
+            workoutSource: workouts.source,
+          })
+          .from(achievements)
+          .leftJoin(workouts, eq(workouts.id, achievements.workoutId))
+          .where(and(visible, category ? sql`${achievementCategorySql} = ${category}` : undefined))
+          // collate "C": ties break as the JS string comparison did (buildAchievementLog).
+          .orderBy(desc(achievements.unlockedAt), desc(sql`${achievements.code} collate "C"`))
+          .limit(pageSize)
+      : Promise.resolve([]),
+  ]);
+  return assembleAchievementLog(
+    totals.flatMap((t) => (isAchievementCategory(t.category) ? [{ category: t.category, count: t.count, xp: t.xp ?? 0 }] : [])),
+    page.map(({ workoutSource, ...a }) => ({ ...a, fromWatch: workoutSource === "google_health" })),
+    { category, limit: pageSize, timeZone: appTimeZone() },
   );
 }
 
@@ -247,12 +302,12 @@ export async function getTrainingStreak(userId: string, date: string = today(), 
   const startedOn = routineStartedOn(routine);
   if (startedOn > date) return 0;
   const previous = (await getPastRoutinePeriods(db, userId)).filter((p) => p.from <= startedOn);
-  // The domain walks back at most ~2 years.
+  // Every trained date since the oldest known routine period (no fixed window): the walk
+  // stops by itself at the first miss, so a streak of any length counts.
   const oldest = previous.reduce((min, p) => (p.from < min ? p.from : min), startedOn);
-  const from = oldest > addDays(date, -800) ? oldest : addDays(date, -800);
   return trainingStreak({
     scheduledDays: routine.days.map((d) => d.dayOfWeek),
-    trainedDates: await getTrainedDatesBetween(db, userId, from, date),
+    trainedDates: await getTrainedDatesBetween(db, userId, oldest, date),
     today: date,
     routineStartedOn: startedOn,
     previous: previous.map((p) => ({ days: p.days.map((d) => d.dayOfWeek), from: p.from, until: p.until })),

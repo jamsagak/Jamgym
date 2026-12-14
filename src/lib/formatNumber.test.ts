@@ -1,5 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { formatDecimal, localizeDecimals } from "./formatNumber";
+import { formatDecimal, formatInteger, localizeDecimals } from "./formatNumber";
+
+describe("formatInteger", () => {
+  it("always groups thousands with a dot, including 4-digit numbers", () => {
+    expect(formatInteger(0)).toBe("0");
+    expect(formatInteger(999)).toBe("999");
+    expect(formatInteger(1234)).toBe("1.234");
+    expect(formatInteger(12345)).toBe("12.345");
+    expect(formatInteger(500000)).toBe("500.000");
+    expect(formatInteger(1627370)).toBe("1.627.370");
+  });
+  it("rounds and keeps the sign", () => {
+    expect(formatInteger(1234.6)).toBe("1.235");
+    expect(formatInteger(-1234)).toBe("-1.234");
+    expect(formatInteger(Number.NaN)).toBe("0");
+  });
+});
 
 describe("formatDecimal", () => {
   it("uses a decimal comma and at most two decimals", () => {

@@ -15,7 +15,7 @@ import {
   strengthSetsError,
   type DayStrengthLoad,
 } from "@/domain/logRules";
-import { missionAchievements, missionCode } from "@/domain/missions";
+import { missionAchievements, missionCode, type Mission } from "@/domain/missions";
 import { isDeloadDate, mesocycleAnchor } from "@/domain/periodization";
 import { epley1RM, round1 } from "@/domain/oneRepMax";
 import { streakAchievements } from "@/domain/streak";
@@ -272,9 +272,10 @@ async function writeEntries(
   // Consistency challenges the user just completed (own plan, every week hit).
   unlocked.push(...(await evaluateChallenges(tx, userId, workout, todayStr)));
 
-  // Weekly missions of the current week (may now be complete).
-  const { weekKey, missions } = await getWeeklyMissions(userId, todayStr, tx);
-  unlocked.push(...(await awardAchievements(tx, userId, missionAchievements(weekKey, missions, todayStr), workout.id)));
+  // Weekly missions of the workout's week and of the current week (may now be complete).
+  for (const { weekKey, missions } of await missionWeeksOf(tx, userId, workout.performedOn, todayStr)) {
+    unlocked.push(...(await awardAchievements(tx, userId, missionAchievements(weekKey, missions, todayStr), workout.id)));
+  }
 
   // Training streak milestones.
   const streak = await getTrainingStreak(userId, todayStr, tx);
@@ -304,6 +305,23 @@ async function writeEntries(
     unlocked,
     alreadySaved: false,
   };
+}
+
+/**
+ * The weekly missions a workout dated `performedOn` can change: those of its own ISO week and,
+ * when that is an earlier week (a backdated log or a late correction), today's week too.
+ * For an earlier week the daily mission is left out: it is only ever judged for today.
+ */
+async function missionWeeksOf(
+  tx: DbExecutor,
+  userId: string,
+  performedOn: string,
+  todayStr: string,
+): Promise<{ weekKey: string; missions: Mission[] }[]> {
+  const current = await getWeeklyMissions(userId, todayStr, tx);
+  if (isoWeekKey(performedOn) === current.weekKey) return [current];
+  const past = await getWeeklyMissions(userId, performedOn, tx);
+  return [{ weekKey: past.weekKey, missions: past.missions.filter((m) => !m.daily) }, current];
 }
 
 /** Result of a retried request whose entries were all saved before: nothing new was earned. */
@@ -619,13 +637,15 @@ export async function reviseSessionSets(userId: string, raw: ReviseSessionSetsIn
     if (stale.length) await tx.delete(achievements).where(and(mine, inArray(achievements.code, stale.map((a) => a.code))));
     const unlocked = await awardAchievements(tx, userId, candidates, workout.id);
 
-    // Then the missions this workout completed that the corrected week no longer completes.
-    const { weekKey, missions } = await getWeeklyMissions(userId, todayStr, tx);
-    const open = new Set(missions.filter((m) => !m.completed).map((m) => missionCode(weekKey, todayStr, m)));
-    const reopened = tied.filter((a) => open.has(a.code));
-    if (reopened.length) await tx.delete(achievements).where(and(mine, inArray(achievements.code, reopened.map((a) => a.code))));
-    stale.push(...reopened);
-    unlocked.push(...(await awardAchievements(tx, userId, missionAchievements(weekKey, missions, todayStr), workout.id)));
+    // Then the missions this workout completed that the corrected week (the workout's own, and
+    // today's when that is a later one) no longer completes.
+    for (const { weekKey, missions } of await missionWeeksOf(tx, userId, workout.performedOn, todayStr)) {
+      const open = new Set(missions.filter((m) => !m.completed).map((m) => missionCode(weekKey, todayStr, m)));
+      const reopened = tied.filter((a) => open.has(a.code));
+      if (reopened.length) await tx.delete(achievements).where(and(mine, inArray(achievements.code, reopened.map((a) => a.code))));
+      stale.push(...reopened);
+      unlocked.push(...(await awardAchievements(tx, userId, missionAchievements(weekKey, missions, todayStr), workout.id)));
+    }
     return { workoutId: workout.id, unlocked, revoked: stale };
   });
 }
@@ -647,9 +667,12 @@ export interface DeletedWorkout {
  * logSessionExercise call (its rows share `logged_at`, the transaction time). If the
  * workout has no other log, the whole workout goes (sets, cardio and achievements
  * cascade); otherwise only that log's rows and the achievements it unlocked are removed.
+ * Like a correction, only a workout of the last MAX_BACKDATE_DAYS days can be undone, so
+ * repeated undos never walk back into older history.
  */
 export async function deleteLastWorkout(userId: string): Promise<DeletedWorkout | null> {
   const db = getDb();
+  const todayStr = today();
   return db.transaction(async (tx) => {
     // logged_at travels as text: JS dates would drop the microseconds.
     const [last] = await tx.execute<{ workout_id: string; ts: string }>(sql`
@@ -667,6 +690,11 @@ export async function deleteLastWorkout(userId: string): Promise<DeletedWorkout 
       ? await tx.select().from(workouts).where(and(eq(workouts.id, last.workout_id), mine))
       : await tx.select().from(workouts).where(mine).orderBy(desc(workouts.createdAt)).limit(1);
     if (!workout) return null;
+    if (workout.performedOn < earliestLogDate(todayStr)) {
+      throw new UserFacingError(
+        `Tu último registro es de hace más de ${MAX_BACKDATE_DAYS} días: ya no se puede deshacer.`,
+      );
+    }
 
     const sets = await tx
       .select({ id: strengthSets.id, loggedAt: sql<string>`${strengthSets.loggedAt}::text`, name: exercises.name })

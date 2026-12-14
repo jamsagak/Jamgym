@@ -35,6 +35,7 @@ import { MAX_HOLD_SECONDS, MAX_REPS, MAX_SET_WEIGHT_KG, MAX_SETS_PER_EXERCISE_PE
 import { streakUnit } from "@/domain/streak";
 import { MUSCLE_GROUP_LABELS } from "@/domain/types";
 import type { SessionSummary, TrainingItem, TrainingPlan } from "@/server/training/service";
+import { formatInteger } from "@/lib/formatNumber";
 import { useNow } from "./hooks";
 import { OFFLINE_MESSAGE } from "./sync";
 import { fmtKg, formatClock, type CardioEntry, type ExerciseProgress, type SessionTotals, type SetEntry, type TrainingSession } from "./session";
@@ -802,7 +803,7 @@ export function FinishScreen({
           <StatTile label="Tiempo" value={formatClock(elapsed)} />
           <StatTile label="Series" value={summary?.totalSets ?? totals.sets} />
           <StatTile label="Volumen" value={Math.round((summary?.volumeKg ?? totals.volumeKg) * 100) / 100} unit="kg" />
-          <StatTile label="XP ganada" value={summary ? `+${summary.xpGained}` : loading ? "…" : "—"} />
+          <StatTile label="XP ganada" value={summary ? `+${formatInteger(summary.xpGained)}` : loading ? "…" : "—"} />
         </div>
 
         {streak > 0 && (
@@ -845,7 +846,7 @@ export function FinishScreen({
                   </span>
                   <span className="t-headline min-w-0 flex-1 text-[15px]">{a.title}</span>
                   {a.record && <span className="chip-brand shrink-0">Récord</span>}
-                  <span className="chip-reward num shrink-0">+{a.xp} XP</span>
+                  <span className="chip-reward num shrink-0">+{formatInteger(a.xp)} XP</span>
                 </li>
               ))}
             </ul>

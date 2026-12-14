@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatTile } from "@/components/ui/StatTile";
 import { ACHIEVEMENT_PAGE_SIZE, isAchievementCategory, type AchievementCategory } from "@/domain/achievementLog";
+import { formatInteger } from "@/lib/formatNumber";
 import { today } from "@/server/clock";
 import { getAchievementLog, getPlayerLevel } from "@/server/gamification/service";
 import { requireUser } from "@/server/users/currentUser";
@@ -55,9 +56,9 @@ export default async function AchievementsPage({
         <>
           <div className="grid grid-cols-3 gap-3">
             {/* Total XP, the same figure as Perfil and Hoy (achievement XP alone read as a contradiction). */}
-            <StatTile label="XP total" value={player.xp} />
-            <StatTile label="Logros" value={log.total} />
-            <StatTile label="Récords" value={records} />
+            <StatTile label="XP total" value={formatInteger(player.xp)} />
+            <StatTile label="Logros" value={formatInteger(log.total)} />
+            <StatTile label="Récords" value={formatInteger(records)} />
           </div>
           <AchievementLogList
             log={log}

@@ -394,7 +394,12 @@ export const achievements = pgTable(
     workoutId: uuid("workout_id").references(() => workouts.id, { onDelete: "cascade" }),
     unlockedAt: timestamp("unlocked_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("achievements_user_code_idx").on(t.userId, t.code)],
+  (t) => [
+    uniqueIndex("achievements_user_code_idx").on(t.userId, t.code),
+    // FK lookups: undoing a workout cascades, deleting an exercise sets null.
+    index("achievements_workout_idx").on(t.workoutId),
+    index("achievements_exercise_idx").on(t.exerciseId),
+  ],
 );
 
 export interface RoutineExercise {
@@ -456,6 +461,28 @@ export const routines = pgTable(
       .on(t.userId)
       .where(sql`${t.active}`),
   ],
+);
+
+/**
+ * Earlier active periods of a routine that was made active again: `routines.activated_at` /
+ * `deactivated_at` only hold its latest period, so each one is copied here before activating
+ * it again (the streak keeps following it on those dates).
+ */
+export const routinePeriods = pgTable(
+  "routine_periods",
+  {
+    id: id(),
+    userId: ownedBy(),
+    routineId: uuid("routine_id")
+      .notNull()
+      .references(() => routines.id, { onDelete: "cascade" }),
+    /** The routine's weekdays and exercises during that period. */
+    days: jsonb("days").$type<RoutineDay[]>().notNull(),
+    activatedAt: timestamp("activated_at", { withTimezone: true }).notNull(),
+    deactivatedAt: timestamp("deactivated_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("routine_periods_user_idx").on(t.userId), index("routine_periods_routine_idx").on(t.routineId)],
 );
 
 export const chatMessages = pgTable(

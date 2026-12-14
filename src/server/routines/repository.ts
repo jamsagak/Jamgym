@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import type { DbExecutor } from "@/db/client";
-import { routines, type RoutineRow } from "@/db/schema";
+import { routinePeriods, routines, type RoutineRow } from "@/db/schema";
 import { today } from "../clock";
 import { memoizePoolRead } from "../requestMemo";
 
@@ -27,19 +27,48 @@ export interface PastRoutinePeriod {
 }
 
 /**
- * Routines that were active before and were replaced (newest first). Only replacements recorded
- * since `deactivated_at` exists are known; older history is simply absent.
+ * Routines that were active before and were replaced (newest first): each routine's latest
+ * period from its own columns, plus the earlier periods of routines made active again
+ * (routine_periods). Only replacements recorded since `deactivated_at` exists are known; older
+ * history is simply absent.
  */
 export async function getPastRoutinePeriods(db: DbExecutor, userId: string): Promise<PastRoutinePeriod[]> {
-  const rows = await db
-    .select({ days: routines.days, activatedAt: routines.activatedAt, createdAt: routines.createdAt, deactivatedAt: routines.deactivatedAt })
-    .from(routines)
-    .where(and(eq(routines.userId, userId), eq(routines.active, false), isNotNull(routines.deactivatedAt)))
-    .orderBy(desc(routines.deactivatedAt));
-  return rows.flatMap((r) => {
-    const from = routineStartedOn(r);
-    const until = today(r.deactivatedAt!);
-    return from < until ? [{ days: r.days, from, until }] : [];
+  const [rows, earlier] = await Promise.all([
+    db
+      .select({ days: routines.days, activatedAt: routines.activatedAt, createdAt: routines.createdAt, deactivatedAt: routines.deactivatedAt })
+      .from(routines)
+      .where(and(eq(routines.userId, userId), eq(routines.active, false), isNotNull(routines.deactivatedAt))),
+    db
+      .select({ days: routinePeriods.days, activatedAt: routinePeriods.activatedAt, deactivatedAt: routinePeriods.deactivatedAt })
+      .from(routinePeriods)
+      .where(eq(routinePeriods.userId, userId)),
+  ]);
+  const periods = [
+    ...rows.map((r) => ({ days: r.days, from: routineStartedOn(r), until: today(r.deactivatedAt!) })),
+    ...earlier.map((p) => ({ days: p.days, from: today(p.activatedAt), until: today(p.deactivatedAt) })),
+  ];
+  return periods.filter((p) => p.from < p.until).sort((a, b) => (a.until < b.until ? 1 : a.until > b.until ? -1 : 0));
+}
+
+/**
+ * Before a routine becomes active again, keeps its latest finished period in routine_periods:
+ * activation overwrites `activated_at` / `deactivated_at`, which would forget those dates.
+ * Nothing to keep when it was never replaced (never active, or replaced before that was recorded)
+ * or was replaced the same day.
+ */
+export async function keepFinishedPeriod(
+  db: DbExecutor,
+  row: Pick<RoutineRow, "id" | "userId" | "days" | "activatedAt" | "createdAt" | "deactivatedAt">,
+): Promise<void> {
+  const activatedAt = row.activatedAt ?? row.createdAt;
+  // A period that did not reach another calendar day is never read (getPastRoutinePeriods).
+  if (!row.deactivatedAt || today(row.deactivatedAt) <= today(activatedAt)) return;
+  await db.insert(routinePeriods).values({
+    userId: row.userId,
+    routineId: row.id,
+    days: row.days,
+    activatedAt,
+    deactivatedAt: row.deactivatedAt,
   });
 }
 

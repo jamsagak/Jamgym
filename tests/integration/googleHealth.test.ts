@@ -355,7 +355,8 @@ describe.skipIf(!TEST_URL)("Google Health sync (mocked Google, real database)", 
 
   it("undo never removes watch imports", async () => {
     const imported = await countRows(`select count(*) n from workouts where source = 'google_health'`);
-    const deleted = await workouts.deleteLastWorkout(a);
+    // Undo only reaches the last MAX_BACKDATE_DAYS days: run it on the sync's own date.
+    const deleted = await onDate("2026-12-09", () => workouts.deleteLastWorkout(a));
     expect(deleted?.performedOn).toBe("2026-12-03");
     expect(await countRows(`select count(*) n from workouts where source = 'google_health'`)).toBe(imported);
   });

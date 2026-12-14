@@ -29,9 +29,6 @@ export interface StreakInput {
   previous?: readonly PastSchedule[];
 }
 
-/** Safety bound for the backwards walk (about two years). */
-const MAX_DAYS = 800;
-
 /**
  * Walks back from today:
  * - rest days (not scheduled) are skipped: they never break the streak;
@@ -41,6 +38,8 @@ const MAX_DAYS = 800;
  *   an unscheduled day of the same week (each such day covers one missed day and adds 1);
  *   otherwise it ends the streak;
  * - each date follows the routine active on it; the walk stops where no routine is known.
+ * The walk is bounded by the data, not by a fixed number of days: before the week of the
+ * earliest trained date nothing can count, so a continuous streak of any length is counted.
  */
 export function trainingStreak(input: StreakInput): number {
   const current = new Set(input.scheduledDays);
@@ -54,6 +53,9 @@ export function trainingStreak(input: StreakInput): number {
     return past.find((p) => p.from <= date && date < p.until)?.set ?? null;
   };
   const trained = new Set(input.trainedDates);
+  if (trained.size === 0) return 0;
+  // Before this Monday no day is trained and no week has a spare session: the streak cannot reach it.
+  const floor = isoWeekRange(input.trainedDates.reduce((min, d) => (d < min ? d : min))).start;
 
   // Unscheduled training days of each ISO week (up to today): the sessions moved off their day.
   const spare = new Map<string, number>();
@@ -70,8 +72,7 @@ export function trainingStreak(input: StreakInput): number {
   };
 
   let streak = 0;
-  let date = input.today;
-  for (let i = 0; i < MAX_DAYS; i++, date = addDays(date, -1)) {
+  for (let date = input.today; date >= floor; date = addDays(date, -1)) {
     const days = scheduleOn(date);
     if (!days) break;
     if (!days.has(isoDayOfWeek(date))) continue;

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { MAX_SET_WEIGHT_KG } from "./logRules";
 import {
   floorToIncrement,
+  maxPrescribableKg,
   recommendCardio,
   recommendStrength,
   roundToIncrement,
@@ -208,5 +210,32 @@ describe("recommendCardio", () => {
       speedKmh: 7,
       inclinePct: 12,
     });
+  });
+});
+
+describe("recommendStrength load ceiling", () => {
+  const legPress: StrengthConfig = { repMin: 10, repMax: 15, targetSets: 3, incrementKg: 5 };
+
+  it("never prescribes more than the log accepts", () => {
+    expect(maxPrescribableKg(5)).toBe(MAX_SET_WEIGHT_KG);
+    expect(maxPrescribableKg(7.5)).toBe(495);
+  });
+
+  it("holds the ceiling instead of increasing past it", () => {
+    const rec = recommendStrength(legPress, [session("2026-06-03", [[500, 15], [500, 15], [500, 15], [500, 15]])]);
+    expect(rec).toMatchObject({ kind: "add_reps", weightKg: 500, targetReps: 15, sets: 3 });
+    expect(rec.reason).toMatch(/máximo/);
+  });
+
+  it("increases up to the ceiling when the next step would pass it", () => {
+    const rec = recommendStrength(legPress, [session("2026-06-03", [[497.5, 15], [497.5, 15], [497.5, 15]])]);
+    expect(rec).toMatchObject({ kind: "increase", weightKg: 500, targetReps: 10 });
+  });
+
+  it("caps a kept load whose rounding would pass the ceiling", () => {
+    const odd: StrengthConfig = { ...legPress, incrementKg: 7.5 };
+    const rec = recommendStrength(odd, [session("2026-06-03", [[500, 12], [500, 12], [500, 12]])]);
+    expect(rec.kind).toBe("add_reps");
+    expect(rec.weightKg).toBeLessThanOrEqual(MAX_SET_WEIGHT_KG);
   });
 });

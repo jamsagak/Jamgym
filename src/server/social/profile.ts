@@ -9,7 +9,7 @@ import { getDb, type DbExecutor } from "@/db/client";
 import { achievements, cardioLogs, exercises, strengthSets, users, workouts } from "@/db/schema";
 import type { AchievementCategory, AchievementLog } from "@/domain/achievementLog";
 import { addDays, DAY_NAMES_ES } from "@/domain/dates";
-import { achievementVisible, hiddenFromViewer, type ProfileAccess, type Relation } from "@/domain/privacy";
+import { hiddenFromViewer, type ProfileAccess, type Relation } from "@/domain/privacy";
 import type { LevelProgress } from "@/domain/xp";
 import { today } from "../clock";
 import { listWeightLogs } from "../body/repository";
@@ -188,7 +188,7 @@ export async function getFriendProfile(
         ]).then(([level, streak, [row]]) => ({ level, streak, memberSince: today(row?.createdAt ?? new Date()) }))
       : null,
     access.achievements
-      ? getAchievementLog(targetId, { limit: 5, include: (code) => achievementVisible(code, access) }, db).then((log) => ({
+      ? getAchievementLog(targetId, { limit: 5, visibleTo: access }, db).then((log) => ({
           total: log.total,
           recent: log.months.flatMap((m) => m.items).map(({ id, code, title, xp, unlockedAt }) => ({ id, code, title, xp, unlockedAt })),
         }))
@@ -226,7 +226,7 @@ export async function getFriendAchievementLog(
   if (!access.found || !access.achievements) return null;
   const person = await personCard(db, targetId);
   if (!person) return null;
-  const log = await getAchievementLog(targetId, { ...options, include: (code) => achievementVisible(code, access) }, db);
+  const log = await getAchievementLog(targetId, { ...options, visibleTo: access }, db);
   return { person, log };
 }
 

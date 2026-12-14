@@ -8,11 +8,11 @@ import type { DbExecutor } from "@/db/client";
 import { cardioLogs, exercises, strengthSets, workouts } from "@/db/schema";
 import type { PreviousBests } from "@/domain/achievements";
 import { cardioTypeOf } from "@/domain/cardio";
-import { MIN_CARDIO_MINUTES } from "@/domain/logRules";
+import { MAX_CARDIO_XP_MINUTES, MIN_CARDIO_MINUTES } from "@/domain/logRules";
 import { epley1RM } from "@/domain/oneRepMax";
 import { CYCLE_WEEKS, DELOAD_WEEK_INDEX } from "@/domain/periodization";
 import type { CardioSession, StrengthSession } from "@/domain/progression";
-import type { XpCardioEntry, XpStrengthEntry } from "@/domain/xp";
+import { cardioXp, emptySkillXp, strengthSetXp, type SkillXp, type XpCardioEntry, type XpStrengthEntry } from "@/domain/xp";
 import { appTimeZoneName } from "../clock";
 import { memoizePoolRead } from "../requestMemo";
 
@@ -247,9 +247,52 @@ export async function getCardioSessionsByExercise(
   return result;
 }
 
+/** Strength sets of one exercise with the same reps: their heaviest weight above 0 (null: none). */
+export interface StrengthBestGroup {
+  exerciseId: string;
+  reps: number;
+  maxWeightKg: number | null;
+}
+
+/** Longest duration and fastest speed of one exercise's cardio logs. */
+export interface CardioBestGroup {
+  exerciseId: string;
+  maxDurationMin: number | null;
+  maxSpeedKmh: number | null;
+}
+
+/**
+ * Finishes getPreviousBests with the domain formulas. Within one reps count the heaviest set
+ * also has the best Epley 1RM (w × a constant factor is monotone in w, even in floating point),
+ * so one row per (exercise, reps) gives exactly the maxima of a pass over every set.
+ */
+export function previousBestsFromGroups(
+  exerciseIds: string[],
+  strength: StrengthBestGroup[],
+  cardio: CardioBestGroup[],
+): Record<string, PreviousBests> {
+  const result: Record<string, PreviousBests> = {};
+  for (const id of exerciseIds) result[id] = { maxWeightKg: null, maxE1rm: null, maxDurationMin: null, maxSpeedKmh: null };
+  for (const g of strength) {
+    const best = result[g.exerciseId];
+    if (!best || g.maxWeightKg === null) continue;
+    best.maxWeightKg = Math.max(best.maxWeightKg ?? 0, g.maxWeightKg);
+    const e1rm = epley1RM(g.maxWeightKg, g.reps);
+    if (e1rm > 0) best.maxE1rm = Math.max(best.maxE1rm ?? 0, e1rm);
+  }
+  for (const g of cardio) {
+    const best = result[g.exerciseId];
+    if (!best) continue;
+    if (g.maxDurationMin !== null) best.maxDurationMin = Math.max(best.maxDurationMin ?? 0, g.maxDurationMin);
+    if (g.maxSpeedKmh !== null) best.maxSpeedKmh = Math.max(best.maxSpeedKmh ?? 0, g.maxSpeedKmh);
+  }
+  return result;
+}
+
 /**
  * Best marks per exercise across all history (computed with the domain formulas).
  * `exceptWorkoutId`: leave one workout out (the bests a session is judged against when it is edited).
+ * The maxima are taken in SQL: one row per (exercise, reps) and per cardio exercise, not per set.
  */
 export async function getPreviousBests(
   db: DbExecutor,
@@ -257,73 +300,102 @@ export async function getPreviousBests(
   exerciseIds: string[],
   exceptWorkoutId?: string,
 ): Promise<Record<string, PreviousBests>> {
+  if (exerciseIds.length === 0) return {};
   const others = exceptWorkoutId ? ne(workouts.id, exceptWorkoutId) : undefined;
-  const result: Record<string, PreviousBests> = {};
-  if (exerciseIds.length === 0) return result;
-  for (const id of exerciseIds) result[id] = { maxWeightKg: null, maxE1rm: null, maxDurationMin: null, maxSpeedKmh: null };
+  const [strength, cardio] = await Promise.all([
+    db
+      .select({
+        exerciseId: strengthSets.exerciseId,
+        reps: strengthSets.reps,
+        maxWeightKg: sql<number | null>`max(${strengthSets.weightKg}) filter (where ${strengthSets.weightKg} > 0)`.mapWith(Number),
+      })
+      .from(strengthSets)
+      .innerJoin(workouts, eq(workouts.id, strengthSets.workoutId))
+      .where(and(eq(workouts.userId, userId), inArray(strengthSets.exerciseId, exerciseIds), others))
+      .groupBy(strengthSets.exerciseId, strengthSets.reps),
+    db
+      .select({
+        exerciseId: cardioLogs.exerciseId,
+        maxDurationMin: sql<number | null>`max(${cardioLogs.durationMin})`.mapWith(Number),
+        maxSpeedKmh: sql<number | null>`max(${cardioLogs.speedKmh})`.mapWith(Number),
+      })
+      .from(cardioLogs)
+      .innerJoin(workouts, eq(workouts.id, cardioLogs.workoutId))
+      .where(and(eq(workouts.userId, userId), inArray(cardioLogs.exerciseId, exerciseIds), others))
+      .groupBy(cardioLogs.exerciseId),
+  ]);
+  return previousBestsFromGroups(exerciseIds, strength, cardio);
+}
 
-  const sets = await db
-    .select({ exerciseId: strengthSets.exerciseId, weightKg: strengthSets.weightKg, reps: strengthSets.reps })
-    .from(strengthSets)
-    .innerJoin(workouts, eq(workouts.id, strengthSets.workoutId))
-    .where(and(eq(workouts.userId, userId), inArray(strengthSets.exerciseId, exerciseIds), others));
-  for (const s of sets) {
-    const best = result[s.exerciseId]!;
-    if (s.weightKg > 0) best.maxWeightKg = Math.max(best.maxWeightKg ?? 0, s.weightKg);
-    const e1rm = epley1RM(s.weightKg, s.reps);
-    if (e1rm > 0) best.maxE1rm = Math.max(best.maxE1rm ?? 0, e1rm);
-  }
+/** Strength sets with the same muscle group, weight and reps (they earn the same XP each). */
+export interface StrengthXpGroup extends XpStrengthEntry {
+  sets: number;
+}
 
-  const logs = await db
-    .select({ exerciseId: cardioLogs.exerciseId, durationMin: cardioLogs.durationMin, speedKmh: cardioLogs.speedKmh })
-    .from(cardioLogs)
-    .innerJoin(workouts, eq(workouts.id, cardioLogs.workoutId))
-    .where(and(eq(workouts.userId, userId), inArray(cardioLogs.exerciseId, exerciseIds), others));
-  for (const l of logs) {
-    const best = result[l.exerciseId]!;
-    best.maxDurationMin = Math.max(best.maxDurationMin ?? 0, l.durationMin);
-    best.maxSpeedKmh = Math.max(best.maxSpeedKmh ?? 0, l.speedKmh);
-  }
+/** Cardio logs with the same XP inputs (they earn the same XP each). */
+export interface CardioXpGroup extends XpCardioEntry {
+  logs: number;
+}
+
+/**
+ * Skill XP from grouped logs with the domain formulas: the same sum accumulateSkillXp makes
+ * over one entry per set and per log (each group adds its per-entry XP times its size).
+ */
+export function skillXpFromGroups(strength: StrengthXpGroup[], cardio: CardioXpGroup[]): SkillXp {
+  const result = emptySkillXp();
+  for (const g of strength) result[g.muscleGroup] += strengthSetXp(g.weightKg, g.reps) * g.sets;
+  for (const g of cardio) result.cardio += cardioXp(g.durationMin, g.inclinePct, g.speedKmh, g) * g.logs;
   return result;
 }
 
 /**
- * Everything needed to compute skill XP with the domain functions. Memoised per page render
- * on the pool (requestMemo.ts): the player level and the skills both need it.
+ * Skill XP per muscle group across all history. The sets and logs are grouped in SQL by the
+ * inputs of the XP formulas, so the rows read grow with the distinct weight × reps (and cardio
+ * settings) the user logs, not with every set ever logged; the formulas themselves run in the
+ * domain, unchanged. Cardio logs too short to earn XP are left out and durations are capped at
+ * MAX_CARDIO_XP_MINUTES before grouping: cardioXp gives them the same XP either way.
+ * Memoised per page render on the pool (requestMemo.ts): the player level and the skills both need it.
  */
-export const getXpEntries = memoizePoolRead(
-  async (db: DbExecutor, userId: string): Promise<{ strength: XpStrengthEntry[]; cardio: XpCardioEntry[] }> => {
-    const [strength, cardio] = await Promise.all([
-      db
-        .select({ muscleGroup: exercises.muscleGroup, weightKg: strengthSets.weightKg, reps: strengthSets.reps })
-        .from(strengthSets)
-        .innerJoin(workouts, eq(workouts.id, strengthSets.workoutId))
-        .innerJoin(exercises, eq(exercises.id, strengthSets.exerciseId))
-        .where(eq(workouts.userId, userId)),
-      db
-        .select({
-          durationMin: cardioLogs.durationMin,
-          inclinePct: cardioLogs.inclinePct,
-          speedKmh: cardioLogs.speedKmh,
-          rpe: cardioLogs.rpe,
-          name: exercises.name,
-          equipment: exercises.equipment,
-          cardioType: exercises.cardioType,
-        })
-        .from(cardioLogs)
-        .innerJoin(workouts, eq(workouts.id, cardioLogs.workoutId))
-        .innerJoin(exercises, eq(exercises.id, cardioLogs.exerciseId))
-        .where(eq(workouts.userId, userId)),
-    ]);
-    return {
-      strength,
-      cardio: cardio.map(({ name, equipment, cardioType, ...log }) => ({
-        ...log,
-        cardioType: cardioTypeOf({ name, equipment, cardioType }),
-      })),
-    };
-  },
-);
+export const getSkillXpTotals = memoizePoolRead(async (db: DbExecutor, userId: string): Promise<SkillXp> => {
+  const xpMinutes = sql`least(${cardioLogs.durationMin}, ${sql.raw(String(MAX_CARDIO_XP_MINUTES))})`;
+  const [strength, cardio] = await Promise.all([
+    db
+      .select({ muscleGroup: exercises.muscleGroup, weightKg: strengthSets.weightKg, reps: strengthSets.reps, sets: count() })
+      .from(strengthSets)
+      .innerJoin(workouts, eq(workouts.id, strengthSets.workoutId))
+      .innerJoin(exercises, eq(exercises.id, strengthSets.exerciseId))
+      .where(eq(workouts.userId, userId))
+      .groupBy(exercises.muscleGroup, strengthSets.weightKg, strengthSets.reps),
+    db
+      .select({
+        durationMin: sql<number>`${xpMinutes}`.mapWith(Number),
+        inclinePct: cardioLogs.inclinePct,
+        speedKmh: cardioLogs.speedKmh,
+        rpe: cardioLogs.rpe,
+        name: exercises.name,
+        equipment: exercises.equipment,
+        cardioType: exercises.cardioType,
+        logs: count(),
+      })
+      .from(cardioLogs)
+      .innerJoin(workouts, eq(workouts.id, cardioLogs.workoutId))
+      .innerJoin(exercises, eq(exercises.id, cardioLogs.exerciseId))
+      .where(and(eq(workouts.userId, userId), gte(cardioLogs.durationMin, MIN_CARDIO_MINUTES)))
+      .groupBy(
+        xpMinutes,
+        cardioLogs.inclinePct,
+        cardioLogs.speedKmh,
+        cardioLogs.rpe,
+        exercises.name,
+        exercises.equipment,
+        exercises.cardioType,
+      ),
+  ]);
+  return skillXpFromGroups(
+    strength,
+    cardio.map(({ name, equipment, cardioType, ...group }) => ({ ...group, cardioType: cardioTypeOf({ name, equipment, cardioType }) })),
+  );
+});
 
 export async function countWorkouts(db: DbExecutor, userId: string): Promise<number> {
   const [row] = await db.select({ n: count() }).from(workouts).where(eq(workouts.userId, userId));

@@ -40,7 +40,7 @@ import { getTrainerContext, listTrainers } from "@/server/trainer/profiles";
 import { getAvatarState } from "@/server/users/avatars";
 import { requireUser } from "@/server/users/currentUser";
 import { listInvites, listUninvitedUsers } from "@/server/users/service";
-import { formatDecimal } from "@/lib/formatNumber";
+import { formatDecimal, formatInteger } from "@/lib/formatNumber";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Perfil" };
@@ -140,7 +140,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
               achievementTotals.count > 0 ? (
                 <>
                   <span className="num">{achievementTotals.count}</span> {achievementTotals.count === 1 ? "logro" : "logros"} ·{" "}
-                  <span className="num">+{achievementTotals.xp}</span> XP
+                  <span className="num">+{formatInteger(achievementTotals.xp)}</span> XP
                   {recentAchievements.length > 0 && (
                     <span className="sr-only">
                       . Recientes:{" "}
@@ -187,8 +187,8 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
               {s.xp > 0 ? (
                 <>
                   <ProgressBar ratio={s.ratio} className="mt-1 h-1" />
-                  <span className="t-meta">
-                    <span className="num">{s.xp}</span> XP
+                  <span className="t-meta min-w-0 break-words">
+                    <span className="num">{formatInteger(s.xp)}</span> XP
                   </span>
                 </>
               ) : (

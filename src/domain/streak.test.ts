@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { addDays, isoDayOfWeek } from "./dates";
 import { streakAchievements, trainingStreak } from "./streak";
 
 // 2026-12-07 is a Monday. Routine: Monday, Wednesday, Friday.
@@ -80,6 +81,61 @@ describe("trainingStreak", () => {
     expect(trainingStreak({ ...input, today: "2026-12-05", trainedDates: ["2026-12-05", "2026-12-03", "2026-11-30"] })).toBe(2);
     // Without the previous routine the walk stops at the switch.
     expect(trainingStreak({ ...input, previous: [], today: "2026-12-05", trainedDates: ["2026-12-05", "2026-12-03", "2026-12-02"] })).toBe(2);
+  });
+
+  it("keeps growing past ~2 years: a 900-day daily streak counts 900", () => {
+    const today = "2026-12-13";
+    const start = addDays(today, -899);
+    const trainedDates = Array.from({ length: 900 }, (_, i) => addDays(start, i));
+    const every = { scheduledDays: [1, 2, 3, 4, 5, 6, 7], routineStartedOn: start };
+    expect(trainingStreak({ ...every, today, trainedDates })).toBe(900);
+    // A routine older than the trained history: the walk ends at the first missed day.
+    expect(trainingStreak({ ...every, routineStartedOn: "2020-01-01", today, trainedDates })).toBe(900);
+    // A miss in the middle still ends it.
+    expect(trainingStreak({ ...every, today, trainedDates: trainedDates.filter((d) => d !== addDays(today, -850)) })).toBe(850);
+  });
+
+  it("a 1000-day streak spanning a past routine counts every training", () => {
+    // MWF for ~3 years, then Tue/Thu/Sat for the last 4 weeks; every scheduled day trained.
+    const today = "2026-12-12"; // Saturday
+    const switchOn = "2026-11-17"; // Tuesday
+    const from = "2023-11-06"; // Monday
+    const trainedDates: string[] = [];
+    for (let d = from; d <= today; d = addDays(d, 1)) {
+      const dow = isoDayOfWeek(d);
+      if (d < switchOn ? MWF.includes(dow) : [2, 4, 6].includes(dow)) trainedDates.push(d);
+    }
+    expect(trainedDates.length).toBeGreaterThan(450);
+    expect(
+      trainingStreak({
+        scheduledDays: [2, 4, 6],
+        routineStartedOn: switchOn,
+        previous: [{ days: MWF, from, until: switchOn }],
+        today,
+        trainedDates,
+      }),
+    ).toBe(trainedDates.length);
+  });
+
+  it("switching back to an earlier routine keeps both of its periods", () => {
+    // A (MWF) 03-02 → 03-10, B (Tue/Thu/Sat) 03-10 → 03-16, A again since Monday 03-16.
+    const input = {
+      scheduledDays: MWF,
+      routineStartedOn: "2026-03-16",
+      previous: [
+        { days: [2, 4, 6], from: "2026-03-10", until: "2026-03-16" },
+        { days: MWF, from: "2026-03-02", until: "2026-03-10" },
+      ],
+      today: "2026-03-16",
+    };
+    const trainedDates = ["2026-03-02", "2026-03-04", "2026-03-06", "2026-03-09", "2026-03-10", "2026-03-12", "2026-03-14", "2026-03-16"];
+    expect(trainingStreak({ ...input, trainedDates })).toBe(8);
+    // Without A's first period the walk stops at B's start.
+    expect(trainingStreak({ ...input, previous: input.previous.slice(0, 1), trainedDates })).toBe(4);
+  });
+
+  it("no trained dates → 0", () => {
+    expect(trainingStreak({ ...base, today: "2026-12-07", trainedDates: [] })).toBe(0);
   });
 
   it("no routine days → 0", () => {

@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  ACHIEVEMENT_CATEGORY_RULES,
   achievementCategory,
+  assembleAchievementLog,
   buildAchievementLog,
   formatAchievementDate,
   isAchievementCategory,
   type LoggedAchievement,
 } from "./achievementLog";
+import { isTogetherAchievementCode } from "./together";
 
 const item = (code: string, unlockedAt: string, xp = 10): LoggedAchievement => ({
   id: code,
@@ -36,6 +39,15 @@ describe("achievementCategory", () => {
     ["something_new", "other"],
   ])("%s → %s", (code, category) => {
     expect(achievementCategory(code)).toBe(category);
+  });
+
+  it("the together rules match isTogetherAchievementCode (the SQL mirror uses the rules)", () => {
+    const codes = ["duo:2026-12-09", "duos:5", "challenge:x", "mission:2026-W50:train_together", "mission:2026-W50:train_days", "streak:3", "pr_weight:x:1"];
+    const together = ACHIEVEMENT_CATEGORY_RULES.filter((r) => r.category === "together");
+    for (const code of codes) {
+      const byRules = together.some((r) => code.startsWith(r.prefix) && (!r.suffix || code.endsWith(r.suffix)));
+      expect(byRules, code).toBe(isTogetherAchievementCode(code));
+    }
   });
 
   it("validates category ids", () => {
@@ -123,5 +135,56 @@ describe("buildAchievementLog", () => {
       categories: [],
       hasMore: false,
     });
+  });
+});
+
+describe("assembleAchievementLog", () => {
+  const totals = [
+    { category: "records" as const, count: 40, xp: 800 },
+    { category: "consistency" as const, count: 2, xp: 60 },
+    { category: "together" as const, count: 0, xp: 0 },
+  ];
+
+  it("takes totals and counts from the aggregates, the items from the page", () => {
+    const page = [item("pr_weight:ex:40", "2026-12-10T10:00:00Z", 20), item("pr_weight:ex:35", "2026-11-28T10:00:00Z", 20)];
+    const log = assembleAchievementLog(totals, page, { category: "records", limit: 2, timeZone: "UTC" });
+    expect(log).toMatchObject({ total: 42, totalXp: 860, matching: 40, hasMore: true, category: "records" });
+    expect(log.categories).toEqual([
+      { id: "records", label: "Récords", count: 40 },
+      { id: "consistency", label: "Constancia", count: 2 },
+    ]);
+    expect(log.months.map((m) => [m.label, m.items.map((i) => [i.code, i.category])])).toEqual([
+      ["Diciembre 2026", [["pr_weight:ex:40", "records"]]],
+      ["Noviembre 2026", [["pr_weight:ex:35", "records"]]],
+    ]);
+  });
+
+  it("has no more when the page holds every matching achievement", () => {
+    const log = assembleAchievementLog(totals, [item("streak:3", "2026-12-12T10:00:00Z", 30), item("streak:7", "2026-12-01T10:00:00Z", 30)], {
+      category: "consistency",
+      timeZone: "UTC",
+    });
+    expect(log.matching).toBe(2);
+    expect(log.hasMore).toBe(false);
+  });
+
+  it("matches the in-memory build", () => {
+    const all = [
+      item("workouts:1", "2026-11-03T10:00:00Z", 25),
+      item("pr_weight:ex:40", "2026-12-10T10:00:00Z", 20),
+      item("streak:3", "2026-12-12T10:00:00Z", 30),
+      item("duo:2026-12-09", "2026-12-09T10:00:00Z", 30),
+    ];
+    const sorted = [...all].sort((a, b) => b.unlockedAt.getTime() - a.unlockedAt.getTime());
+    const counts = new Map<string, { count: number; xp: number }>();
+    for (const a of all) {
+      const c = achievementCategory(a.code);
+      const t = counts.get(c) ?? { count: 0, xp: 0 };
+      counts.set(c, { count: t.count + 1, xp: t.xp + a.xp });
+    }
+    const aggregated = [...counts].map(([category, t]) => ({ category: category as ReturnType<typeof achievementCategory>, ...t }));
+    expect(assembleAchievementLog(aggregated, sorted.slice(0, 3), { limit: 3, timeZone: "UTC" })).toEqual(
+      buildAchievementLog(all, { limit: 3, timeZone: "UTC" }),
+    );
   });
 });

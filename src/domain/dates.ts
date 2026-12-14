@@ -83,12 +83,24 @@ export function formatDayLabel(isoDay: string, style: keyof typeof DAY_LABEL_FOR
   return style === "header" ? `${get("weekday")} ${dayMonth}` : dayMonth;
 }
 
-/** Relative time for activity feeds: "ahora", "hace 5 min", "hace 2 h", "ayer", otherwise "12 dic". */
-export function formatRelative(date: Date, now: Date): string {
+/** Calendar date of `date` in `timeZone` (IANA, e.g. "America/Lima"); undefined = local time zone. */
+function zonedDateString(date: Date, timeZone?: string): string {
+  if (!timeZone) return toDateString(date);
+  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
+}
+
+/**
+ * Relative time for activity feeds: "ahora", "hace 5 min", "hace 2 h", "ayer", otherwise "12 dic".
+ * "Today"/"ayer" are calendar days in `timeZone` (pass the app time zone, as `today()` uses);
+ * without it, the process's local time zone.
+ */
+export function formatRelative(date: Date, now: Date, timeZone?: string): string {
   const minutes = Math.floor((now.getTime() - date.getTime()) / 60_000);
   if (minutes < 1) return "ahora";
   if (minutes < 60) return `hace ${minutes} min`;
-  if (toDateString(date) === toDateString(now)) return `hace ${Math.floor(minutes / 60)} h`;
-  if (toDateString(date) === addDays(toDateString(now), -1)) return "ayer";
-  return formatDayLabel(toDateString(date), "short");
+  const day = zonedDateString(date, timeZone);
+  const nowDay = zonedDateString(now, timeZone);
+  if (day === nowDay) return `hace ${Math.floor(minutes / 60)} h`;
+  if (day === addDays(nowDay, -1)) return "ayer";
+  return formatDayLabel(day, "short");
 }

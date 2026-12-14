@@ -1,7 +1,7 @@
 import { NotificationList } from "@/components/social/NotificationList";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { formatRelative } from "@/domain/dates";
-import { today } from "@/server/clock";
+import { appTimeZone, today } from "@/server/clock";
 import { listNotifications } from "@/server/social/notifications";
 import { requireUser } from "@/server/users/currentUser";
 
@@ -24,7 +24,7 @@ export default async function NotificationsPage() {
           read: n.read,
           text: n.text,
           href: n.href,
-          dateLabel: formatRelative(n.createdAt, now),
+          dateLabel: formatRelative(n.createdAt, now, appTimeZone()),
           isToday: today(n.createdAt) === todayKey,
           actor: n.actor,
         }))}

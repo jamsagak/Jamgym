@@ -2,6 +2,7 @@ import { Check } from "lucide-react";
 import { IconTile } from "@/components/ui/IconTile";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import type { Mission } from "@/domain/missions";
+import { formatInteger } from "@/lib/formatNumber";
 import { ProgressBar, SegmentedProgress } from "./ProgressBar";
 
 export function MissionList({ missions }: { missions: Mission[] }) {
@@ -17,7 +18,7 @@ export function MissionList({ missions }: { missions: Mission[] }) {
                 <span className={`t-headline text-[15px] ${m.completed ? "text-muted line-through" : ""}`}>{m.title}</span>
                 <span className="flex shrink-0 items-center gap-1.5">
                   {m.daily && <span className="chip">Cada día</span>}
-                  <span className="chip-reward num">+{m.xp} XP</span>
+                  <span className="chip-reward num">+{formatInteger(m.xp)} XP</span>
                 </span>
               </div>
               <div className="mt-2 flex items-center gap-3">

@@ -40,7 +40,7 @@ import {
 } from "../schemas";
 import { exerciseVisibleTo } from "../exercises/visibility";
 import { getExerciseIdsLoggedBetween, getExerciseIdsLoggedOn } from "../workouts/repository";
-import { activation, deactivation, getActiveRoutineRow, routineStartedOn } from "./repository";
+import { activation, deactivation, getActiveRoutineRow, keepFinishedPeriod, routineStartedOn } from "./repository";
 
 export interface RoutineView {
   id: string;
@@ -547,7 +547,8 @@ export async function getActiveRoutineTrainer(userId: string): Promise<{ name: s
 
 /**
  * Makes one of the user's saved routines the active one. It starts a new 4-week
- * mesocycle this week (as a new routine would); the previous active routine is kept.
+ * mesocycle this week (as a new routine would); the previous active routine is kept. The
+ * routine's own earlier active period is kept in routine_periods, so the streak still follows it.
  */
 export async function activateSavedRoutine(userId: string, routineId: string, date: string = today()): Promise<RoutineView> {
   if (!/^[0-9a-f-]{36}$/i.test(String(routineId))) throw new UserFacingError("Rutina no encontrada.");
@@ -562,6 +563,9 @@ export async function activateSavedRoutine(userId: string, routineId: string, da
       .update(routines)
       .set(deactivation())
       .where(and(eq(routines.userId, userId), eq(routines.active, true)));
+    // Read after the deactivation: re-activating the active routine closes its current period too.
+    const [previous] = await tx.select().from(routines).where(eq(routines.id, routineId)).limit(1);
+    if (previous) await keepFinishedPeriod(tx, previous);
     const [updated] = await tx
       .update(routines)
       .set({ ...activation(), cycleStartDate: restartedCycleAnchor(date) })

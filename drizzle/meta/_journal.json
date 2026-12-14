@@ -176,6 +176,20 @@
       "when": 1797197821060,
       "tag": "0024_coach_new_conversation",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797204984118,
+      "tag": "0025_achievements_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797205070602,
+      "tag": "0026_routine_periods",
+      "breakpoints": true
     }
   ]
 }

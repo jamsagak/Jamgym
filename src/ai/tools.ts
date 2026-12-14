@@ -205,7 +205,7 @@ export function createCoachTools(ctx: CoachTurnContext) {
     betaZodTool({
       name: "delete_last_log",
       description:
-        "Undo the most recent log and the achievements it unlocked: a whole workout logged in one go, or only the last exercise appended to a guided training session (the rest of that session stays). Call only when the athlete says the last log was wrong or asks to undo it.",
+        "Undo the most recent log and the achievements it unlocked: a whole workout logged in one go, or only the last exercise appended to a guided training session (the rest of that session stays). Only a workout dated within the last 7 days can be undone: for an older one it returns an error, so tell the athlete it can no longer be undone and never call it again to reach earlier logs. Call only when the athlete says the last log was wrong or asks to undo it.",
       inputSchema: z.object({}),
       run: () => mutating("delete_last_log", async () => ({ deleted: await deleteLastWorkout(userId) })),
     }),

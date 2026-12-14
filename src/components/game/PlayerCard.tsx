@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Avatar } from "@/components/social/Avatar";
 import { ProgressRing } from "@/components/ui/ProgressRing";
 import type { LevelProgress } from "@/domain/xp";
+import { formatInteger } from "@/lib/formatNumber";
 import { ProgressBar } from "./ProgressBar";
 import { STREAK_EXPLANATION, streakUnit } from "@/domain/streak";
 
@@ -74,7 +75,7 @@ export function PlayerCard({
           ratio={progress.ratio}
           size={44}
           stroke={4}
-          label={`Nivel ${progress.level}: ${progress.current} de ${progress.needed} XP`}
+          label={`Nivel ${progress.level}: ${formatInteger(progress.current)} de ${formatInteger(progress.needed)} XP`}
         >
           <span className="num-display text-lg leading-none text-accent">{progress.level}</span>
         </ProgressRing>
@@ -84,7 +85,7 @@ export function PlayerCard({
               <div className="flex items-baseline justify-between gap-2">
                 <p className="t-headline text-[15px]">Nivel {progress.level}</p>
                 <p className="t-meta">
-                  <span className="num">{toNext}</span> XP para subir
+                  <span className="num">{formatInteger(toNext)}</span> XP para subir
                 </p>
               </div>
               <ProgressBar ratio={progress.ratio} className="mt-2 h-1.5" spark />
@@ -97,7 +98,7 @@ export function PlayerCard({
               </div>
               <ProgressBar ratio={progress.ratio} className="mt-2 h-1.5" spark />
               <p className="t-meta mt-1.5">
-                <span className="num">{toNext}</span> XP para subir
+                <span className="num">{formatInteger(toNext)}</span> XP para subir
               </p>
             </>
           )}
@@ -121,7 +122,7 @@ export function PlayerCard({
               ratio={progress.ratio}
               size={96}
               stroke={6}
-              label={`Nivel ${progress.level}: ${progress.current} de ${progress.needed} XP`}
+              label={`Nivel ${progress.level}: ${formatInteger(progress.current)} de ${formatInteger(progress.needed)} XP`}
             >
               {avatar}
             </ProgressRing>
@@ -148,9 +149,9 @@ export function PlayerCard({
       {progress && (
         <div>
           <div className="flex items-baseline justify-between gap-2">
-            <p className="text-ink">
-              <span className="num-display text-xl leading-none text-accent">{progress.current}</span>
-              <span className="t-meta">/{progress.needed} XP</span>
+            <p className="min-w-0 text-ink">
+              <span className="num-display text-xl leading-none text-accent">{formatInteger(progress.current)}</span>
+              <span className="t-meta">/{formatInteger(progress.needed)} XP</span>
             </p>
             <p className="t-meta">
               Hacia el nivel <span className="num">{progress.level + 1}</span>
@@ -158,7 +159,7 @@ export function PlayerCard({
           </div>
           <ProgressBar ratio={progress.ratio} className="mt-2 h-2" spark />
           <p className="t-meta mt-2">
-            <span className="num">{progress.xp}</span> XP totales
+            <span className="num">{formatInteger(progress.xp)}</span> XP totales
           </p>
         </div>
       )}

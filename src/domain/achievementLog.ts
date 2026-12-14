@@ -2,8 +2,6 @@
  * Achievement log ("Logros" page): category derived from the achievement code,
  * month grouping and Spanish date labels. Pure: the caller passes the time zone.
  */
-import { isTogetherAchievementCode } from "./together";
-
 export const ACHIEVEMENT_CATEGORIES = [
   "records",
   "cardio",
@@ -28,18 +26,28 @@ export const ACHIEVEMENT_CATEGORY_LABELS: Record<AchievementCategory, string> = 
 };
 
 /**
- * Category from the code prefix (see domain/achievements, streak, missions and together).
- * The train-together mission belongs to "together", not "missions".
+ * Category rules in order, first match wins: a code starting with `prefix` (and ending with
+ * `suffix`, when given). The server mirrors them in SQL to count and filter in the database.
+ * The train-together mission belongs to "together", not "missions" (see isTogetherAchievementCode).
  */
+export const ACHIEVEMENT_CATEGORY_RULES: readonly { category: AchievementCategory; prefix: string; suffix?: string }[] = [
+  { category: "together", prefix: "duo:" },
+  { category: "together", prefix: "duos:" },
+  { category: "together", prefix: "challenge:" },
+  { category: "together", prefix: "mission:", suffix: ":train_together" },
+  { category: "cardio", prefix: "pr_cardio" },
+  { category: "records", prefix: "pr_" },
+  { category: "workouts", prefix: "workouts:" },
+  { category: "consistency", prefix: "streak:" },
+  { category: "consistency", prefix: "week_" },
+  { category: "missions", prefix: "mission:" },
+  { category: "levels", prefix: "skill_level:" },
+];
+
+/** Category from the code prefix (see domain/achievements, streak, missions and together). */
 export function achievementCategory(code: string): AchievementCategory {
-  if (isTogetherAchievementCode(code)) return "together";
-  if (code.startsWith("pr_cardio")) return "cardio";
-  if (code.startsWith("pr_")) return "records";
-  if (code.startsWith("workouts:")) return "workouts";
-  if (code.startsWith("streak:") || code.startsWith("week_")) return "consistency";
-  if (code.startsWith("mission:")) return "missions";
-  if (code.startsWith("skill_level:")) return "levels";
-  return "other";
+  const rule = ACHIEVEMENT_CATEGORY_RULES.find((r) => code.startsWith(r.prefix) && (!r.suffix || code.endsWith(r.suffix)));
+  return rule?.category ?? "other";
 }
 
 export function isAchievementCategory(value: unknown): value is AchievementCategory {
@@ -124,12 +132,21 @@ export interface AchievementLog {
 
 export const ACHIEVEMENT_PAGE_SIZE = 100;
 
+/** Count and XP of one category (the server aggregates them in SQL). */
+export interface AchievementCategoryTotal {
+  category: AchievementCategory;
+  count: number;
+  xp: number;
+}
+
 /**
- * Builds the log: newest first, optionally filtered by category and capped to
- * `limit` items, grouped by calendar month in `timeZone`.
+ * Assembles the log from per-category totals and one page of achievements already filtered
+ * by `category`, newest first and at most `limit` long (the server queries both in SQL, so
+ * a long-term member never loads every row). Groups the page by calendar month in `timeZone`.
  */
-export function buildAchievementLog(
-  achievements: LoggedAchievement[],
+export function assembleAchievementLog(
+  totals: readonly AchievementCategoryTotal[],
+  page: readonly LoggedAchievement[],
   options: {
     category?: AchievementCategory | null;
     limit?: number;
@@ -137,19 +154,11 @@ export function buildAchievementLog(
   } = {},
 ): AchievementLog {
   const { category = null, limit = ACHIEVEMENT_PAGE_SIZE, timeZone } = options;
-  const sorted = [...achievements].sort(
-    (a, b) => b.unlockedAt.getTime() - a.unlockedAt.getTime() || (a.code < b.code ? 1 : a.code > b.code ? -1 : 0),
-  );
-  const withCategory = sorted.map((a) => ({
-    ...a,
-    category: achievementCategory(a.code),
-  }));
-
   const counts = new Map<AchievementCategory, number>();
-  for (const a of withCategory) counts.set(a.category, (counts.get(a.category) ?? 0) + 1);
-
-  const matchingItems = category ? withCategory.filter((a) => a.category === category) : withCategory;
-  const shown = matchingItems.slice(0, Math.max(0, limit));
+  for (const t of totals) if (t.count > 0) counts.set(t.category, (counts.get(t.category) ?? 0) + t.count);
+  const total = totals.reduce((sum, t) => sum + t.count, 0);
+  const matching = category ? (counts.get(category) ?? 0) : total;
+  const shown = page.slice(0, Math.max(0, limit));
 
   const months: AchievementMonth[] = [];
   for (const a of shown) {
@@ -162,21 +171,50 @@ export function buildAchievementLog(
     }
     group.items.push({
       ...a,
+      category: achievementCategory(a.code),
       dateLabel: formatAchievementDate(a.unlockedAt, timeZone),
     });
   }
 
   return {
-    total: achievements.length,
-    totalXp: achievements.reduce((sum, a) => sum + a.xp, 0),
+    total,
+    totalXp: totals.reduce((sum, t) => sum + t.xp, 0),
     categories: ACHIEVEMENT_CATEGORIES.filter((c) => counts.has(c)).map((c) => ({
       id: c,
       label: ACHIEVEMENT_CATEGORY_LABELS[c],
       count: counts.get(c)!,
     })),
     category,
-    matching: matchingItems.length,
+    matching,
     months,
-    hasMore: matchingItems.length > shown.length,
+    hasMore: matching > shown.length,
   };
+}
+
+/**
+ * Builds the log from every achievement in memory: newest first, optionally filtered by
+ * category and capped to `limit` items, grouped by calendar month in `timeZone`.
+ */
+export function buildAchievementLog(
+  achievements: LoggedAchievement[],
+  options: {
+    category?: AchievementCategory | null;
+    limit?: number;
+    timeZone?: string;
+  } = {},
+): AchievementLog {
+  const { category = null, limit = ACHIEVEMENT_PAGE_SIZE } = options;
+  const sorted = [...achievements].sort(
+    (a, b) => b.unlockedAt.getTime() - a.unlockedAt.getTime() || (a.code < b.code ? 1 : a.code > b.code ? -1 : 0),
+  );
+  const totals = new Map<AchievementCategory, AchievementCategoryTotal>();
+  for (const a of sorted) {
+    const c = achievementCategory(a.code);
+    const t = totals.get(c) ?? { category: c, count: 0, xp: 0 };
+    t.count += 1;
+    t.xp += a.xp;
+    totals.set(c, t);
+  }
+  const page = (category ? sorted.filter((a) => achievementCategory(a.code) === category) : sorted).slice(0, Math.max(0, limit));
+  return assembleAchievementLog([...totals.values()], page, options);
 }

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Award, Flag, Flame, Handshake, Medal, Target, Trophy, TrendingUp, Users } from "lucide-react";
-import { localizeDecimals } from "@/lib/formatNumber";
+import { localizeDecimals, formatInteger } from "@/lib/formatNumber";
 import { recordLabel, recordValue } from "./recordValue";
 
 function iconFor(code: string) {
@@ -82,7 +82,7 @@ export function AchievementBadge({
         ) : (
           <span className="t-meta line-clamp-3 text-ink-2">{title}</span>
         )}
-        <span className="chip-reward num">+{xp} XP</span>
+        <span className="chip-reward num">+{formatInteger(xp)} XP</span>
       </div>
     );
   }
@@ -91,7 +91,7 @@ export function AchievementBadge({
       <div className="flex items-center gap-2 rounded-control border border-hairline bg-surface px-2.5 py-1.5 text-xs">
         <Medallion code={code} size="sm" />
         <span className="flex-1 font-medium text-ink">{title}</span>
-        <span className="chip-reward num">+{xp} XP</span>
+        <span className="chip-reward num">+{formatInteger(xp)} XP</span>
       </div>
     );
   }
@@ -105,10 +105,10 @@ export function AchievementBadge({
       {value ? (
         <span className="flex shrink-0 flex-col items-end gap-1">
           <span className="num-display text-xl leading-none text-accent">{value}</span>
-          <span className="chip-reward num">+{xp} XP</span>
+          <span className="chip-reward num">+{formatInteger(xp)} XP</span>
         </span>
       ) : (
-        <span className="chip-reward num shrink-0">+{xp} XP</span>
+        <span className="chip-reward num shrink-0">+{formatInteger(xp)} XP</span>
       )}
     </div>
   );
