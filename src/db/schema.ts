@@ -722,10 +722,14 @@ export const NOTIFICATION_TYPES = [
   "duo_completed",
   "challenge_invite",
   "challenge_accepted",
+  "announcement",
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
-/** In-app notifications. `entity_id` is the related row (e.g. the friendship of a request). */
+/**
+ * In-app notifications. `entity_id` is the related row (e.g. the friendship of a request; for an
+ * `announcement`, the push_campaigns row, whose title and body are the text; no actor).
+ */
 export const notifications = pgTable(
   "notifications",
   {
@@ -742,6 +746,119 @@ export const notifications = pgTable(
     index("notifications_user_unread_idx")
       .on(t.userId)
       .where(sql`${t.readAt} is null`),
+    // One announcement per person and campaign: a resumed campaign delivery never repeats it.
+    uniqueIndex("notifications_announcement_idx")
+      .on(t.userId, t.entityId)
+      .where(sql`${t.type} = 'announcement'`),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Web Push (phone reminders). See src/server/push/ and domain/push.ts.
+// ---------------------------------------------------------------------------
+
+/**
+ * One browser/phone that accepted pushes (PushSubscription). `endpoint` is the push service URL
+ * (unique per device); `p256dh` / `auth` are its encryption keys. Removed when the person turns
+ * pushes off on that device or the push service answers 404/410.
+ */
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: id(),
+    userId: ownedBy(),
+    endpoint: text("endpoint").notNull().unique(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    /** Short browser description (first 120 chars of the user agent), only to tell devices apart. */
+    userAgent: text("user_agent"),
+    createdAt: createdAt(),
+    lastSuccessAt: timestamp("last_success_at", { withTimezone: true }),
+    /** Failed deliveries in a row (other than 404/410); reset by a success. */
+    failureCount: integer("failure_count").notNull().default(0),
+  },
+  (t) => [index("push_subscriptions_user_idx").on(t.userId)],
+);
+
+/** Which pushes a person wants (domain/push.ts PushPreferences). No row = every default. */
+export const notificationPreferences = pgTable("notification_preferences", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  trainingReminder: boolean("training_reminder").notNull().default(true),
+  streakRisk: boolean("streak_risk").notNull().default(true),
+  weeklyGoal: boolean("weekly_goal").notNull().default(true),
+  social: boolean("social").notNull().default(true),
+  /** Unused: the monthly ranking push was removed (owner decision 2026-12). Kept, never dropped. */
+  monthlyResults: boolean("monthly_results").notNull().default(true),
+  motivation: boolean("motivation").notNull().default(true),
+  promotions: boolean("promotions").notNull().default(true),
+  /** `HH:MM` (app time zone) of the morning training reminder. */
+  morningTime: text("morning_time").notNull().default("07:00"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * Pushes already sent: one row per person, kind and dedupe key (a day, an ISO week, a
+ * notification or campaign id), so nothing is pushed twice and the daily cap can be counted.
+ * Holds no text. Rows older than PUSH_LOG_RETENTION_DAYS are pruned by the scheduler.
+ */
+export const pushLog = pgTable(
+  "push_log",
+  {
+    userId: ownedBy(),
+    kind: text("kind").notNull(),
+    dedupeKey: text("dedupe_key").notNull(),
+    sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.kind, t.dedupeKey] }),
+    index("push_log_user_sent_idx").on(t.userId, t.sentAt),
+    index("push_log_sent_idx").on(t.sentAt),
+  ],
+);
+
+export const PUSH_CAMPAIGN_STATUSES = ["scheduled", "sending", "sent", "canceled", "expired"] as const;
+export type PushCampaignStatus = (typeof PUSH_CAMPAIGN_STATUSES)[number];
+
+/** Who an admin campaign goes to (domain/campaigns.ts CampaignAudience). */
+export interface PushCampaignAudienceJson {
+  scope: "all" | "district";
+  /** scope "district": the district as TNT gives it ("San Miguel"). */
+  district?: string;
+  excludeTrainers: boolean;
+}
+
+/**
+ * Custom notifications sent by admins (promotions, events, notices): Perfil → Administración →
+ * Notificaciones (src/server/push/adminCampaigns.ts). `scheduled_for` is when it goes out (now
+ * for "Enviar ahora"); the scheduler tick sends due ones. `recipient_count` = people who got the
+ * in-app notification, `sent_count` / `failed_count` = phone pushes. `expired`: a scheduled one the
+ * scheduler could not send in time (server down), never sent late. Holds no personal data.
+ */
+export const pushCampaigns = pgTable(
+  "push_campaigns",
+  {
+    id: id(),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    url: text("url").notNull().default("/"),
+    audience: jsonb("audience").$type<PushCampaignAudienceJson>().notNull(),
+    status: text("status").$type<PushCampaignStatus>().notNull().default("scheduled"),
+    scheduledFor: timestamp("scheduled_for", { withTimezone: true }).notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    canceledAt: timestamp("canceled_at", { withTimezone: true }),
+    recipientCount: integer("recipient_count").notNull().default(0),
+    sentCount: integer("sent_count").notNull().default(0),
+    failedCount: integer("failed_count").notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check("push_campaigns_status", sql`${t.status} in ('scheduled', 'sending', 'sent', 'canceled', 'expired')`),
+    index("push_campaigns_status_idx").on(t.status, t.scheduledFor),
+    index("push_campaigns_scheduled_idx").on(t.scheduledFor),
   ],
 );
 
@@ -1195,6 +1312,7 @@ export type FriendshipRow = typeof friendships.$inferSelect;
 export type UserPrivacyRow = typeof userPrivacy.$inferSelect;
 export type UserAvatarRow = typeof userAvatars.$inferSelect;
 export type NotificationRow = typeof notifications.$inferSelect;
+export type PushCampaignRow = typeof pushCampaigns.$inferSelect;
 export type TntMemberLinkRow = typeof tntMemberLinks.$inferSelect;
 export type TrainerProfileRow = typeof trainerProfiles.$inferSelect;
 export type TrainerTemplateRow = typeof trainerTemplates.$inferSelect;

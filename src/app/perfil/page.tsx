@@ -1,4 +1,4 @@
-import { Award, Bell, ChevronDown, ClipboardList, Dumbbell, Ruler, Shield, ShieldCheck, UserRound, UserRoundCog, Users, Weight } from "lucide-react";
+import { Award, Bell, ChevronDown, ClipboardList, Dumbbell, Megaphone, Ruler, Shield, ShieldCheck, UserRound, UserRoundCog, Users, Weight } from "lucide-react";
 import { coachModelConfig } from "@/ai/models";
 import { CoachCostPanel } from "@/components/admin/CoachCostPanel";
 import { InvitesPanel } from "@/components/admin/InvitesPanel";
@@ -18,6 +18,7 @@ import { ProfileForm } from "@/components/profile/ProfileForm";
 import { SignOutForm } from "@/components/profile/SignOutForm";
 import { TabTopBar } from "@/components/nav/TabTopBar";
 import { InstallAppButton } from "@/components/pwa/InstallAppButton";
+import { PushSettings } from "@/components/push/PushSettings";
 import { IdentityForm, PrivacyForm } from "@/components/social/SocialSettings";
 import { IconTile } from "@/components/ui/IconTile";
 import { ListRow } from "@/components/ui/ListRow";
@@ -36,6 +37,8 @@ import { getHealthConnection } from "@/server/health/connection";
 import { getFriendCounts } from "@/server/social/friends";
 import { countUnreadNotifications } from "@/server/social/notifications";
 import { getPrivacySettings } from "@/server/social/privacy";
+import { pushPublicKey } from "@/server/push/config";
+import { getPushPreferences } from "@/server/push/service";
 import { getAccountIdentity } from "@/server/social/usernames";
 import { getTntGateway } from "@/server/tnt/gateway";
 import { getActiveLink } from "@/server/tnt/links";
@@ -51,6 +54,8 @@ export const metadata = { title: "Perfil" };
 export default async function ProfilePage({ searchParams }: { searchParams: Promise<{ health?: string }> }) {
   const user = await requireUser();
   const query = await searchParams;
+  // Web Push is off without the VAPID variables: no section and no preferences lookup.
+  const pushKey = pushPublicKey();
   // Google Health is turned off by the gym: no row and no connection lookup.
   const healthOn = isHealthEnabled();
   const [
@@ -72,6 +77,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
     uninvited,
     avatarState,
     attendance,
+    pushPreferences,
   ] = await Promise.all([
     getProfile(user.id),
     getPlayerLevel(user.id),
@@ -91,6 +97,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
     user.isAdmin ? listUninvitedUsers(user) : Promise.resolve([]),
     getAvatarState(user.id),
     getAttendance(user.id),
+    pushKey ? getPushPreferences(user.id) : Promise.resolve(null),
   ]);
   // Gym visits from TNT, after the response (throttled to one sync per 10 minutes).
   if (attendance) after(() => syncVisitsInBackground(user.id));
@@ -323,6 +330,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
           >
             <PrivacyForm settings={privacy} username={identity.username} />
           </DetailsRow>
+          {pushKey && pushPreferences && <PushSettings publicKey={pushKey} preferences={pushPreferences} />}
           <DetailsRow icon={Ruler} title="Datos físicos" subtitle="Objetivos, medidas, material y días">
             <ProfileForm
               profile={{
@@ -361,7 +369,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
               <IconTile icon={ShieldCheck} />
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="t-headline text-[15px]">Panel de administración</span>
-                <span className="t-meta truncate">Invitaciones, entrenadores, socios vinculados y costo del coach</span>
+                <span className="t-meta truncate">Notificaciones, invitaciones, entrenadores, socios vinculados y costo del coach</span>
               </span>
               <ChevronDown
                 className="size-5 shrink-0 text-dim group-open:rotate-180 motion-safe:transition-transform motion-safe:duration-(--dur-base)"
@@ -369,11 +377,16 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
               />
             </summary>
             <div className="mt-6 flex flex-col gap-8">
-              {trainer && (
-                <div className="list-group">
-                  <ListRow href="/entrenador" icon={Dumbbell} title="Entrenador" subtitle="Socios, fichas y plantillas de rutinas" chevron />
-                </div>
-              )}
+              <div className="list-group">
+                <ListRow
+                  href="/admin/notificaciones"
+                  icon={Megaphone}
+                  title="Notificaciones a socios"
+                  subtitle="Promociones, eventos y avisos"
+                  chevron
+                />
+                {trainer && <ListRow href="/entrenador" icon={Dumbbell} title="Entrenador" subtitle="Socios, fichas y plantillas de rutinas" chevron />}
+              </div>
               <InvitesPanel
                 coachDailyLimit={coachDailyLimit()}
                 invites={invites.map((i) => ({

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { AVATAR_ERROR_MESSAGES, AVATAR_UPLOAD_MAX_BYTES, type AvatarUploadError } from "@/domain/avatar";
-import { requestHost } from "@/lib/canonicalHost";
+import { isSameOriginRequest as sameOrigin } from "@/lib/sameOrigin";
 import { AvatarUploadRejected, removeAvatar, saveAvatar } from "@/server/users/avatars";
 import { requireApiUser } from "@/server/users/currentUser";
 
@@ -13,22 +13,6 @@ const STATUS: Record<AvatarUploadError, number> = { empty: 400, too_big: 413, un
 
 function rejected(code: AvatarUploadError) {
   return NextResponse.json({ error: code, message: AVATAR_ERROR_MESSAGES[code] }, { status: STATUS[code], headers: NO_STORE });
-}
-
-/**
- * Cookie-authenticated writes must come from the app itself: refuse cross-site requests
- * (Sec-Fetch-Site from browsers, and an Origin that is not this host).
- */
-function sameOrigin(request: Request): boolean {
-  const site = request.headers.get("sec-fetch-site");
-  if (site && site !== "same-origin" && site !== "none") return false;
-  const origin = request.headers.get("origin");
-  if (!origin) return true;
-  try {
-    return new URL(origin).host.toLowerCase() === (requestHost(request.headers) ?? new URL(request.url).host.toLowerCase());
-  } catch {
-    return false;
-  }
 }
 
 /** The request body, or null once it grows past `max` bytes (the rest is not read). */

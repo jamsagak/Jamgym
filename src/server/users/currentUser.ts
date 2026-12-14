@@ -126,6 +126,16 @@ export async function requireApiUser(): Promise<{ user: AppUser; response?: unde
   }
 }
 
+/**
+ * API routes a gated person still needs (turning their own phone notifications off): the
+ * signed-in user whether or not the membership gate lets them in, or 401 without a usable session.
+ */
+export async function requireApiSignedInUser(): Promise<{ user: AppUser; response?: undefined } | { user?: undefined; response: NextResponse }> {
+  const current = await resolveCurrentUser();
+  if (current.status === "ok" || current.status === "membership-blocked" || current.status === "link-required") return { user: current.user };
+  return { response: NextResponse.json({ error: "No autorizado" }, { status: 401 }) };
+}
+
 /** For redirecting route handlers (OAuth): the path a non-ok person is sent to, or null. */
 export async function gateRedirectPath(): Promise<{ user: AppUser; path: null } | { user: null; path: string }> {
   const current = await resolveCurrentUser();

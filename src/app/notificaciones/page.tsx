@@ -22,6 +22,7 @@ export default async function NotificationsPage() {
           id: n.id,
           type: n.type,
           read: n.read,
+          headline: n.headline,
           text: n.text,
           href: n.href,
           dateLabel: formatRelative(n.createdAt, now, appTimeZone()),

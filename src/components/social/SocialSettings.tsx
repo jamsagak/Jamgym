@@ -106,7 +106,8 @@ export function IdentityForm({
   );
 }
 
-function Toggle({
+/** A labelled on/off switch row (also used by Perfil → Notificaciones). */
+export function Toggle({
   label,
   detail,
   checked,

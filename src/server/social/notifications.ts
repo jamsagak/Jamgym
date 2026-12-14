@@ -1,7 +1,9 @@
 /**
  * In-app notifications: friend requests and answers, copied routines, trainer routines,
- * and "Entrenar juntos" (session invites, answers, cancellations, duos, challenges).
- * Always scoped by user. Session and challenge texts read the current invite/challenge row.
+ * "Entrenar juntos" (session invites, answers, cancellations, duos, challenges) and the gym's
+ * announcements (admin campaigns, src/server/push/adminCampaigns.ts: no actor, the text is the
+ * campaign's title and body). Always scoped by user. Session and challenge texts read the
+ * current invite/challenge row.
  */
 import { and, count, desc, eq, inArray, isNotNull, isNull, lt, notExists, notInArray, or, sql } from "drizzle-orm";
 import { cache } from "react";
@@ -10,6 +12,7 @@ import {
   consistencyChallenges,
   friendships,
   notifications,
+  pushCampaigns,
   routines,
   trainerProfiles,
   trainingInvites,
@@ -19,15 +22,26 @@ import {
   type NotificationType,
 } from "@/db/schema";
 import { formatShortDate } from "@/domain/dates";
+import { safePushUrl } from "@/domain/push";
 import { today } from "../clock";
+import { queueNotificationPush } from "../push/events";
 import { UserFacingError } from "../errors";
 import { customAvatarColumns, personImage } from "../users/avatars";
 
+/**
+ * Creates an in-app notification. The phone-push types (domain/socialPush.ts) also queue a push,
+ * sent after the request from the committed row (src/server/push/events.ts): a rolled-back
+ * transaction pushes nothing.
+ */
 export async function createNotification(
   db: DbExecutor,
   input: { userId: string; type: NotificationType; actorUserId: string; entityId?: string | null },
 ): Promise<void> {
-  await db.insert(notifications).values({ ...input, entityId: input.entityId ?? null });
+  const [row] = await db
+    .insert(notifications)
+    .values({ ...input, entityId: input.entityId ?? null })
+    .returning({ id: notifications.id });
+  if (row) queueNotificationPush(row.id, input.type);
 }
 
 /** Hides notifications whose actor is blocked by, or blocking, the recipient. */
@@ -41,6 +55,8 @@ export interface NotificationView {
   read: boolean;
   createdAt: Date;
   actor: { username: string | null; name: string | null; image: string | null } | null;
+  /** Bold first line (announcements: the campaign title); null for the other types. */
+  headline: string | null;
   /** Spanish sentence for the list. */
   text: string;
   /** Where tapping it leads. */
@@ -59,6 +75,8 @@ interface NotificationContext {
   challengeWeeks: number | null;
   /** trainer_routine: the routine adjusts the person's current one ("ajustó tu rutina"). */
   adjustedRoutine?: boolean;
+  /** announcement: the campaign behind it (null when it is gone). */
+  announcement?: { title: string; body: string; url: string } | null;
 }
 
 const SESSION_TYPES: NotificationType[] = ["session_invite", "session_accepted", "session_cancelled", "session_declined", "duo_completed"];
@@ -66,6 +84,21 @@ const CHALLENGE_TYPES: NotificationType[] = ["challenge_invite", "challenge_acce
 
 function describe(
   type: NotificationType,
+  actorName: string | null,
+  actorUsername: string | null,
+  { request, session, challengeWeeks, adjustedRoutine = false, announcement = null }: NotificationContext,
+): { headline: string | null; text: string; href: string } {
+  if (type === "announcement") {
+    return announcement
+      ? { headline: announcement.title, text: announcement.body, href: safePushUrl(announcement.url) }
+      : { headline: null, text: "Aviso del gimnasio.", href: "/" };
+  }
+  return { headline: null, ...describeActivity(type, actorName, actorUsername, { request, session, challengeWeeks, adjustedRoutine }) };
+}
+
+/** The text of the person-to-person notifications. */
+function describeActivity(
+  type: Exclude<NotificationType, "announcement">,
   actorName: string | null,
   actorUsername: string | null,
   { request, session, challengeWeeks, adjustedRoutine = false }: NotificationContext,
@@ -163,6 +196,9 @@ export async function listNotifications(userId: string, limit = NOTIFICATION_KEE
       sessionStatus: trainingInvites.status,
       challengeWeeks: consistencyChallenges.weeks,
       adjustsRoutineId: routines.adjustsRoutineId,
+      campaignTitle: pushCampaigns.title,
+      campaignBody: pushCampaigns.body,
+      campaignUrl: pushCampaigns.url,
     })
     .from(notifications)
     .leftJoin(users, eq(users.id, notifications.actorUserId))
@@ -173,6 +209,7 @@ export async function listNotifications(userId: string, limit = NOTIFICATION_KEE
     .leftJoin(routines, and(eq(notifications.type, "trainer_routine"), eq(routines.id, notifications.entityId), eq(routines.userId, notifications.userId)))
     .leftJoin(trainingInvites, and(inArray(notifications.type, SESSION_TYPES), eq(trainingInvites.id, notifications.entityId)))
     .leftJoin(consistencyChallenges, and(inArray(notifications.type, CHALLENGE_TYPES), eq(consistencyChallenges.id, notifications.entityId)))
+    .leftJoin(pushCampaigns, and(eq(notifications.type, "announcement"), eq(pushCampaigns.id, notifications.entityId)))
     .where(and(eq(notifications.userId, userId), actorNotBlocked))
     .orderBy(desc(notifications.createdAt))
     .limit(limit);
@@ -197,6 +234,8 @@ export async function listNotifications(userId: string, limit = NOTIFICATION_KEE
         session: r.sessionDate && r.sessionTime ? sessionContext(r.sessionDate, r.sessionTime, r.sessionStatus, todayStr) : null,
         challengeWeeks: r.challengeWeeks ?? null,
         adjustedRoutine: r.adjustsRoutineId !== null,
+        announcement:
+          r.campaignTitle !== null && r.campaignBody !== null ? { title: r.campaignTitle, body: r.campaignBody, url: r.campaignUrl ?? "/" } : null,
       }),
     };
   });

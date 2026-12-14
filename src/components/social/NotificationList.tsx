@@ -1,6 +1,6 @@
 "use client";
 
-import { BellOff, CalendarCheck, CalendarPlus, CalendarX, CheckCheck, ClipboardList, CopyPlus, Flag, UserCheck, UserPlus, Users } from "lucide-react";
+import { BellOff, CalendarCheck, CalendarPlus, CalendarX, CheckCheck, ClipboardList, CopyPlus, Flag, Megaphone, UserCheck, UserPlus, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
@@ -24,8 +24,11 @@ export interface NotificationItem {
     | "session_declined"
     | "duo_completed"
     | "challenge_invite"
-    | "challenge_accepted";
+    | "challenge_accepted"
+    | "announcement";
   read: boolean;
+  /** Bold first line (the gym's announcements: their title). */
+  headline: string | null;
   text: string;
   href: string;
   /** Relative time ("hace 2 h", "ayer", "12 dic"). */
@@ -47,6 +50,7 @@ const ICONS = {
   duo_completed: Users,
   challenge_invite: Flag,
   challenge_accepted: Flag,
+  announcement: Megaphone,
 } as const;
 
 /** The actor's name in semibold inside the sentence (the text always starts from the same label). */
@@ -99,6 +103,7 @@ function NotificationRow({ n, dotSlot }: { n: NotificationItem; dotSlot: boolean
           <IconTile icon={Icon} size="lg" />
         )}
         <span className="min-w-0 flex-1">
+          {n.headline && <span className="block text-[15px] font-semibold text-ink">{n.headline}</span>}
           <span className={`t-body block ${n.read ? "" : "text-ink"}`}>
             <Sentence text={n.text} actor={n.actor} />
           </span>
@@ -126,7 +131,7 @@ export function NotificationList({ items }: { items: NotificationItem[] }) {
   if (!items.length) {
     return (
       <section className="card">
-        <EmptyState icon={BellOff} title="Todo al día" body="Aquí verás solicitudes y actividad de tus amigos." />
+        <EmptyState icon={BellOff} title="Todo al día" body="Aquí verás solicitudes, actividad de tus amigos y avisos del gym." />
       </section>
     );
   }

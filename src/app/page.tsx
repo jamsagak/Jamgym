@@ -11,6 +11,7 @@ import { MissionList } from "@/components/game/MissionList";
 import { ExerciseThumb } from "@/components/exercises/ExerciseThumb";
 import { ExerciseRow } from "@/components/routine/ExerciseRow";
 import { PlayerCard } from "@/components/game/PlayerCard";
+import { PushOptInCard } from "@/components/push/PushOptInCard";
 import { TabTopBar } from "@/components/nav/TabTopBar";
 import { FriendsTrainingTodayCard } from "@/components/social/FriendsTrainingToday";
 import { MembershipCard } from "@/components/tnt/MembershipCard";
@@ -23,6 +24,7 @@ import { addDays, formatDayLabel, isoDayOfWeek } from "@/domain/dates";
 import { getProfile } from "@/server/athlete/service";
 import { getAttendance, syncVisitsInBackground } from "@/server/attendance/service";
 import { getRecoveryHint } from "@/server/body/metrics";
+import { pushPublicKey } from "@/server/push/config";
 import { today } from "@/server/clock";
 import { getPlayerLevel, getTrainingStreak, getWeeklyMissions, listAchievements } from "@/server/gamification/service";
 import { getActiveRoutine, getCycleStatus, getTodayPlan } from "@/server/routines/service";
@@ -96,6 +98,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   // Gym visits from TNT, after the response: the page shows what is stored and never waits.
   if (attendance) after(() => syncVisitsInBackground(user.id));
   const phase = cycle?.current ?? null;
+  const pushKey = pushPublicKey();
   const tomorrowSession = upcomingTogether.find((s) => s.date === addDays(date, 1));
 
   // Rest day with an active routine: point to the next training day (wrapping to next week).
@@ -252,6 +255,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           )}
 
         </div>
+
+        {/* Phone reminders: only when Web Push is configured (the card decides if this device needs it). */}
+        {pushKey && <PushOptInCard publicKey={pushKey} />}
 
         <MembershipCard view={membership} today={date} />
 

@@ -7,7 +7,8 @@
  * Covers: TNT's isCurrent decides (current / frozen allowed; expired / pending payment
  * / unknown member blocked), the 24 h grace while TNT is down, bypass roles, link
  * first for unlinked TNT members, enforcement in requireUser (pages and server
- * actions), getCurrentUser and the API routes (/api/chat, /api/health/sync), the
+ * actions), getCurrentUser and the API routes (/api/chat, /api/health/sync; a blocked member
+ * may still remove their own phone subscription in /api/push/subscription), the
  * "Ya pagué" re-check, that blocking never deletes data, and the stale-while-revalidate
  * of a current verdict (Next's `after` is replaced by a queue the tests run by hand).
  */
@@ -113,6 +114,7 @@ describe.skipIf(!TEST_URL)("membership gate (real database, real currentUser, fa
   let linkActions: typeof import("@/app/vincular/actions");
   let chatRoute: typeof import("@/app/api/chat/route");
   let healthSyncRoute: typeof import("@/app/api/health/sync/route");
+  let pushRoute: typeof import("@/app/api/push/subscription/route");
 
   function fakeGateway(): TntGateway {
     const unavailable = (op: string) => new port.TntError("unavailable", op);
@@ -192,6 +194,7 @@ describe.skipIf(!TEST_URL)("membership gate (real database, real currentUser, fa
     linkActions = await import("@/app/vincular/actions");
     chatRoute = await import("@/app/api/chat/route");
     healthSyncRoute = await import("@/app/api/health/sync/route");
+    pushRoute = await import("@/app/api/push/subscription/route");
   });
 
   afterAll(async () => {
@@ -281,6 +284,39 @@ describe.skipIf(!TEST_URL)("membership gate (real database, real currentUser, fa
     expect(await currentUser.requireSignedInUser()).toMatchObject({ status: "membership-blocked" });
     expect(await db.select().from(schema.workouts).where(sql`user_id = ${id}`)).toHaveLength(1);
     expect(await db.select().from(schema.tntMemberLinks).where(sql`user_id = ${id}`)).toHaveLength(1);
+  });
+
+  it("a blocked member can still remove their own phone subscription (never add one, never someone else's)", async () => {
+    vi.stubEnv("VAPID_PUBLIC_KEY", `B${"A".repeat(86)}`);
+    vi.stubEnv("VAPID_PRIVATE_KEY", "A".repeat(43));
+    vi.stubEnv("VAPID_SUBJECT", "mailto:push@example.com");
+    const other = await createTestUser("someone@example.com");
+    const id = await linkedMember("expired@example.com", "m-expired");
+    const mine = "https://push.example.com/send/mine";
+    const theirs = "https://push.example.com/send/theirs";
+    const keys = { p256dh: `B${"A".repeat(86)}`, auth: "A".repeat(22) };
+    await db.insert(schema.pushSubscriptions).values([
+      { userId: id, endpoint: mine, ...keys },
+      { userId: other, endpoint: theirs, ...keys },
+    ]);
+    const call = (method: "POST" | "DELETE", body: unknown) =>
+      pushRoute[method](
+        new Request("http://localhost/api/push/subscription", { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
+      );
+    const endpoints = async () => (await db.select({ endpoint: schema.pushSubscriptions.endpoint }).from(schema.pushSubscriptions)).map((r) => r.endpoint).sort();
+
+    const add = await call("POST", { subscription: { endpoint: "https://push.example.com/send/new", keys } });
+    expect(add.status).toBe(403);
+    expect(await add.json()).toMatchObject({ error: "membership_inactive" });
+
+    expect((await call("DELETE", { endpoint: theirs })).status).toBe(200);
+    expect(await endpoints()).toEqual([mine, theirs].sort());
+    expect((await call("DELETE", { endpoint: mine })).status).toBe(200);
+    expect(await endpoints()).toEqual([theirs]);
+
+    session.userId = null;
+    expect((await call("DELETE", { endpoint: theirs })).status).toBe(401);
+    expect(await endpoints()).toEqual([theirs]);
   });
 
   it("pending payment and a member TNT no longer knows are blocked with their reason", async () => {

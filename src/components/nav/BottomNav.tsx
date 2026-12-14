@@ -14,8 +14,8 @@ const TABS = [
   { href: "/perfil", label: "Perfil", icon: User },
 ] as const;
 
-/** Screens reached from Perfil (friends, notifications, achievements, membership, body, trainer workspace). */
-const PERFIL_GROUP = ["/amigos", "/notificaciones", "/logros", "/membresia", "/entrenador", "/cuerpo"];
+/** Screens reached from Perfil (friends, notifications, achievements, membership, body, trainer workspace, admin). */
+const PERFIL_GROUP = ["/amigos", "/notificaciones", "/logros", "/membresia", "/entrenador", "/cuerpo", "/admin"];
 
 export function BottomNav() {
   const pathname = usePathname();

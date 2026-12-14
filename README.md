@@ -115,7 +115,11 @@ APP_PASSWORD=                 # fallback login as the owner when Google is not c
 # COACH_MODEL_MODE=auto       # auto (route per message) | fast | smart
 # COACH_FAST_MODEL=claude-haiku-5-5
 # COACH_SMART_MODEL=claude-sonnet-5-5
-# APP_TIMEZONE=Europe/Madrid  # optional, defines "today" (also for the coach limit)
+# APP_TIMEZONE=America/Lima  # optional, defaults to America/Lima; defines "today" (also for the coach limit)
+# VAPID_PUBLIC_KEY=           # optional, Web Push (phone reminders): all three on, or push stays off
+# VAPID_PRIVATE_KEY=          #   generate the pair with: npx web-push generate-vapid-keys
+# VAPID_SUBJECT=              #   contact for the push services: mailto:<address> or https://<site>
+# PUSH_SCHEDULER=off          # optional, keeps the reminder scheduler off on this instance
 ```
 
 Without any auth variable **in development** (`npm run dev`) the app runs as the owner user with no
@@ -475,6 +479,45 @@ Then use `/login` → "Entrar como usuario de prueba" with the fake identities (
 | `entrenador@example.com` | trainer of Sede Demo Centro (can open `TNT1001`, not `TNT1002`) |
 | emailed code | always `123456` |
 
+## Phone notifications (Web Push)
+
+Reminders and notifications on the phone, even with the app closed (`src/server/push/`,
+`src/domain/push.ts`, `src/domain/pushSchedule.ts`, handlers in `public/sw.js`). Off unless
+`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` are all set; with them missing nothing
+fails and the opt-in UI stays hidden. The public key reaches the browser as a server prop, so it can
+change without a rebuild.
+
+- **Opt-in**: a dismissible "Activar recordatorios" card on Hoy asks for permission only on tap; on
+  iPhone outside the installed app it shows how to install it first (Safari only delivers pushes to
+  home-screen apps). Perfil → "Notificaciones en el celular" turns this device on/off, one switch per
+  kind and the morning reminder time.
+- **Kinds**: training reminder (morning time, scheduled days), streak at risk (19:00, streak 3+),
+  weekly visit goal (Thursday 18:00, TNT members), a weekly motivational phrase, social events
+  (friend requests, invitations to train, trainer routines, challenges) and admin campaigns
+  ("promotions"). There is no monthly ranking push (owner decision; the `monthly_results`
+  preference column stays unused).
+- **Membership**: members the access gate blocks get no pushes of any kind and are left out of
+  campaign counts (`src/server/push/access.ts`, from stored data: with TNT on, an active link whose
+  cached membership is not current, or only a revoked link; admins, trainers, TNT staff and
+  invites always get them). They can still turn this device off.
+- **Limits**: never between 21:00 and 07:00 (app time zone), at most 2 automatic reminders per person
+  and day, each reminder once (`push_log` dedupe keys). Devices the push service reports gone (404/410)
+  are deleted. Payloads hold names, counts and app paths only: never the QR, member code, DNI or photo.
+- **Scheduler**: started by `src/instrumentation.ts` inside the app container, a tick every 5 minutes
+  guarded by a Postgres advisory lock (an overlapping tick or a second instance skips). Set
+  `PUSH_SCHEDULER=off` to keep it off on one instance. Times follow the app time zone
+  (`APP_TIMEZONE`, default `America/Lima`), never the container's UTC clock.
+- **Admin notifications** (Perfil → Administración → "Notificaciones a socios", `/admin/notificaciones`,
+  `src/server/push/adminCampaigns.ts`, rules in `src/domain/campaigns.ts`): admins write a title (50)
+  and message (140), pick an in-app destination and the audience (everyone or one sede/district,
+  optionally without trainers; live count), preview it and send it now or schedule it (07:00–20:30
+  Lima, up to 30 days ahead; the scheduler tick sends it, more than 2 h late it expires instead).
+  Everyone reached gets an in-app notification in the bell and, with a subscribed phone, a push;
+  whoever turned "Promociones y eventos" off gets neither. At most 3 per day (canceled ones don't
+  count), never at night, history with counts in `push_campaigns` (stored after every batch, so a
+  delivery interrupted and resumed still shows the full counts). Without the VAPID keys it still
+  reaches the bell, but only "Enviar ahora" is offered.
+
 ## Deploying on Easypanel
 
 1. **Postgres service**: create a Postgres service in the project and copy its internal connection string.
@@ -491,8 +534,9 @@ Then use `/login` → "Entrar como usuario de prueba" with the fake identities (
    - `COACH_DAILY_USD_CAP`, `COACH_MONTHLY_USD_CAP`, `COACH_CAPS_INCLUDE_ADMINS` — optional coach spend caps (see "Coach cost control")
    - `COACH_MODEL_MODE`, `COACH_FAST_MODEL`, `COACH_SMART_MODEL` — optional (see "Coach models and cost")
    - `TOKEN_ENCRYPTION_KEY` — optional, encrypts stored OAuth tokens (defaults to `AUTH_SECRET`)
-   - `APP_TIMEZONE` — optional, e.g. `Europe/Madrid`
+   - `APP_TIMEZONE` — optional, defaults to `America/Lima`
    - `APP_URL` — optional canonical public URL (falls back to `AUTH_URL`): used for the Google Health redirect URI and the canonical-domain redirect
+   - `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` — optional, turn on Web Push (phone reminders and notifications, see "Phone notifications (Web Push)"); keep the same key pair across deploys or every device must subscribe again
    - `TNT_API_URL`, `JAMGYM_INTEGRATION_SECRET` — optional, enable the TNT integration (see "TNT integration"); `TNT_API_URL` is the internal Easypanel hostname of the TNT API (host only; the app adds `/api/integrations/jamgym/v1`)
 4. **Domain**: add your domain and point it to container **port 3000** (HTTPS is handled by Easypanel).
    Requests for any other public host (e.g. the old `*.easypanel.host` URL) get a 308 redirect to the
