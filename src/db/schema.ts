@@ -792,6 +792,11 @@ export const notificationPreferences = pgTable("notification_preferences", {
   /** Unused: the monthly ranking push was removed (owner decision 2026-12). Kept, never dropped. */
   monthlyResults: boolean("monthly_results").notNull().default(true),
   motivation: boolean("motivation").notNull().default(true),
+  /**
+   * Unused: "Promociones y eventos" is always on for whoever has notifications on, there is no
+   * switch anymore (owner decision 2026-12). Old rows may still hold false; nothing reads it.
+   * Kept, never dropped.
+   */
   promotions: boolean("promotions").notNull().default(true),
   /** `HH:MM` (app time zone) of the morning training reminder. */
   morningTime: text("morning_time").notNull().default("07:00"),

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   allowsKind,
+  ALWAYS_ON_PUSH_KINDS,
   DEFAULT_PUSH_PREFERENCES,
   isQuietHours,
   isScheduledPushKind,
@@ -31,13 +32,22 @@ describe("preferences", () => {
   it("map each kind to its own switch", () => {
     expect(allowsKind({ ...DEFAULT_PUSH_PREFERENCES, social: false }, "social")).toBe(false);
     expect(allowsKind({ ...DEFAULT_PUSH_PREFERENCES, social: false }, "promotions")).toBe(true);
-    expect(allowsKind({ ...DEFAULT_PUSH_PREFERENCES, promotions: false }, "promotions")).toBe(false);
   });
 
-  it("label every switch once", () => {
+  it("always allow gym promotions and events, even when an old row stored them as off", () => {
+    const everythingOff = { trainingReminder: false, streakRisk: false, weeklyGoal: false, social: false, motivation: false, morningTime: "07:00" };
+    expect(allowsKind(everythingOff, "promotions")).toBe(true);
+    // A stale `promotions: false` from before the switch was removed changes nothing.
+    expect(allowsKind({ ...everythingOff, promotions: false } as typeof everythingOff, "promotions")).toBe(true);
+    expect(ALWAYS_ON_PUSH_KINDS).toEqual(["promotions"]);
+    expect(Object.keys(DEFAULT_PUSH_PREFERENCES)).not.toContain("promotions");
+  });
+
+  it("label every switch once, with no switch for promotions", () => {
     const keys = PUSH_PREFERENCE_LABELS.map((l) => l.key);
     expect(new Set(keys).size).toBe(keys.length);
-    expect(keys).toHaveLength(6);
+    expect(keys).toEqual(["trainingReminder", "streakRisk", "weeklyGoal", "social", "motivation"]);
+    expect(PUSH_PREFERENCE_LABELS.map((l) => l.label)).not.toContain("Promociones y eventos");
   });
 
   it("have no monthly ranking push (removed): no kind, no switch, no label", () => {

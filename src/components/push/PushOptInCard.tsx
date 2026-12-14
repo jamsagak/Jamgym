@@ -26,7 +26,7 @@ type CardState = "hidden" | "offer" | "ios-install";
  * Hoy → "Activar recordatorios": offered while this device can receive pushes, the person has
  * not blocked them and is not subscribed yet. Permission is asked only when they tap "Activar".
  * On iPhone outside the installed app it explains that the app must be installed first.
- * Dismissing hides it for 30 days (Perfil → Notificaciones stays available).
+ * Dismissing hides it for 30 days (the settings in Perfil and Notificaciones → Ajustes stay available).
  */
 export function PushOptInCard({ publicKey }: { publicKey: string }) {
   const { show } = useToast();
@@ -69,7 +69,7 @@ export function PushOptInCard({ publicKey }: { publicKey: string }) {
     const result = await subscribePush(publicKey);
     setBusy(false);
     if (result === "subscribed") {
-      show({ title: "Recordatorios activados", description: "Puedes elegir cuáles recibir en Perfil → Notificaciones.", variant: "info" });
+      show({ title: "Recordatorios activados", description: "Puedes elegir cuáles recibir en Notificaciones → Ajustes.", variant: "info" });
       setState("hidden");
     } else if (result === "denied") {
       show({ title: "Notificaciones bloqueadas", description: "Puedes activarlas en los ajustes del navegador para este sitio.", variant: "error" });

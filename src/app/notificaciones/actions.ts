@@ -22,12 +22,16 @@ export async function pushDeviceStatusAction(endpoint: string | null): Promise<A
   }
 }
 
-/** Changes some preferences (switches per kind, morning time). Returns the saved preferences. */
+/**
+ * Changes some preferences (switches per kind, morning time). Returns the saved preferences.
+ * There is no `promotions` key: gym promotions and events cannot be turned off.
+ */
 export async function updatePushPreferencesAction(patch: Partial<PushPreferences>): Promise<ActionResult<PushPreferences>> {
   const user = await requireUser();
   try {
     const saved = await updatePushPreferences(user.id, patch);
     revalidatePath("/perfil");
+    revalidatePath("/notificaciones/ajustes");
     return { ok: true, data: saved };
   } catch (error) {
     return { ok: false, error: toUserMessage(error) };

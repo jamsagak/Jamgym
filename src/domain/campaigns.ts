@@ -4,8 +4,8 @@
  * (src/server/push/adminCampaigns.ts) supplies the app-time-zone clock and the database.
  *
  * A campaign reaches each person twice: an in-app notification (the bell, for everyone in the
- * audience) and a phone push (kind "promotions") on their subscribed devices. Both respect the
- * person's "Promociones y eventos" switch. Privacy: the text is the admin's own, and nothing
+ * audience) and a phone push (kind "promotions") on their subscribed devices. There is no
+ * opt-out switch: promotions and events are always on for whoever has notifications on. Privacy: the text is the admin's own, and nothing
  * personal is added to it (no name, member code, QR, DNI or photo).
  */
 import { formatDayLabel } from "./dates";

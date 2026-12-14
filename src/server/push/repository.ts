@@ -86,7 +86,6 @@ const preferenceColumns = {
   weeklyGoal: notificationPreferences.weeklyGoal,
   social: notificationPreferences.social,
   motivation: notificationPreferences.motivation,
-  promotions: notificationPreferences.promotions,
   morningTime: notificationPreferences.morningTime,
 };
 

@@ -186,11 +186,19 @@ describe.skipIf(!TEST_URL)("web push (real database)", () => {
 
     it("starts from the defaults and validates every change", async () => {
       const ana = await user("ana");
-      expect(await push.getPushPreferences(ana)).toMatchObject({ trainingReminder: true, promotions: true, morningTime: "07:00" });
+      expect(await push.getPushPreferences(ana)).toMatchObject({ trainingReminder: true, morningTime: "07:00" });
+      expect(await push.getPushPreferences(ana)).not.toHaveProperty("promotions");
       expect(await push.updatePushPreferences(ana, { social: false, morningTime: "08:30", unknown: 1 })).toMatchObject({ social: false, morningTime: "08:30" });
       expect(await push.getPushPreferences(ana)).toMatchObject({ social: false, morningTime: "08:30", trainingReminder: true });
       await expect(push.updatePushPreferences(ana, { morningTime: "05:00" })).rejects.toThrow(push.INVALID_MORNING_TIME);
       await expect(push.updatePushPreferences(ana, { motivation: "yes" })).rejects.toThrow();
+    });
+
+    it("never lets anyone turn gym promotions and events off", async () => {
+      const ana = await user("ana");
+      expect(await push.updatePushPreferences(ana, { promotions: false, social: false })).not.toHaveProperty("promotions");
+      const [row] = await db.select().from(schema.notificationPreferences).where(eq(schema.notificationPreferences.userId, ana));
+      expect(row).toMatchObject({ social: false, promotions: true });
     });
   });
 
@@ -567,26 +575,28 @@ describe.skipIf(!TEST_URL)("web push (real database)", () => {
 
   // -------------------------------------------------------------------------
   describe("campaigns", () => {
-    it("reaches subscribed people who allow promotions, once per campaign", async () => {
+    it("reaches every subscribed person, even an old row with promotions off, once per campaign", async () => {
       const ana = await user("ana");
       const beto = await user("beto");
       const carla = await user("carla");
       await user("dani", { subscribed: false });
-      await push.updatePushPreferences(carla, { promotions: false });
+      // Stored before the switch was removed: it no longer filters anyone out.
+      await db.insert(schema.notificationPreferences).values({ userId: carla, promotions: false });
       await member(beto);
 
-      expect((await campaigns.listPushAudience({ scope: "all" })).sort()).toEqual([ana, beto].sort());
+      expect((await campaigns.listPushAudience({ scope: "all" })).sort()).toEqual([ana, beto, carla].sort());
       expect(await campaigns.listPushAudience({ scope: "tnt_linked" })).toEqual([beto]);
       expect(await campaigns.listPushAudience({ scope: "district", district: " san miguel " })).toEqual([beto]);
       expect(await campaigns.listPushAudience({ scope: "district", district: "Los Olivos" })).toEqual([]);
-      expect(await campaigns.listPushAudience({ scope: "users", userIds: [carla, ana] })).toEqual([ana]);
-      expect(await campaigns.countPushAudience({ scope: "all" })).toBe(2);
+      expect((await campaigns.listPushAudience({ scope: "users", userIds: [carla, ana] })).sort()).toEqual([ana, carla].sort());
+      expect(await campaigns.countPushAudience({ scope: "all" })).toBe(3);
 
       const { sender, sent } = fakeSender();
       const message = { campaignId: "promo-diciembre", title: "Promo de diciembre", body: "Trae a un amigo gratis esta semana.", url: "/" };
-      expect(await campaigns.sendCampaign(message, { scope: "all" }, { sender })).toEqual({ audience: 2, sent: 2, failed: 0, skipped: {} });
+      expect(await campaigns.sendCampaign(message, { scope: "all" }, { sender })).toEqual({ audience: 3, sent: 3, failed: 0, skipped: {} });
+      expect(sent.map((s) => s.endpoint)).toContain(endpoint(carla));
       expect(sent.every((s) => s.payload.tag === "promotions:campaign:promo-diciembre")).toBe(true);
-      expect(await campaigns.sendCampaign(message, { scope: "all" }, { sender })).toEqual({ audience: 2, sent: 0, failed: 0, skipped: { duplicate: 2 } });
+      expect(await campaigns.sendCampaign(message, { scope: "all" }, { sender })).toEqual({ audience: 3, sent: 0, failed: 0, skipped: { duplicate: 3 } });
 
       expect(campaigns.campaignError({ title: "", body: "x" })).toBe("Escribe un título.");
       await expect(campaigns.sendCampaign({ ...message, campaignId: "x", url: "https://example.com" }, { scope: "all" }, { sender })).rejects.toThrow(

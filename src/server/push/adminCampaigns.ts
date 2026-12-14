@@ -6,12 +6,12 @@
  * the same request; "Programar" stores it as `scheduled` and the push scheduler tick
  * (scheduler.ts → runDueCampaigns) claims it once due. Delivering a campaign:
  * 1. lists its recipients: the audience (everyone, or the active TNT members of one district;
- *    optionally without active trainers) minus whoever turned "Promociones y eventos" off and
- *    the members the membership gate blocks (access.ts);
+ *    optionally without active trainers) minus the members the membership gate blocks
+ *    (access.ts). There is no opt-out: "Promociones y eventos" is always on;
  * 2. creates an `announcement` in-app notification for each (one per person and campaign:
  *    a partial unique index, so a resumed delivery never repeats it);
  * 3. pushes it (kind "promotions", dedupe key = the campaign id) to their subscribed devices
- *    through deliverPushes (quiet hours, access, preference and dedupe again), adding each
+ *    through deliverPushes (quiet hours, access and dedupe again), adding each
  *    batch's sent / failed counts to the row as soon as the batch is done;
  * 4. marks it `sent` (see deliverCampaign for how a resumed delivery keeps its counts).
  * At most MAX_CAMPAIGNS_PER_DAY per app day (advisory lock: two admins at once cannot pass it).
@@ -20,7 +20,6 @@
 import { and, asc, count, desc, eq, inArray, isNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import { getDb, type Db, type DbExecutor } from "@/db/client";
 import {
-  notificationPreferences,
   notifications,
   pushCampaigns,
   pushLog,
@@ -96,12 +95,12 @@ const toJson = (a: CampaignAudience): PushCampaignAudienceJson =>
 const hasDevice = sql`exists (select 1 from ${pushSubscriptions} s where s.user_id = ${users.id})`;
 
 /**
- * Who a campaign reaches: the audience, without trainers if asked, minus whoever turned promotions
- * off and the members the membership gate blocks (so the live count matches the delivery).
+ * Who a campaign reaches: the audience, without trainers if asked, minus the members the
+ * membership gate blocks (so the live count matches the delivery). No preference filters it:
+ * promotions are always on.
  */
 function recipientsWhere(audience: CampaignAudience): SQL | undefined {
   return and(
-    or(isNull(notificationPreferences.userId), eq(notificationPreferences.promotions, true)),
     pushAllowedFor(users.id),
     audienceFilter(audience.scope === "all" ? { scope: "all" } : { scope: "district", district: audience.district }),
     audience.excludeTrainers
@@ -115,7 +114,6 @@ export async function listCampaignRecipients(audience: CampaignAudience, db: DbE
   const rows = await db
     .select({ id: users.id })
     .from(users)
-    .leftJoin(notificationPreferences, eq(notificationPreferences.userId, users.id))
     .where(recipientsWhere(audience))
     .orderBy(asc(users.id));
   return rows.map((r) => r.id);
@@ -135,7 +133,6 @@ export async function previewCampaignAudience(
       phones: sql<number>`(count(*) filter (where ${hasDevice}))::int`,
     })
     .from(users)
-    .leftJoin(notificationPreferences, eq(notificationPreferences.userId, users.id))
     .where(recipientsWhere(audience));
   return { recipients: row?.recipients ?? 0, phones: row?.phones ?? 0 };
 }

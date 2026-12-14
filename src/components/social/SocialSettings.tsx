@@ -106,7 +106,7 @@ export function IdentityForm({
   );
 }
 
-/** A labelled on/off switch row (also used by Perfil → Notificaciones). */
+/** A labelled on/off switch row (also used by the push settings). */
 export function Toggle({
   label,
   detail,

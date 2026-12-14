@@ -217,7 +217,7 @@ export async function sendToUsers(
 }
 
 // ---------------------------------------------------------------------------
-// The person's own devices and preferences (Perfil → Notificaciones, the opt-in card)
+// The person's own devices and preferences (Perfil, Notificaciones → Ajustes, the opt-in card)
 // ---------------------------------------------------------------------------
 
 /** A PushSubscription as the browser serializes it (`subscription.toJSON()`). */
@@ -281,7 +281,10 @@ export async function getPushPreferences(userId: string, db: DbExecutor = getDb(
 
 export const INVALID_MORNING_TIME = "Elige una hora entre las 07:00 y las 12:00.";
 
-/** Changes some of the person's preferences (unknown keys are ignored). Returns the saved preferences. */
+/**
+ * Changes some of the person's preferences (unknown keys are ignored, `promotions` included: gym
+ * promotions and events cannot be turned off). Returns the saved preferences.
+ */
 export async function updatePushPreferences(userId: string, patch: unknown, db: DbExecutor = getDb()): Promise<PushPreferences> {
   const current = await getPushPreferences(userId, db);
   const next: PushPreferences = { ...current };

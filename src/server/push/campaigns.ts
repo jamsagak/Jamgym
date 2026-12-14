@@ -1,14 +1,15 @@
 /**
  * Campaign pushes from the admin panel (kind "promotions": promotions, events, notices). The
- * audience is always people with at least one subscribed device who did not turn
- * "Promociones y eventos" off and whom the membership gate does not block (access.ts); on top of that it can be narrowed to TNT-linked members, the
- * members of one district (sede) or an explicit list. Campaigns respect the quiet hours and the
+ * audience is always people with at least one subscribed device whom the membership gate does
+ * not block (access.ts): there is no "Promociones y eventos" switch, campaigns reach everyone
+ * with notifications on. On top of that it can be narrowed to TNT-linked members, the members of
+ * one district (sede) or an explicit list. Campaigns respect the quiet hours and the
  * dedupe key (the campaign id: sending the same campaign again never repeats it to anyone) but
  * not the daily cap of automatic reminders. Authorization (admins only) is the caller's job.
  */
-import { and, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, inArray, sql, type SQL } from "drizzle-orm";
 import { getDb, type DbExecutor } from "@/db/client";
-import { notificationPreferences, pushSubscriptions, tntMemberLinks, tntMembershipCache, users } from "@/db/schema";
+import { pushSubscriptions, tntMemberLinks, tntMembershipCache, users } from "@/db/schema";
 import { PUSH_BODY_MAX, PUSH_TITLE_MAX, safePushUrl } from "@/domain/push";
 import { UserFacingError } from "../errors";
 import { pushAllowedFor } from "./access";
@@ -21,7 +22,7 @@ export type PushAudience =
   | { scope: "tnt_linked" }
   /** Members whose home branch is in `district` (same rule as "Tu sede": normalized district). */
   | { scope: "district"; district: string }
-  /** These people only (still filtered by subscription and preference). */
+  /** These people only (still filtered by subscription and the membership gate). */
   | { scope: "users"; userIds: string[] };
 
 /** The extra condition of each audience on `users.id` (also used by adminCampaigns.ts). */
@@ -43,16 +44,14 @@ export function audienceFilter(audience: PushAudience): SQL | undefined {
   }
 }
 
-/** Ids of the people a campaign to `audience` would reach (subscribed, promotions allowed, not blocked). */
+/** Ids of the people a campaign to `audience` would reach (subscribed, not blocked). */
 export async function listPushAudience(audience: PushAudience, db: DbExecutor = getDb()): Promise<string[]> {
   const rows = await db
     .select({ id: users.id })
     .from(users)
-    .leftJoin(notificationPreferences, eq(notificationPreferences.userId, users.id))
     .where(
       and(
         sql`exists (select 1 from ${pushSubscriptions} s where s.user_id = ${users.id})`,
-        or(isNull(notificationPreferences.userId), eq(notificationPreferences.promotions, true)),
         audienceFilter(audience),
         pushAllowedFor(users.id),
       ),

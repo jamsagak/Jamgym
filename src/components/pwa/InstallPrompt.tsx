@@ -79,7 +79,7 @@ export function InstallPrompt() {
       <img src="/icons/icon-192.png" alt="" width={32} height={32} className="size-8 shrink-0 rounded-[10px]" />
       <div className="min-w-0 flex-1">
         <p className="t-headline truncate text-[15px] leading-tight">Instalar la app</p>
-        <p className="t-meta truncate max-[360px]:hidden">Pantalla completa y con su ícono</p>
+        <p className="t-meta truncate max-[360px]:hidden">Mejora tu experiencia</p>
       </div>
       <button
         type="button"

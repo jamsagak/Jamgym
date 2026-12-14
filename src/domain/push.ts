@@ -14,7 +14,8 @@ export type ScheduledPushKind = (typeof SCHEDULED_PUSH_KINDS)[number];
 /**
  * Every push kind. `social` = something a person did (friend request, invitation to train, a
  * trainer's routine, a challenge): sent at once. `promotions` = a message the gym sends from the
- * admin panel (campaigns). Neither counts toward the daily cap of reminders.
+ * admin panel (campaigns): always on, there is no switch to turn it off (owner decision
+ * 2026-12). Neither counts toward the daily cap of reminders.
  */
 export const PUSH_KINDS = [...SCHEDULED_PUSH_KINDS, "social", "promotions"] as const;
 export type PushKind = (typeof PUSH_KINDS)[number];
@@ -22,6 +23,12 @@ export type PushKind = (typeof PUSH_KINDS)[number];
 export function isScheduledPushKind(kind: PushKind): kind is ScheduledPushKind {
   return (SCHEDULED_PUSH_KINDS as readonly string[]).includes(kind);
 }
+
+/** Kinds every person with notifications on receives: no preference switch can turn them off. */
+export const ALWAYS_ON_PUSH_KINDS = ["promotions"] as const;
+export type AlwaysOnPushKind = (typeof ALWAYS_ON_PUSH_KINDS)[number];
+/** Kinds a person can turn off one by one. */
+export type OptionalPushKind = Exclude<PushKind, AlwaysOnPushKind>;
 
 /** At most this many automatic reminders per person and app day (social pushes and campaigns excluded). */
 export const MAX_SCHEDULED_PUSHES_PER_DAY = 2;
@@ -34,14 +41,16 @@ export function isQuietHours(time: string): boolean {
   return time >= QUIET_HOURS.start || time < QUIET_HOURS.end;
 }
 
-/** One person's push preferences (one switch per kind plus the morning reminder time). */
+/**
+ * One person's push preferences (one switch per optional kind plus the morning reminder time).
+ * Campaigns ("promotions") have no switch: they always reach whoever has notifications on.
+ */
 export interface PushPreferences {
   trainingReminder: boolean;
   streakRisk: boolean;
   weeklyGoal: boolean;
   social: boolean;
   motivation: boolean;
-  promotions: boolean;
   /** `HH:MM` of the "Hoy te toca…" reminder (see MORNING_TIME_OPTIONS). */
   morningTime: string;
 }
@@ -52,33 +61,37 @@ export const DEFAULT_PUSH_PREFERENCES: PushPreferences = {
   weeklyGoal: true,
   social: true,
   motivation: true,
-  promotions: true,
   morningTime: "07:00",
 };
 
-/** The preference switch that controls each kind. */
-export const PREFERENCE_OF_KIND: Record<PushKind, Exclude<keyof PushPreferences, "morningTime">> = {
+/** A preference switch (every key but the morning time). */
+export type PushPreferenceSwitch = Exclude<keyof PushPreferences, "morningTime">;
+
+/** The preference switch that controls each optional kind. */
+export const PREFERENCE_OF_KIND: Record<OptionalPushKind, PushPreferenceSwitch> = {
   training_reminder: "trainingReminder",
   streak_risk: "streakRisk",
   weekly_goal: "weeklyGoal",
   motivation: "motivation",
   social: "social",
-  promotions: "promotions",
 };
 
-/** Whether the person allows pushes of `kind`. */
-export function allowsKind(prefs: PushPreferences, kind: PushKind): boolean {
-  return prefs[PREFERENCE_OF_KIND[kind]];
+function isAlwaysOnPushKind(kind: PushKind): kind is AlwaysOnPushKind {
+  return (ALWAYS_ON_PUSH_KINDS as readonly string[]).includes(kind);
 }
 
-/** The switches shown in Perfil → Notificaciones, in order (Latin American Spanish, "tú"). */
-export const PUSH_PREFERENCE_LABELS: ReadonlyArray<{ key: Exclude<keyof PushPreferences, "morningTime">; label: string; detail: string }> = [
+/** Whether the person allows pushes of `kind` (always-on kinds are always allowed). */
+export function allowsKind(prefs: PushPreferences, kind: PushKind): boolean {
+  return isAlwaysOnPushKind(kind) || prefs[PREFERENCE_OF_KIND[kind]];
+}
+
+/** The switches shown in the push settings (Perfil and Notificaciones → Ajustes), in order (Latin American Spanish, "tú"). */
+export const PUSH_PREFERENCE_LABELS: ReadonlyArray<{ key: PushPreferenceSwitch; label: string; detail: string }> = [
   { key: "trainingReminder", label: "Recordatorio de entrenamiento", detail: "Los días de tu rutina, a la hora que elijas." },
   { key: "streakRisk", label: "Racha en riesgo", detail: "A las 19:00 si aún no entrenas y tu racha está en juego." },
   { key: "weeklyGoal", label: "Meta de la semana", detail: "Los jueves, si te faltan visitas al gym para tu meta." },
   { key: "social", label: "Amigos y entrenador", detail: "Solicitudes, invitaciones a entrenar, retos y rutinas de tu entrenador." },
   { key: "motivation", label: "Motivación", detail: "Una frase corta, como mucho una vez por semana." },
-  { key: "promotions", label: "Promociones y eventos", detail: "Novedades del gym: promociones, eventos y avisos." },
 ];
 
 /** First and last morning reminder time offered (quiet hours end at 07:00). */

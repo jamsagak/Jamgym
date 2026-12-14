@@ -257,7 +257,7 @@ export function CampaignComposer({
             Llegará a <span className="font-semibold">{reach}</span>
           </span>
         </p>
-        <p className="t-meta">No llega a quien apagó “Promociones y eventos” en su perfil.</p>
+        <p className="t-meta">Llega a la campana de cada socio y, si activó las notificaciones, también a su celular.</p>
       </div>
 
       <div className="flex flex-col gap-3">

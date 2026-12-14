@@ -3,8 +3,9 @@
  * TEST_DATABASE_URL; the database is wiped). No network: a fake sender records each push. The
  * app clock is fixed in America/Lima.
  *
- * Covers: admins only; the audience (everyone, a district, without trainers) and the
- * "Promociones y eventos" opt-out, for the live count and the delivery; "Enviar ahora" (in-app
+ * Covers: admins only; the audience (everyone, a district, without trainers) with no
+ * "Promociones y eventos" opt-out (an old row stored as off still counts and receives it), for
+ * the live count and the delivery; "Enviar ahora" (in-app
  * announcement for everyone reached, push to subscribed devices, counts stored, nothing twice);
  * quiet hours; scheduling sent by the scheduler tick, canceled or expired; an interrupted
  * delivery resumed without repeats and with accurate counts; members the membership gate blocks
@@ -93,7 +94,7 @@ describe.skipIf(!TEST_URL)("admin campaigns (real database)", () => {
 
   /**
    * admin (no link), ana and eva (San Miguel; eva without a phone), tito (San Miguel, trainer),
-   * dani (San Miguel, promotions off), beto (Los Olivos), carla (no link).
+   * dani (San Miguel, an old row with promotions off: still reached), beto (Los Olivos), carla (no link).
    */
   async function gym() {
     const admin = await user("admin", { subscribed: false });
@@ -106,7 +107,8 @@ describe.skipIf(!TEST_URL)("admin campaigns (real database)", () => {
     for (const id of [ana, eva, tito, dani]) await member(id, "SAN MIGUEL ");
     await member(beto, "Los Olivos");
     await trainer(tito);
-    await push.updatePushPreferences(dani, { promotions: false });
+    // Stored before the switch was removed (the service no longer accepts it).
+    await db.insert(schema.notificationPreferences).values({ userId: dani, promotions: false });
     return { admin, ana, eva, tito, dani, beto, carla, actor: { id: admin, isAdmin: true } };
   }
 
@@ -158,24 +160,24 @@ describe.skipIf(!TEST_URL)("admin campaigns (real database)", () => {
     expect(await db.select().from(schema.pushCampaigns)).toHaveLength(0);
   });
 
-  it("counts the audience by district, without trainers and without who opted out", async () => {
-    const { actor, admin, ana, eva, tito, beto, carla } = await gym();
+  it("counts the audience by district and without trainers, never filtering by a promotions opt-out", async () => {
+    const { actor, admin, ana, eva, tito, dani, beto, carla } = await gym();
     expect(await campaigns.listCampaignDistricts(actor)).toEqual([
       { district: "Los Olivos", label: "Los Olivos", members: 1 },
       { district: "SAN MIGUEL", label: "San Miguel", members: 4 },
     ]);
-    // Everyone but dani (promotions off); phones: ana, tito, beto, carla.
-    expect(await campaigns.previewCampaignAudience(actor, { scope: "all" })).toEqual({ recipients: 6, phones: 4 });
-    expect(await campaigns.previewCampaignAudience(actor, { scope: "all", excludeTrainers: true })).toEqual({ recipients: 5, phones: 3 });
-    expect(await campaigns.previewCampaignAudience(actor, { scope: "district", district: "san miguel" })).toEqual({ recipients: 3, phones: 2 });
+    // Everyone, dani included (her stored promotions=false is ignored); phones: ana, tito, dani, beto, carla.
+    expect(await campaigns.previewCampaignAudience(actor, { scope: "all" })).toEqual({ recipients: 7, phones: 5 });
+    expect(await campaigns.previewCampaignAudience(actor, { scope: "all", excludeTrainers: true })).toEqual({ recipients: 6, phones: 4 });
+    expect(await campaigns.previewCampaignAudience(actor, { scope: "district", district: "san miguel" })).toEqual({ recipients: 4, phones: 3 });
     expect(await campaigns.previewCampaignAudience(actor, { scope: "district", district: "San Miguel", excludeTrainers: true })).toEqual({
-      recipients: 2,
-      phones: 1,
+      recipients: 3,
+      phones: 2,
     });
     expect((await campaigns.listCampaignRecipients({ scope: "district", district: "San Miguel", excludeTrainers: false })).sort()).toEqual(
-      [ana, eva, tito].sort(),
+      [ana, eva, tito, dani].sort(),
     );
-    expect((await campaigns.listCampaignRecipients({ scope: "all", excludeTrainers: true })).sort()).toEqual([admin, ana, eva, beto, carla].sort());
+    expect((await campaigns.listCampaignRecipients({ scope: "all", excludeTrainers: true })).sort()).toEqual([admin, ana, eva, dani, beto, carla].sort());
     await expect(campaigns.previewCampaignAudience(actor, { scope: "users", userIds: [ana] })).rejects.toThrow(campaigns.INVALID_AUDIENCE);
   });
 
@@ -187,26 +189,28 @@ describe.skipIf(!TEST_URL)("admin campaigns (real database)", () => {
       { ...draft, audience: { scope: "district", district: "San Miguel", excludeTrainers: true }, sendAt: null },
       { sender },
     );
-    expect(result).toMatchObject({ status: "sent", recipients: 2, sent: 1, failed: 0 });
+    expect(result).toMatchObject({ status: "sent", recipients: 3, sent: 2, failed: 0 });
 
-    // Push: ana only (eva has no phone, tito is a trainer, dani opted out, beto is elsewhere).
-    expect(sent.map((s) => s.endpoint)).toEqual([endpoint(ana)]);
-    expect(sent[0]!.payload).toEqual({ title: draft.title, body: draft.body, url: "/membresia", tag: `promotions:campaign:${result.id}` });
-    // In-app: ana and eva.
-    expect((await announcementsOf(result.id)).map((r) => r.userId).sort()).toEqual([ana, eva].sort());
-    for (const nobody of [tito, dani, beto]) expect((await notifications.listNotifications(nobody)).length).toBe(0);
+    // Push: ana and dani (eva has no phone, tito is a trainer, beto is elsewhere). dani's old
+    // promotions=false no longer keeps the campaign from her.
+    expect(sent.map((s) => s.endpoint).sort()).toEqual([ana, dani].map(endpoint).sort());
+    for (const s of sent) expect(s.payload).toEqual({ title: draft.title, body: draft.body, url: "/membresia", tag: `promotions:campaign:${result.id}` });
+    // In-app: ana, eva and dani.
+    expect((await announcementsOf(result.id)).map((r) => r.userId).sort()).toEqual([ana, eva, dani].sort());
+    expect((await notifications.listNotifications(dani)).length).toBe(1);
+    for (const nobody of [tito, beto]) expect((await notifications.listNotifications(nobody)).length).toBe(0);
 
     const [shown] = await notifications.listNotifications(eva);
     expect(shown).toMatchObject({ type: "announcement", headline: draft.title, text: draft.body, href: "/membresia", actor: null, read: false });
     expect(await notifications.countUnreadNotifications(eva)).toBe(1);
 
     const row = await campaignRow(result.id);
-    expect(row).toMatchObject({ status: "sent", recipientCount: 2, sentCount: 1, failedCount: 0, createdBy: actor.id, url: "/membresia" });
+    expect(row).toMatchObject({ status: "sent", recipientCount: 3, sentCount: 2, failedCount: 0, createdBy: actor.id, url: "/membresia" });
     expect(row.audience).toEqual({ scope: "district", district: "San Miguel", excludeTrainers: true });
 
     // A later tick finds nothing to send.
     expect(await campaigns.runDueCampaigns({ sender, now: lima(MONDAY, "12:10") })).toEqual({ campaigns: 0, sent: 0, failed: 0 });
-    expect(sent).toHaveLength(1);
+    expect(sent).toHaveLength(2);
 
     const [history] = await campaigns.listCampaigns(actor);
     expect(history).toMatchObject({
@@ -249,11 +253,11 @@ describe.skipIf(!TEST_URL)("admin campaigns (real database)", () => {
     const tick = await scheduler.runPushTick({ sender, now: lima(TUESDAY, "10:02") });
     expect(tick).toMatchObject({ status: "ok", campaigns: 1 });
     const promos = sent.filter((s) => s.payload.tag.startsWith("promotions:"));
-    expect(promos.map((s) => s.endpoint).sort()).toEqual([ana, beto, (await idOf("tito")), (await idOf("carla"))].map(endpoint).sort());
-    expect(await campaignRow(scheduled.id)).toMatchObject({ status: "sent", recipientCount: 6, sentCount: 4 });
+    expect(promos.map((s) => s.endpoint).sort()).toEqual([ana, beto, await idOf("tito"), await idOf("dani"), await idOf("carla")].map(endpoint).sort());
+    expect(await campaignRow(scheduled.id)).toMatchObject({ status: "sent", recipientCount: 7, sentCount: 5 });
 
     await scheduler.runPushTick({ sender, now: lima(TUESDAY, "10:07") });
-    expect(sent.filter((s) => s.payload.tag.startsWith("promotions:"))).toHaveLength(4);
+    expect(sent.filter((s) => s.payload.tag.startsWith("promotions:"))).toHaveLength(5);
   });
 
   it("cancels a scheduled campaign, which then never goes out", async () => {
@@ -310,11 +314,11 @@ describe.skipIf(!TEST_URL)("admin campaigns (real database)", () => {
     // Still running (started 5 minutes ago): left alone.
     expect(await campaigns.runDueCampaigns({ sender, now: lima(MONDAY, "11:05") })).toMatchObject({ campaigns: 0 });
     // The tick reports what it pushed itself; the history keeps the whole campaign.
-    expect(await campaigns.runDueCampaigns({ sender, now: lima(MONDAY, "11:20") })).toMatchObject({ campaigns: 1, sent: 3 });
+    expect(await campaigns.runDueCampaigns({ sender, now: lima(MONDAY, "11:20") })).toMatchObject({ campaigns: 1, sent: 4 });
     expect(sent.map((s) => s.endpoint)).not.toContain(endpoint(ana));
-    expect(await announcementsOf(row.id)).toHaveLength(6);
-    expect(await campaignRow(row.id)).toMatchObject({ status: "sent", recipientCount: 6, sentCount: 4, failedCount: 0 });
-    expect((await campaigns.listCampaigns(actor))[0]).toMatchObject({ status: "sent", recipientCount: 6, sentCount: 4, failedCount: 0 });
+    expect(await announcementsOf(row.id)).toHaveLength(7);
+    expect(await campaignRow(row.id)).toMatchObject({ status: "sent", recipientCount: 7, sentCount: 5, failedCount: 0 });
+    expect((await campaigns.listCampaigns(actor))[0]).toMatchObject({ status: "sent", recipientCount: 7, sentCount: 5, failedCount: 0 });
   });
 
   it("keeps accurate counts when the interruption came before the counts were stored", async () => {
@@ -323,7 +327,7 @@ describe.skipIf(!TEST_URL)("admin campaigns (real database)", () => {
     // ana's push went out but the delivery stopped before adding it to the row.
     const lost = await interrupted(admin, ana);
     await campaigns.runDueCampaigns({ sender, now: lima(MONDAY, "11:20") });
-    expect(await campaignRow(lost.id)).toMatchObject({ status: "sent", sentCount: 4, failedCount: 0 });
+    expect(await campaignRow(lost.id)).toMatchObject({ status: "sent", sentCount: 5, failedCount: 0 });
 
     // ana's push had failed (and was counted as failed): it stays failed, never counted as sent.
     await db.delete(schema.pushCampaigns);
@@ -331,12 +335,12 @@ describe.skipIf(!TEST_URL)("admin campaigns (real database)", () => {
     await db.delete(schema.notifications);
     const failed = await interrupted(admin, ana, { failedCount: 1 });
     await campaigns.runDueCampaigns({ sender, now: lima(MONDAY, "11:20") });
-    expect(await campaignRow(failed.id)).toMatchObject({ status: "sent", sentCount: 3, failedCount: 1 });
+    expect(await campaignRow(failed.id)).toMatchObject({ status: "sent", sentCount: 4, failedCount: 1 });
   });
 
   it("leaves out members the membership gate blocks, in the live count and the delivery", async () => {
     gateway.setTntGatewayForTests({ kind: "test" } as unknown as import("@/server/tnt/port").TntGateway);
-    const { actor, admin, ana, tito, beto, carla } = await gym();
+    const { actor, admin, ana, tito, dani, beto, carla } = await gym();
     // San Miguel: rosa (membership not current, blocked), tito is a trainer (bypass even if not current).
     const rosa = await user("rosa");
     await member(rosa, "San Miguel", { current: false });
@@ -347,25 +351,25 @@ describe.skipIf(!TEST_URL)("admin campaigns (real database)", () => {
     // carla only had a link, now revoked: blocked.
     await db.insert(schema.tntMemberLinks).values({ userId: carla, tntMemberId: "old-carla", memberCode: "OLD", method: "email", revokedAt: lima("2026-12-01", "12:00") });
 
-    // Everyone but dani (opted out), rosa and carla (blocked); phones: ana, tito, beto.
-    expect(await campaigns.previewCampaignAudience(actor, { scope: "all" })).toEqual({ recipients: 5, phones: 3 });
+    // Everyone but rosa and carla (blocked); phones: ana, tito, dani, beto.
+    expect(await campaigns.previewCampaignAudience(actor, { scope: "all" })).toEqual({ recipients: 6, phones: 4 });
     expect((await campaigns.listCampaignRecipients({ scope: "all", excludeTrainers: false })).sort()).toEqual(
-      [admin, ana, await idOf("eva"), tito, beto].sort(),
+      [admin, ana, await idOf("eva"), tito, dani, beto].sort(),
     );
 
     const { sender, sent } = fakeSender();
     const result = await campaigns.createCampaign(actor, { ...draft, audience: { scope: "all" }, sendAt: null }, { sender });
-    expect(result).toMatchObject({ status: "sent", recipients: 5, sent: 3, failed: 0 });
-    expect(sent.map((s) => s.endpoint).sort()).toEqual([ana, tito, beto].map(endpoint).sort());
+    expect(result).toMatchObject({ status: "sent", recipients: 6, sent: 4, failed: 0 });
+    expect(sent.map((s) => s.endpoint).sort()).toEqual([ana, tito, dani, beto].map(endpoint).sort());
     for (const blocked of [rosa, carla]) expect((await notifications.listNotifications(blocked)).length).toBe(0);
-    expect(await campaignRow(result.id)).toMatchObject({ recipientCount: 5, sentCount: 3 });
+    expect(await campaignRow(result.id)).toMatchObject({ recipientCount: 6, sentCount: 4 });
   });
 
   it("still reaches the app when phone pushes are off", async () => {
     const { actor } = await gym();
     const result = await campaigns.createCampaign(actor, { ...draft, audience: { scope: "all" }, sendAt: null }, { sender: null });
-    expect(result).toMatchObject({ status: "sent", recipients: 6, sent: 0, failed: 0 });
-    expect(await announcementsOf(result.id)).toHaveLength(6);
+    expect(result).toMatchObject({ status: "sent", recipients: 7, sent: 0, failed: 0 });
+    expect(await announcementsOf(result.id)).toHaveLength(7);
   });
 
   it("allows at most three campaigns per day (canceled ones do not count)", async () => {
