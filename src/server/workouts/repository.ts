@@ -428,18 +428,10 @@ export async function getTrainedDatesForUsers(
 ): Promise<Map<string, string[]>> {
   const ids = [...new Set(userIds)];
   if (!ids.length) return new Map();
-  const conditions = [inArray(workouts.userId, ids), between(workouts.performedOn, start, end)];
-  if (onTimeOnly) {
-    const cutoff = sql`((${workouts.performedOn} + 2)::timestamp at time zone ${appTimeZoneName()}::text)`;
-    conditions.push(sql`(
-      exists (select 1 from ${strengthSets} where ${strengthSets.workoutId} = ${workouts.id} and ${strengthSets.loggedAt} < ${cutoff})
-      or exists (select 1 from ${cardioLogs} where ${cardioLogs.workoutId} = ${workouts.id} and ${cardioLogs.loggedAt} < ${cutoff})
-    )`);
-  }
   const rows = await db
     .selectDistinct({ userId: workouts.userId, performedOn: workouts.performedOn })
     .from(workouts)
-    .where(and(...conditions))
+    .where(trainedDaysWhere(ids, start, end, onTimeOnly))
     .orderBy(asc(workouts.userId), asc(workouts.performedOn));
   const result = new Map<string, string[]>();
   for (const r of rows) {
@@ -448,6 +440,40 @@ export async function getTrainedDatesForUsers(
     else result.set(r.userId, [r.performedOn]);
   }
   return result;
+}
+
+/** Workouts of `ids` in `[start, end]`, optionally only those logged on time (see getTrainedDatesForUsers). */
+function trainedDaysWhere(ids: string[], start: string, end: string, onTimeOnly: boolean): SQL {
+  const conditions = [inArray(workouts.userId, ids), between(workouts.performedOn, start, end)];
+  if (onTimeOnly) {
+    const cutoff = sql`((${workouts.performedOn} + 2)::timestamp at time zone ${appTimeZoneName()}::text)`;
+    conditions.push(sql`(
+      exists (select 1 from ${strengthSets} where ${strengthSets.workoutId} = ${workouts.id} and ${strengthSets.loggedAt} < ${cutoff})
+      or exists (select 1 from ${cardioLogs} where ${cardioLogs.workoutId} = ${workouts.id} and ${cardioLogs.loggedAt} < ${cutoff})
+    )`);
+  }
+  return and(...conditions)!;
+}
+
+/**
+ * Number of distinct trained dates in `[start, end]` of each of `userIds`, counted in SQL in
+ * one query (users without workouts are absent). `onTimeOnly` as in getTrainedDatesForUsers.
+ */
+export async function countTrainedDaysForUsers(
+  db: DbExecutor,
+  userIds: string[],
+  start: string,
+  end: string,
+  { onTimeOnly = false }: { onTimeOnly?: boolean } = {},
+): Promise<Map<string, number>> {
+  const ids = [...new Set(userIds)];
+  if (!ids.length) return new Map();
+  const rows = await db
+    .select({ userId: workouts.userId, days: countDistinct(workouts.performedOn) })
+    .from(workouts)
+    .where(trainedDaysWhere(ids, start, end, onTimeOnly))
+    .groupBy(workouts.userId);
+  return new Map(rows.map((r) => [r.userId, r.days]));
 }
 
 /**

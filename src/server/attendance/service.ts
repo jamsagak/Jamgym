@@ -25,10 +25,11 @@ import { UserFacingError } from "../errors";
 import { awardAchievements, type UnlockedAchievement } from "../gamification/service";
 import { getActiveRoutineRow } from "../routines/repository";
 import { getTntGateway } from "../tnt/gateway";
-import { getActiveLink } from "../tnt/links";
+import { getActiveLink, listLinkedUserIds } from "../tnt/links";
 import { isTntError, TNT_VISITS_MAX_DAYS } from "../tnt/port";
 import {
   claimVisitSync,
+  countVisitDaysForUsers,
   getVisitsSyncedThrough,
   insertGoalIfAbsent,
   insertVisitDates,
@@ -171,6 +172,25 @@ export async function getAttendance(userId: string, date: string = today(), db: 
   if (!link) return null;
   const summary = await summarize(db, userId, date);
   return { ...summary, hasVisits: summary.totalVisits > 0 };
+}
+
+/**
+ * Visit days in `[start, end]` of each of `userIds` (friends ranking), in two queries whatever
+ * the number of people. Null for someone without a visits source: not linked to a TNT member,
+ * or the TNT integration is off (stored visits would no longer be kept up to date).
+ */
+export async function getVisitDaysForUsers(
+  userIds: readonly string[],
+  range: { start: string; end: string },
+  db: DbExecutor = getDb(),
+): Promise<Map<string, number | null>> {
+  const ids = [...new Set(userIds)];
+  const result = new Map<string, number | null>(ids.map((id) => [id, null]));
+  if (!ids.length || getTntGateway().kind === "disabled") return result;
+  const linked = [...(await listLinkedUserIds(ids, db))];
+  const counts = await countVisitDaysForUsers(db, linked, range.start, range.end);
+  for (const id of linked) result.set(id, counts.get(id) ?? 0);
+  return result;
 }
 
 export const INVALID_GOAL_MESSAGE = "Elige una meta de 1 a 7 días por semana.";

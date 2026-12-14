@@ -85,7 +85,7 @@ describe("achievementVisible", () => {
     expect(achievementVisible("mission:2026-W50:steps", friend)).toBe(false);
     expect(achievementVisible("mission:2026-W50:steps", { ...friend, bodyWeightTrend: true })).toBe(true);
   });
-  it.each(["duo:2026-12-09", "duos:5", "challenge:abc", "mission:2026-W50:train_together"])(
+  it.each(["duo:2026-12-09", "duos:5", "challenge:abc", "ranking_week_1:2026-W50", "mission:2026-W50:train_together"])(
     "train-together achievement %s follows the workouts toggle",
     (code) => {
       expect(achievementVisible(code, friend)).toBe(true);

@@ -2,7 +2,7 @@
  * Storage of gym visits (dates only) and the weekly visit goal history. No other module
  * writes these tables; the attendance service is the only data path to them.
  */
-import { and, asc, count, eq, isNull, lt, or } from "drizzle-orm";
+import { and, asc, between, count, eq, inArray, isNull, lt, or } from "drizzle-orm";
 import type { DbExecutor } from "@/db/client";
 import { attendanceGoals, gymVisits, users } from "@/db/schema";
 import type { AttendanceGoal } from "@/domain/attendance";
@@ -17,6 +17,21 @@ export async function listVisitDates(db: DbExecutor, userId: string): Promise<st
 export async function countVisits(db: DbExecutor, userId: string): Promise<number> {
   const [row] = await db.select({ n: count() }).from(gymVisits).where(eq(gymVisits.userId, userId));
   return row?.n ?? 0;
+}
+
+/**
+ * Number of visit dates in `[start, end]` of each of `userIds`, counted in SQL in one query
+ * (one row per user and date, so count = distinct days; users without visits are absent).
+ */
+export async function countVisitDaysForUsers(db: DbExecutor, userIds: readonly string[], start: string, end: string): Promise<Map<string, number>> {
+  const ids = [...new Set(userIds)];
+  if (!ids.length) return new Map();
+  const rows = await db
+    .select({ userId: gymVisits.userId, days: count() })
+    .from(gymVisits)
+    .where(and(inArray(gymVisits.userId, ids), between(gymVisits.visitDate, start, end)))
+    .groupBy(gymVisits.userId);
+  return new Map(rows.map((r) => [r.userId, r.days]));
 }
 
 /** App date of the last visits sync TNT answered (null: never imported). */

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Award, CalendarCheck, DoorOpen, Flag, Flame, Handshake, Medal, Target, Trophy, TrendingUp, Users } from "lucide-react";
+import { Award, CalendarCheck, Crown, DoorOpen, Flag, Flame, Handshake, Medal, Target, Trophy, TrendingUp, Users } from "lucide-react";
 import { localizeDecimals, formatInteger } from "@/lib/formatNumber";
 import { recordLabel, recordValue } from "./recordValue";
 
@@ -9,6 +9,8 @@ function iconFor(code: string) {
   if (code.startsWith("duo:")) return Users;
   if (code.startsWith("duos:")) return Handshake;
   if (code.startsWith("challenge:")) return Flag;
+  // "Puesto 1 de la semana" in the friends ranking.
+  if (code.startsWith("ranking_week_1:")) return Crown;
   if (code.startsWith("skill_level")) return TrendingUp;
   if (code.startsWith("mission")) return Target;
   if (code.startsWith("week_") || code.startsWith("streak")) return Flame;

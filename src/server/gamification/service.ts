@@ -221,6 +221,16 @@ export async function awardAchievements(
   return inserted;
 }
 
+/** Whether the user already has the achievement `code` (one indexed lookup). */
+export async function hasAchievement(db: DbExecutor, userId: string, code: string): Promise<boolean> {
+  const [row] = await db
+    .select({ code: achievements.code })
+    .from(achievements)
+    .where(and(eq(achievements.userId, userId), eq(achievements.code, code)))
+    .limit(1);
+  return row !== undefined;
+}
+
 async function countPrsBetween(db: DbExecutor, userId: string, start: string, end: string): Promise<number> {
   const [row] = await db
     .select({ n: count() })

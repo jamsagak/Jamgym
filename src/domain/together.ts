@@ -1,12 +1,14 @@
 /**
  * "Entrenar juntos" (train together): pure rules for session invites, duo bonuses,
- * plan-adherence ranking and consistency challenges. No DB, no clock: the server
+ * weekly plan adherence ("Tu semana") and consistency challenges. The friends ranking by gym
+ * visits lives in ./friendsRanking. No DB, no clock: the server
  * layer (src/server/together) passes `today` / `nowTime` from src/server/clock.ts.
  *
  * Dates are plain `YYYY-MM-DD` strings and times are local wall-clock `HH:MM`.
  */
 import type { AchievementCandidate } from "./achievements";
 import { addDays, isoDayOfWeek, isoWeekKey, isoWeekRange } from "./dates";
+import { RANKING_WIN_PREFIX } from "./friendsRanking";
 
 /** How far ahead (in days) a session can be scheduled. */
 export const INVITE_HORIZON_DAYS = 14;
@@ -27,11 +29,12 @@ export const PENDING_CHALLENGE_TTL_DAYS = 7;
 export const TRAIN_TOGETHER_MISSION_XP = 30;
 
 /**
- * Codes earned by training with friends: `duo:<date>`, `duos:<n>`, `challenge:<id>` and
- * the `mission:<week>:train_together` mission.
+ * Codes earned by training with friends: `duo:<date>`, `duos:<n>`, `challenge:<id>`, the
+ * `ranking_week_1:<week>` win and the `mission:<week>:train_together` mission.
  */
 export function isTogetherAchievementCode(code: string): boolean {
   if (code.startsWith("duo:") || code.startsWith("duos:") || code.startsWith("challenge:")) return true;
+  if (code.startsWith(RANKING_WIN_PREFIX)) return true;
   return code.startsWith("mission:") && code.endsWith(":train_together");
 }
 
@@ -154,29 +157,6 @@ export function planAdherence(input: {
   const trained = new Set(input.trainedDates.filter((d) => d >= from && d <= input.weekEnd)).size;
   const done = Math.min(planned, trained);
   return { planned, done, ratio: planned ? done / planned : 0 };
-}
-
-export type RankedAdherence<T> = T & { ratio: number; rank: number };
-
-/**
- * Ranking of plan adherence. Entries with `planned = 0` or `done = 0` are REMOVED: nobody
- * is listed with "0%". Order: ratio desc, done desc, key asc. Competition ranking
- * (1, 1, 3): entries with the same ratio and the same `done` share a rank.
- */
-export function rankAdherence<T extends { key: string; planned: number; done: number }>(entries: readonly T[]): RankedAdherence<T>[] {
-  // Ratios are compared by cross-multiplication to avoid floating-point ties.
-  const compareRatio = (a: T, b: T) => b.done * a.planned - a.done * b.planned;
-  const sorted = entries
-    .filter((e) => e.planned > 0 && e.done > 0)
-    .sort((a, b) => compareRatio(a, b) || b.done - a.done || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
-
-  const result: RankedAdherence<T>[] = [];
-  sorted.forEach((entry, i) => {
-    const prev = sorted[i - 1];
-    const tied = prev !== undefined && compareRatio(prev, entry) === 0 && prev.done === entry.done;
-    result.push({ ...entry, ratio: entry.done / entry.planned, rank: tied ? result[i - 1]!.rank : i + 1 });
-  });
-  return result;
 }
 
 export type ChallengeWeekState = "hit" | "missed" | "current" | "upcoming";

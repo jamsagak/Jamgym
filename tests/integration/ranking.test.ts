@@ -1,10 +1,10 @@
 /**
- * "Entrenar juntos" weekly plan-adherence ranking against a real Postgres (runs only with
- * TEST_DATABASE_URL; the database is wiped): who takes part (friends sharing workouts and
- * routine, with an active routine), nobody listed with 0, fewer than two → empty,
- * competition ranking, the on-time rule for back-filled logs, routines started mid-week,
- * the self-only "Tu semana" progress, and that payloads carry no internal ids.
- * No network calls.
+ * "Entrenar juntos" friends ranking and "Tu semana" against a real Postgres (runs only with
+ * TEST_DATABASE_URL; the database is wiped). TNT is off here, so everyone scores trained days
+ * (the visits scoring lives in visitsRanking.test.ts): who takes part (friends sharing
+ * workouts and routine; no routine needed), zeros listed, fewer than two → empty, competition
+ * ranking, the on-time rule for back-filled logs, explicit weeks and months, the self-only
+ * "Tu semana" progress, and that payloads carry no internal ids. No network calls.
  */
 import { eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
@@ -38,7 +38,6 @@ describe.skipIf(!TEST_URL)("train together: weekly ranking (real database)", () 
   let routinesRepo: typeof import("@/server/routines/repository");
   let workouts: typeof import("@/server/workouts/service");
   let addDays: typeof import("@/domain/dates").addDays;
-  let isoWeekKey: typeof import("@/domain/dates").isoWeekKey;
   let isoWeekRange: typeof import("@/domain/dates").isoWeekRange;
   let benchId = "";
   let walkId = "";
@@ -69,12 +68,12 @@ describe.skipIf(!TEST_URL)("train together: weekly ranking (real database)", () 
     }
   }
 
-  const row = (username: string, self: boolean, planned: number, done: number, rank: number) => ({
+  const row = (username: string, self: boolean, count: number, rank: number) => ({
     person: expect.objectContaining({ username }),
     self,
-    planned,
-    done,
     rank,
+    count,
+    metric: "workouts",
   });
 
   beforeAll(async () => {
@@ -93,7 +92,7 @@ describe.skipIf(!TEST_URL)("train together: weekly ranking (real database)", () 
     workoutsRepo = await import("@/server/workouts/repository");
     routinesRepo = await import("@/server/routines/repository");
     workouts = await import("@/server/workouts/service");
-    ({ addDays, isoWeekKey, isoWeekRange } = await import("@/domain/dates"));
+    ({ addDays, isoWeekRange } = await import("@/domain/dates"));
     todayStr = (await import("@/server/clock")).today();
     const monday = isoWeekRange(addDays(todayStr, -7)).start;
     lastWeek = (n) => addDays(monday, n - 1);
@@ -165,31 +164,37 @@ describe.skipIf(!TEST_URL)("train together: weekly ranking (real database)", () 
   });
 
   // -------------------------------------------------------------------------
-  describe("getWeeklyRanking", () => {
-    it("ranks last week's sessions done vs planned (competition ranking); payloads carry no internal ids", async () => {
+  describe("getFriendsRanking (TNT off: trained days)", () => {
+    /** Last week's ranking (any day of it picks that ISO week). */
+    const lastWeekRanking = () => ranking.getFriendsRanking(u.a, "semana", lastWeek(4));
+
+    it("ranks trained days with competition ranks, zeros included; payloads carry no internal ids", async () => {
       await befriend(u.a, "ana", u.b, "beto");
       await befriend(u.a, "ana", u.c, "carla");
       await befriend(u.a, "ana", u.d, "dani");
-      // ana 2/3; beto trains 4 days of a 3-day plan → 3/3; carla 1/2; dani 1/2 (any weekday counts).
+      // ana 2 days; beto 4; carla 1; dani 1 (tied with carla); a second workout on one day is one day.
       await trained(u.a, lastWeek(1));
+      await trained(u.a, lastWeek(3));
       await trained(u.a, lastWeek(3));
       for (const n of [1, 2, 3, 4]) await trained(u.b, lastWeek(n));
       await trained(u.c, lastWeek(1));
       await trained(u.d, lastWeek(7));
 
-      const result = await ranking.getWeeklyRanking(u.a);
+      const result = await lastWeekRanking();
       expect(result).toEqual({
-        weekKey: isoWeekKey(lastWeek(1)),
-        entries: [row("beto", false, 3, 3, 1), row("ana", true, 3, 2, 2), row("carla", false, 2, 1, 3), row("dani", false, 2, 1, 3)],
+        period: "semana",
+        start: lastWeek(1),
+        end: lastWeek(7),
+        entries: [row("beto", false, 4, 1), row("ana", true, 2, 2), row("carla", false, 1, 3), row("dani", false, 1, 3)],
       });
 
       const keys = allKeys(result);
       expect(keys.has("userId")).toBe(false);
-      expect([...keys].sort()).toEqual(["done", "entries", "image", "name", "person", "planned", "rank", "self", "username", "weekKey"]);
+      expect([...keys].sort()).toEqual(["count", "end", "entries", "image", "metric", "name", "period", "person", "rank", "self", "start", "username"]);
       expect(JSON.stringify(result)).not.toContain(u.b);
     });
 
-    it("only friends sharing both workouts and routine, with an active routine, take part", async () => {
+    it("only friends sharing both workouts and routine take part; no active routine is needed", async () => {
       for (const [id, name] of [
         [u.b, "beto"],
         [u.c, "carla"],
@@ -199,16 +204,14 @@ describe.skipIf(!TEST_URL)("train together: weekly ranking (real database)", () 
         await befriend(u.a, "ana", id, name);
         await trained(id, lastWeek(1));
       }
-      await trained(u.a, lastWeek(1));
       await privacy.updatePrivacySettings(u.b, { shareRoutine: false });
       await privacy.updatePrivacySettings(u.c, { shareWorkouts: false });
       await privacy.updatePrivacySettings(u.d, { activityVisibility: "nobody" });
-      // eva shares everything but her only routine is inactive.
-
-      expect((await ranking.getWeeklyRanking(u.a)).entries).toEqual([]);
+      // eva shares everything; her only routine is inactive, which no longer matters.
+      expect((await lastWeekRanking()).entries).toEqual([row("eva", false, 1, 1), row("ana", true, 0, 2)]);
 
       await privacy.updatePrivacySettings(u.d, { activityVisibility: "friends" });
-      expect((await ranking.getWeeklyRanking(u.a)).entries).toEqual([row("dani", false, 2, 1, 1), row("ana", true, 3, 1, 2)]);
+      expect((await lastWeekRanking()).entries).toEqual([row("dani", false, 1, 1), row("eva", false, 1, 1), row("ana", true, 0, 3)]);
     });
 
     it("strangers and blocked people never appear", async () => {
@@ -216,33 +219,17 @@ describe.skipIf(!TEST_URL)("train together: weekly ranking (real database)", () 
       await trained(u.a, lastWeek(1));
       await trained(u.b, lastWeek(1));
       await trained(u.c, lastWeek(1));
-      expect((await ranking.getWeeklyRanking(u.a)).entries.map((e) => e.person.username)).toEqual(["ana", "beto"]);
+      expect((await lastWeekRanking()).entries.map((e) => e.person.username)).toEqual(["ana", "beto"]);
 
       await friends.blockUser(u.b, "ana");
-      expect((await ranking.getWeeklyRanking(u.a)).entries).toEqual([]);
+      expect((await lastWeekRanking()).entries).toEqual([]);
     });
 
-    it("nobody is listed with 0, the viewer included", async () => {
+    it("fewer than two people → empty", async () => {
+      expect(await lastWeekRanking()).toEqual({ period: "semana", start: lastWeek(1), end: lastWeek(7), entries: [] });
       await befriend(u.a, "ana", u.b, "beto");
-      await befriend(u.a, "ana", u.c, "carla");
-      await befriend(u.a, "ana", u.d, "dani");
-      await trained(u.b, lastWeek(1));
-      await trained(u.c, lastWeek(1));
-      await trained(u.c, lastWeek(2));
-
-      const { entries } = await ranking.getWeeklyRanking(u.a);
-      expect(entries).toEqual([row("carla", false, 2, 2, 1), row("beto", false, 3, 1, 2)]);
-      expect(entries.some((e) => e.self || e.done === 0)).toBe(false);
-    });
-
-    it("fewer than two people left → empty", async () => {
-      expect(await ranking.getWeeklyRanking(u.a)).toEqual({ weekKey: isoWeekKey(lastWeek(1)), entries: [] });
-
-      await befriend(u.a, "ana", u.b, "beto");
-      await trained(u.a, lastWeek(1));
-      expect((await ranking.getWeeklyRanking(u.a)).entries).toEqual([]);
-      await trained(u.b, lastWeek(3));
-      expect((await ranking.getWeeklyRanking(u.a)).entries).toHaveLength(2);
+      // Two people, even with nothing done yet: both are listed, tied.
+      expect((await lastWeekRanking()).entries).toEqual([row("ana", true, 0, 1), row("beto", false, 0, 1)]);
     });
 
     it("late back-dated logs do not count; next-day logs and on-time cardio do", async () => {
@@ -255,35 +242,29 @@ describe.skipIf(!TEST_URL)("train together: weekly ranking (real database)", () 
       await trained(u.a, lastWeek(1), { loggedAt: new Date() });
       await trained(u.a, lastWeek(5), { cardio: true });
 
-      expect((await ranking.getWeeklyRanking(u.a)).entries).toEqual([row("beto", false, 3, 2, 1), row("ana", true, 3, 1, 2)]);
+      expect((await lastWeekRanking()).entries).toEqual([row("beto", false, 2, 1), row("ana", true, 1, 2)]);
     });
 
-    it("a routine created mid-week only plans from that day on", async () => {
-      await befriend(u.a, "ana", u.b, "beto");
-      await db
-        .update(schema.routines)
-        .set({ createdAt: new Date(`${lastWeek(3)}T12:00:00`) })
-        .where(eq(schema.routines.userId, u.a));
-      // ana's Mon/Wed/Fri routine started on Wednesday: planned 2; Monday's session is before it.
-      await trained(u.a, lastWeek(1));
-      await trained(u.a, lastWeek(3));
-      await trained(u.b, lastWeek(1));
-
-      expect((await ranking.getWeeklyRanking(u.a)).entries).toEqual([row("ana", true, 2, 1, 1), row("beto", false, 3, 1, 2)]);
-    });
-
-    it("an explicit week can be asked for", async () => {
+    it("counts only the asked week, or the whole calendar month", async () => {
       await befriend(u.a, "ana", u.b, "beto");
       const twoWeeksAgo = addDays(lastWeek(1), -7);
       await trained(u.a, twoWeeksAgo);
       await trained(u.b, twoWeeksAgo);
       await trained(u.b, addDays(twoWeeksAgo, 2));
+      await trained(u.a, lastWeek(2));
 
-      expect(await ranking.getWeeklyRanking(u.a, addDays(twoWeeksAgo, 4))).toEqual({
-        weekKey: isoWeekKey(twoWeeksAgo),
-        entries: [row("beto", false, 3, 2, 1), row("ana", true, 3, 1, 2)],
-      });
-      expect((await ranking.getWeeklyRanking(u.a)).entries).toEqual([]);
+      expect((await ranking.getFriendsRanking(u.a, "semana", addDays(twoWeeksAgo, 4))).entries).toEqual([row("beto", false, 2, 1), row("ana", true, 1, 2)]);
+      expect((await lastWeekRanking()).entries).toEqual([row("ana", true, 1, 1), row("beto", false, 0, 2)]);
+
+      // The month of last Tuesday: whichever of the dates above fall in it.
+      const month = await ranking.getFriendsRanking(u.a, "mes", lastWeek(2));
+      const inMonth = (d: string) => d.slice(0, 7) === lastWeek(2).slice(0, 7);
+      const anaDays = [twoWeeksAgo, lastWeek(2)].filter(inMonth).length;
+      const betoDays = [twoWeeksAgo, addDays(twoWeeksAgo, 2)].filter(inMonth).length;
+      expect(month.period).toBe("mes");
+      expect(month.start).toBe(`${lastWeek(2).slice(0, 7)}-01`);
+      expect(month.entries.find((e) => e.self)!.count).toBe(anaDays);
+      expect(month.entries.find((e) => !e.self)!.count).toBe(betoDays);
     });
   });
 
@@ -315,19 +296,6 @@ describe.skipIf(!TEST_URL)("train together: weekly ranking (real database)", () 
       expect(await ranking.getMyWeekProgress(u.a, lastWeek(6))).toEqual({ planned: 0, done: 0, startsOn: addDays(lastWeek(1), 7) });
       // The following week counts in full.
       expect(await ranking.getMyWeekProgress(u.a, addDays(lastWeek(1), 7))).toEqual({ planned: 3, done: 0, startsOn: null });
-    });
-
-    it("days before the routine started never enter the ranking", async () => {
-      await befriend(u.a, "ana", u.b, "beto");
-      await db
-        .update(schema.routines)
-        .set({ createdAt: new Date(`${lastWeek(6)}T12:00:00`) })
-        .where(eq(schema.routines.userId, u.a));
-      await trained(u.a, lastWeek(1));
-      await trained(u.a, lastWeek(3));
-      await trained(u.b, lastWeek(1));
-      // ana planned nothing last week (her routine began on Saturday): only beto qualifies → no ranking.
-      expect((await ranking.getWeeklyRanking(u.a)).entries).toEqual([]);
     });
   });
 });

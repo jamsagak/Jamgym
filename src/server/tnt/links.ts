@@ -10,7 +10,7 @@
  * to TNT: it is never stored, logged or echoed. Unlinking keeps the history
  * (revoked_at) and clears the cached membership.
  */
-import { and, eq, gt, isNull, lt, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
 import { getDb, type DbExecutor } from "@/db/client";
 import { adminAuditLog, tntLinkChallenges, tntMemberLinks, tntMembershipCache, users, type TntLinkMethod, type TntMemberLinkRow } from "@/db/schema";
 import { CHALLENGE_TTL_MINUTES, isDocumentType, MAX_OTP_ATTEMPTS, normalizeDocumentNumber, normalizeMemberCode, normalizeOtp } from "@/domain/tntLink";
@@ -57,6 +57,17 @@ export async function getActiveLink(userId: string, db: DbExecutor = getDb()): P
     .where(and(eq(tntMemberLinks.userId, userId), isNull(tntMemberLinks.revokedAt)))
     .limit(1);
   return row ?? null;
+}
+
+/** Which of `userIds` have an active (not revoked) TNT link, in one query. */
+export async function listLinkedUserIds(userIds: readonly string[], db: DbExecutor = getDb()): Promise<Set<string>> {
+  const ids = [...new Set(userIds)];
+  if (!ids.length) return new Set();
+  const rows = await db
+    .select({ userId: tntMemberLinks.userId })
+    .from(tntMemberLinks)
+    .where(and(inArray(tntMemberLinks.userId, ids), isNull(tntMemberLinks.revokedAt)));
+  return new Set(rows.map((r) => r.userId));
 }
 
 /** Creates the link (idempotent for the same member) and delivers routines a trainer prepared before. */

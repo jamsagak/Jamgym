@@ -2,22 +2,23 @@ import { CalendarDays, Flag, UserPlus, Users } from "lucide-react";
 import Link from "next/link";
 import { Avatar } from "@/components/social/Avatar";
 import { ChallengeCard } from "@/components/together/ChallengeCard";
+import { FriendsRanking, hasRanking } from "@/components/together/FriendsRanking";
 import { InviteList, type InviteListKind } from "@/components/together/InviteList";
 import { JuntosFriendsTab } from "@/components/together/JuntosFriendsTab";
 import { friendStatusText, JUNTOS_TABS, parseJuntosTab, type JuntosTab } from "@/components/together/juntosTabs";
 import { MyWeekProgress } from "@/components/together/MyWeekProgress";
-import { WeeklyRanking, hasRanking } from "@/components/together/WeeklyRanking";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { preloadTabTopBar, TabTopBar } from "@/components/nav/TabTopBar";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { parseRankingPeriod } from "@/domain/friendsRanking";
 import { today } from "@/server/clock";
 import { getFriendsTrainingToday, type FriendTrainingToday } from "@/server/social/activity";
 import { getFriendCounts, listFriendRequests, listFriends } from "@/server/social/friends";
 import { listChallenges } from "@/server/together/challenges";
 import { listTrainingInvites, type InviteLists } from "@/server/together/invites";
-import { getMyWeekProgress, getWeeklyRanking } from "@/server/together/ranking";
+import { claimLastWeekRankingWin, getFriendsRanking, getMyWeekProgress } from "@/server/together/ranking";
 import { requireUser } from "@/server/users/currentUser";
 
 export const dynamic = "force-dynamic";
@@ -42,10 +43,16 @@ const STEPS = ["Invita", "Entrenen", "Suban en el ranking"];
 /** Generous cap for the friends tab: every friend with something today gets a status line. */
 const FRIENDS_TODAY_LIMIT = 500;
 
-export default async function TrainTogetherPage({ searchParams }: { searchParams: Promise<{ tab?: string | string[] }> }) {
+export default async function TrainTogetherPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string | string[]; ranking?: string | string[] }>;
+}) {
   const user = await requireUser();
   preloadTabTopBar(user.id);
-  const tab = parseJuntosTab((await searchParams).tab);
+  const params = await searchParams;
+  const tab = parseJuntosTab(params.tab);
+  const rankingPeriod = parseRankingPeriod(params.ranking);
   const date = today();
 
   if (tab === "amigos") {
@@ -69,8 +76,14 @@ export default async function TrainTogetherPage({ searchParams }: { searchParams
     listTrainingInvites(user.id),
     getFriendsTrainingToday(user.id, date, 50),
     getMyWeekProgress(user.id, date),
-    getWeeklyRanking(user.id),
+    getFriendsRanking(user.id, rankingPeriod, date),
     listChallenges(user.id),
+    // "Puesto 1 de la semana" for last week, awarded lazily when the viewer opens Juntos.
+    // Best effort: a failed award never takes the page down (the next visit retries).
+    claimLastWeekRankingWin(user.id, date).catch((error: unknown) => {
+      console.error("[juntos] weekly ranking award failed", error);
+      return [];
+    }),
   ]);
 
   const hasSessions = INVITE_GROUPS.some((g) => invites[g.kind].length > 0);
@@ -95,7 +108,7 @@ export default async function TrainTogetherPage({ searchParams }: { searchParams
             <EmptyState
               icon={Users}
               title="Entrena con tus amigos"
-              body="Invita a alguien, compitan en el ranking semanal y creen retos."
+              body="Invita a alguien, compitan en la tabla de visitas al gym y creen retos."
               action={
                 <Link href="/juntos?tab=amigos" className="btn-primary">
                   <UserPlus className="size-5" strokeWidth={1.75} /> {counts.friends === 0 ? "Agregar amigos" : "Invitar a un amigo"}
@@ -120,9 +133,11 @@ export default async function TrainTogetherPage({ searchParams }: { searchParams
           <TodaySection friends={friendsToday} />
 
           <section id="ranking" className="scroll-mt-4">
-            <SectionHeader title="Ranking semanal" />
-            <p className="t-meta -mt-1 mb-3">Cuenta sesiones hechas frente a las planeadas en tu rutina. No importa cuánto peso levantes.</p>
-            <WeeklyRanking ranking={ranking} />
+            <SectionHeader title="Tabla de posiciones" />
+            <p className="t-meta -mt-1 mb-3">
+              Cuenta los días que fuiste al gym. Sin membresía TNT vinculada, cuentan tus días de entrenamiento.
+            </p>
+            <FriendsRanking ranking={ranking} tab={params.tab} />
           </section>
 
           <section id="retos" className="scroll-mt-4">

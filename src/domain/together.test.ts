@@ -7,7 +7,6 @@ import {
   inviteState,
   nextMonday,
   planAdherence,
-  rankAdherence,
   upcomingDatesForWeekdays,
   validateInviteSchedule,
 } from "./together";
@@ -148,50 +147,6 @@ describe("planAdherence", () => {
       trainedDates: ["2026-12-07", "2026-12-09", "2026-12-11", "2026-12-14"],
     });
     expect(result).toEqual({ planned: 3, done: 1, ratio: 1 / 3 });
-  });
-});
-
-describe("rankAdherence", () => {
-  it("orders by ratio, then done, then key, with competition ranks", () => {
-    const ranked = rankAdherence([
-      { key: "c", planned: 3, done: 2 },
-      { key: "b", planned: 3, done: 3 },
-      { key: "a", planned: 3, done: 3 },
-      { key: "d", planned: 4, done: 4 },
-      { key: "e", planned: 6, done: 4 },
-    ]);
-    expect(ranked.map((e) => [e.key, e.rank])).toEqual([
-      ["d", 1],
-      ["a", 2],
-      ["b", 2],
-      // Same ratio as c, more sessions done: ranked ahead, not tied.
-      ["e", 4],
-      ["c", 5],
-    ]);
-    expect(ranked[0]!.ratio).toBe(1);
-  });
-  it("ties share a rank and the next rank skips", () => {
-    const ranked = rankAdherence([
-      { key: "b", planned: 2, done: 1 },
-      { key: "a", planned: 4, done: 1 },
-      { key: "c", planned: 2, done: 1 },
-    ]);
-    expect(ranked.map((e) => [e.key, e.rank])).toEqual([
-      ["b", 1],
-      ["c", 1],
-      ["a", 3],
-    ]);
-  });
-  it("removes entries with nothing planned or nothing done", () => {
-    const ranked = rankAdherence([
-      { key: "zero", planned: 3, done: 0 },
-      { key: "noplan", planned: 0, done: 0 },
-      { key: "ok", planned: 2, done: 1 },
-    ]);
-    expect(ranked).toEqual([{ key: "ok", planned: 2, done: 1, ratio: 0.5, rank: 1 }]);
-  });
-  it("keeps extra fields of the entries", () => {
-    expect(rankAdherence([{ key: "x", planned: 1, done: 1, name: "Ana" }])[0]).toMatchObject({ name: "Ana", rank: 1 });
   });
 });
 

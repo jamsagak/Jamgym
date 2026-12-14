@@ -25,7 +25,7 @@ export function MyWeekProgress({ progress, today }: { progress: WeekProgress | n
           // Active routine, but no training day scheduled.
           <ListRow href="/rutina" icon={CalendarDays} title="Sin plan esta semana" subtitle="Revisa los días de tu rutina" chevron />
         ) : (
-          <ListRow href="/rutina" icon={CalendarDays} title="Necesitas una rutina activa para entrar al ranking" chevron />
+          <ListRow href="/rutina" icon={CalendarDays} title="Activa una rutina para seguir tu semana" chevron />
         )}
       </div>
     );

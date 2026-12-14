@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { friendRowSubtitle, friendStatusText, parseJuntosTab } from "./juntosTabs";
+import { friendRowSubtitle, friendStatusText, parseJuntosTab, rankingPeriodHref } from "./juntosTabs";
 
 describe("parseJuntosTab", () => {
   it("opens the friends tab only for ?tab=amigos", () => {
@@ -37,5 +37,18 @@ describe("friendRowSubtitle", () => {
       "Toca Pierna",
     );
     expect(friendRowSubtitle({ name: "  ", username: "ana" })).toBeUndefined();
+  });
+});
+
+describe("rankingPeriodHref", () => {
+  it("the week needs no param; the month adds ?ranking=mes; both jump to the ranking", () => {
+    expect(rankingPeriodHref("semana")).toBe("/juntos#ranking");
+    expect(rankingPeriodHref("mes")).toBe("/juntos?ranking=mes#ranking");
+  });
+
+  it("keeps the tab param", () => {
+    expect(rankingPeriodHref("mes", "entrenar")).toBe("/juntos?tab=entrenar&ranking=mes#ranking");
+    expect(rankingPeriodHref("semana", ["entrenar", "amigos"])).toBe("/juntos?tab=entrenar#ranking");
+    expect(rankingPeriodHref("mes", [])).toBe("/juntos?ranking=mes#ranking");
   });
 });

@@ -35,6 +35,17 @@ export function isoWeekRange(date: string): { start: string; end: string } {
   return { start: format(start), end: format(end) };
 }
 
+/** First and last day of the calendar month containing `date`. */
+export function monthRange(date: string): { start: string; end: string } {
+  const [y, m] = date.split("-").map(Number);
+  const year = y ?? 1970;
+  const month = m ?? 1;
+  // Day 0 of the next month is the last day of this one (UTC: no DST surprises).
+  const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const mm = String(month).padStart(2, "0");
+  return { start: `${year}-${mm}-01`, end: `${year}-${mm}-${String(last).padStart(2, "0")}` };
+}
+
 /** `date` shifted by `days` (negative goes back). */
 export function addDays(date: string, days: number): string {
   return format(new Date(parse(date).getTime() + days * DAY_MS));

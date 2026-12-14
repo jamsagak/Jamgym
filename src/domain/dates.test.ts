@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDayLabel, formatRelative, formatShortDate } from "./dates";
+import { formatDayLabel, formatRelative, formatShortDate, monthRange } from "./dates";
 
 describe("formatShortDate", () => {
   it("formats an ISO date as d/m/yyyy", () => {
@@ -54,5 +54,15 @@ describe("formatRelative", () => {
       expect(formatRelative(new Date("2026-12-12T03:00:00Z"), evening, "UTC")).toBe("ayer");
       expect(formatRelative(new Date("2026-12-13T00:10:00Z"), evening, "UTC")).toBe("hace 1 h");
     });
+  });
+});
+
+describe("monthRange", () => {
+  it("first and last day of the month, leap years included", () => {
+    expect(monthRange("2026-12-13")).toEqual({ start: "2026-12-01", end: "2026-12-31" });
+    expect(monthRange("2026-02-10")).toEqual({ start: "2026-02-01", end: "2026-02-28" });
+    expect(monthRange("2028-02-01")).toEqual({ start: "2028-02-01", end: "2028-02-29" });
+    expect(monthRange("2026-11-30")).toEqual({ start: "2026-11-01", end: "2026-11-30" });
+    expect(monthRange("2027-01-01")).toEqual({ start: "2027-01-01", end: "2027-01-31" });
   });
 });
